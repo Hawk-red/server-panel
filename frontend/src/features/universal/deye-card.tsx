@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { closestCenter, DndContext, type DragEndEvent, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -8,7 +8,7 @@ import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, Battery, BatteryCharg
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { applyOrder, moveItem } from '@/lib/layout-order'
-import type { DeyeHistory, DeyeStatus, DeyeTileId, DeyeTileView, DeyeViewMap } from '@/lib/deye'
+import { DEYE_HISTORY_HOURS, type DeyeHistory, type DeyeHistoryHours, type DeyeStatus, type DeyeTileId, type DeyeTileView, type DeyeViewMap } from '@/lib/deye'
 import type { UniButton } from '@/lib/universal-pad'
 import { formatPercent, formatPower } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -41,9 +41,55 @@ function useDeye() {
 }
 
 // История — отдельный, медленнее меняющийся запрос (не HA, см. lib/deye.ts): минутного темпа достаточно
-function useDeyeHistory() {
-  const q = useQuery({ queryKey: ['deye-history'], queryFn: async () => (await api.get<DeyeHistory>('/deye/history')).data, refetchInterval: 60_000, staleTime: 30_000 })
-  return q.data
+// Период графиков (восьмой раунд): одна настройка на всю карточку — три графика, спарклайны мелких плиток и
+// макс./мин. в шапках считаются по одному и тому же ряду. Хранится на сервере (settings, deye.historyHours),
+// как остальные настройки вида панели, — не в localStorage: одинаково на телефоне и на компьютере
+const DEFAULT_HISTORY_HOURS: DeyeHistoryHours = 12
+
+function useDeyePeriod() {
+  const qc = useQueryClient()
+  const key = ['deye-period']
+  const q = useQuery({ queryKey: key, queryFn: async () => (await api.get<{ hours: DeyeHistoryHours }>('/deye/period')).data, staleTime: 5 * 60_000 })
+  const mut = useMutation({
+    mutationFn: async (hours: DeyeHistoryHours) => (await api.put<{ hours: DeyeHistoryHours }>('/deye/period', { hours })).data,
+    onMutate: async (hours) => qc.setQueryData(key, { hours }),
+    onError: (e) => {
+      toast.error(errText(e, 'Период графиков не сохранился'))
+      qc.invalidateQueries({ queryKey: key })
+    },
+  })
+  // settled: пока сохранённый период не пришёл, историю не запрашиваем — иначе сначала грузились бы 12 ч,
+  // а через миг (если сохранено 24) — ещё раз 24 ч. Ошибка чтения — тоже «пришёл»: тогда 12 по умолчанию
+  return { hours: q.data?.hours ?? DEFAULT_HISTORY_HOURS, settled: !q.isPending, set: (h: DeyeHistoryHours) => mut.mutate(h) }
+}
+
+// hours — в queryKey: переключение не показывает кэш другого периода. keepPreviousData — пока грузится новый
+// период, на экране остаётся прежний ряд (слегка притушенный, см. stale в DeyeCard), а не пустые графики
+function useDeyeHistory(hours: DeyeHistoryHours, enabled: boolean) {
+  const q = useQuery({
+    queryKey: ['deye-history', hours],
+    queryFn: async () => (await api.get<DeyeHistory>('/deye/history', { params: { hours } })).data,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    enabled,
+  })
+  return { data: q.data, stale: q.isPlaceholderData }
+}
+
+/** Переключатель периода «6ч · 12ч · 24ч» — тот же приём, что выбор периода у Telegram (features/telegram) и
+ *  число пакетов у ping: группа Button size=sm, активная — default, остальные — outline, aria-pressed.
+ *  Отдельного toggle-group в components/ui нет, заводить ради одной карточки не стал */
+function PeriodSwitch({ hours, onChange }: { hours: DeyeHistoryHours; onChange: (h: DeyeHistoryHours) => void }) {
+  return (
+    <div role='group' aria-label='Период графиков' className='flex gap-1'>
+      {DEYE_HISTORY_HOURS.map((h) => (
+        <Button key={h} type='button' size='sm' variant={h === hours ? 'default' : 'outline'} aria-pressed={h === hours} className='h-6 px-2 text-xs tabular-nums' onClick={() => onChange(h)}>
+          {h}ч
+        </Button>
+      ))}
+    </div>
+  )
 }
 
 // Все 9 плиток — для вида (подпись/цвет, DEFAULT_VIEW ниже, правится TileDialog). Перетаскиваются только 4
@@ -849,7 +895,8 @@ function NetGroup({ available, editing, onEdit, history, data, viewOf }: GroupPr
  *  pvPower в DeyeStatus есть, но не показывается. Группы фиксированы; перетаскиваются только мелкие плитки */
 export function DeyeCard() {
   const { data, isError } = useDeye()
-  const history = useDeyeHistory()
+  const period = useDeyePeriod()
+  const { data: history, stale } = useDeyeHistory(period.hours, period.settled)
   const { viewOf, save: saveView, pending: viewPending } = useDeyeView()
   const { order, move } = useDeyeOrder()
   const [editing, setEditing] = useState(false)
@@ -919,8 +966,12 @@ export function DeyeCard() {
     <section className='space-y-2 rounded-xl border p-2' aria-label='UNIVERSAL: Deye Sun 6K'>
       <div className='flex items-center justify-between gap-2 px-1'>
         <h2 className='text-sm font-extrabold text-info'>Deye Sun 6K</h2>
-        <div className='flex items-center gap-2'>
+        {/* Переключатель периода — здесь, в строке заголовка карточки, а не в шапках групп: настройка одна на
+            всю карточку (три графика, спарклайны, макс./мин.), а в шапках групп и так плотно (две половины,
+            на телефоне строка уже на пределе). Здесь он в одну строку помещается и на 390 px */}
+        <div className='flex flex-wrap items-center justify-end gap-2'>
           {!available && <NoData reason={isError ? 'ошибка запроса' : 'Home Assistant недоступен'} />}
+          <PeriodSwitch hours={period.hours} onChange={period.set} />
           <Button
             type='button'
             size='icon'
@@ -936,7 +987,7 @@ export function DeyeCard() {
         </div>
       </div>
 
-      <div className='space-y-2'>
+      <div className={cn('space-y-2 transition-opacity', stale && 'opacity-60')} aria-busy={stale}>
         <BatteryGroup {...groupProps} />
         <LoadGroup {...groupProps} />
         <NetGroup {...groupProps} />

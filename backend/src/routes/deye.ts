@@ -101,24 +101,39 @@ const HISTORY_FIELD: Partial<Record<keyof typeof ENTITY, keyof DeyeHistoryRow>> 
   dailyBatteryDischarge: 'daily_battery_discharge_kwh',
 }
 
-async function fetchHistory(): Promise<DeyeHistoryRow[]> {
-  const res = await fetch('http://127.0.0.1:8097/api/history?hours=24', { signal: AbortSignal.timeout(5000) })
+// Период графиков карточки (восьмой раунд): только 6/12/24 ч, по умолчанию 12 — владельцу чаще интересны
+// последние полсуток. Выбор хранится в settings (deye.historyHours), одна настройка на всю карточку
+export const DEYE_HISTORY_HOURS = [6, 12, 24] as const
+export type DeyeHistoryHours = (typeof DEYE_HISTORY_HOURS)[number]
+const DEFAULT_HISTORY_HOURS: DeyeHistoryHours = 12
+const isHistoryHours = (v: unknown): v is DeyeHistoryHours => (DEYE_HISTORY_HOURS as readonly unknown[]).includes(v)
+// Чтение истории с недопустимым hours — не 400, а период по умолчанию: тот же приём, что alertDays у
+// /api/bots (sites.ts) — эндпоинт только читает, фронт всегда шлёт одно из трёх значений. Запись настройки
+// (PUT /api/deye/period) с мусором, наоборот, — 400: в settings не должно попадать неизвестное значение
+const parseHistoryHours = (v: unknown): DeyeHistoryHours => {
+  const n = Number(v)
+  return isHistoryHours(n) ? n : DEFAULT_HISTORY_HOURS
+}
+
+async function fetchHistory(hours: DeyeHistoryHours): Promise<DeyeHistoryRow[]> {
+  const res = await fetch(`http://127.0.0.1:8097/api/history?hours=${hours}`, { signal: AbortSignal.timeout(5000) })
   if (!res.ok) throw new Error(`deye-monitor history HTTP ${res.status}`)
   return (await res.json()) as DeyeHistoryRow[]
 }
 
 // poller.py пишет раз в 2с (interval в poll_forever) — за 24ч в readings набирается ~33 тыс. строк.
+// Предел точек один на любой период: на 6 ч это в 4 раза больше деталей, чем на 24 ч, так и задумано.
 // Для спарклайна/графика это избыточно (огромный JSON + тяжёлый SVG-путь на фронте ради визуально той же
 // линии), поэтому берём каждую N-ю строку, а не все — прореживание (stride), не усреднение: проще, и
 // сглаживание тренда уже делает movingAverage на фронте (Sparkline/GridFrequencyChart в deye-card.tsx)
 const HISTORY_MAX_POINTS = 200
 
-async function loadHistory(): Promise<Record<keyof typeof ENTITY, number[]> & { ts: number[] }> {
+async function loadHistory(hours: DeyeHistoryHours): Promise<Record<keyof typeof ENTITY, number[]> & { ts: number[] }> {
   const out = {} as Record<keyof typeof ENTITY, number[]> & { ts: number[] }
   out.ts = []
   for (const key of Object.keys(ENTITY) as (keyof typeof ENTITY)[]) out[key] = []
   try {
-    const all = await (deyeDeps.history ?? fetchHistory)()
+    const all = await (deyeDeps.history ?? fetchHistory)(hours)
     const step = Math.max(1, Math.ceil(all.length / HISTORY_MAX_POINTS))
     // + последняя строка всегда: шаг идёт от начала, и без неё правый край графиков («сейчас») отставал от
     // реальности до step×2с ≈ 5.5 мин (проверено 2026-12-10: ряд кончался на 23:01, а в БД уже было 23:07)
@@ -166,10 +181,28 @@ export async function deyeRoutes(app: FastifyInstance) {
     return loadStatus()
   })
 
-  app.get('/api/deye/history', async (req) => {
-    audit({ ip: req.clientIp, user: 'admin', action: 'deye.history', result: 'ok' })
-    return loadHistory()
+  app.get<{ Querystring: { hours?: string } }>('/api/deye/history', async (req) => {
+    const hours = parseHistoryHours(req.query.hours)
+    audit({ ip: req.clientIp, user: 'admin', action: 'deye.history', details: { hours }, result: 'ok' })
+    return loadHistory(hours)
   })
+
+  app.get('/api/deye/period', async () => {
+    const saved = getSetting<number>('deye.historyHours', DEFAULT_HISTORY_HOURS)
+    return { hours: isHistoryHours(saved) ? saved : DEFAULT_HISTORY_HOURS }
+  })
+
+  app.put<{ Body: { hours?: unknown } }>(
+    '/api/deye/period',
+    { schema: { body: { type: 'object', required: ['hours'], additionalProperties: false, properties: { hours: { type: 'number' } } } } },
+    async (req, reply) => {
+      const { hours } = req.body
+      if (!isHistoryHours(hours)) return reply.code(400).send({ message: 'Период: 6, 12 или 24 часа' })
+      setSetting('deye.historyHours', hours)
+      audit({ ip: req.clientIp, user: 'admin', action: 'deye.period', details: { hours }, result: 'ok' })
+      return { hours }
+    }
+  )
 
   app.get('/api/deye/view', async () => getSetting<Record<string, DeyeTileView>>('deye.view', {}))
 

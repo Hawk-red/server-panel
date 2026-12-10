@@ -37,10 +37,14 @@ export type DeyeStatus = {
   batteryCurrent: DeyeField
 }
 
-// История за ~24ч для спарклайна под числом каждой плитки — отдельный источник (не HA, см.
+// История за выбранный период (6/12/24 ч, см. DEYE_HISTORY_HOURS ниже) — отдельный источник (не HA, см.
 // backend/src/routes/deye.ts: /api/deye/history читает ~/deye-monitor напрямую), те же ключи, что в
 // DeyeStatus (кроме available). Пустой массив — деye-monitor недоступен или данных пока нет.
 // ts — реальные unix-метки (секунды) каждой точки, тот же индекс, что у остальных массивов; нужны для
 // подписей времени на GridFrequencyChart (deye-card.tsx) — точки прорежены неравномерно по времени, точный
 // интервал не константа
 export type DeyeHistory = Record<keyof Omit<DeyeStatus, 'available'>, number[]> & { ts: number[] }
+
+// Период графиков карточки — те же три значения, что принимает backend (DEYE_HISTORY_HOURS в routes/deye.ts)
+export const DEYE_HISTORY_HOURS = [6, 12, 24] as const
+export type DeyeHistoryHours = (typeof DEYE_HISTORY_HOURS)[number]

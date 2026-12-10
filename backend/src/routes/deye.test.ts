@@ -177,6 +177,67 @@ describe('GET /api/deye/history (спарклайны плиток, редиза
   })
 })
 
+describe('/api/deye/history?hours= и /api/deye/period (переключатель 6/12/24 ч, восьмой раунд)', () => {
+  const getH = (q: string) => app.inject({ method: 'GET', url: `/api/deye/history${q}`, cookies: { [SESSION_COOKIE]: SID } })
+  const getPeriod = () => app.inject({ method: 'GET', url: '/api/deye/period', cookies: { [SESSION_COOKIE]: SID } })
+  const putPeriod = (body: unknown) => app.inject({ method: 'PUT', url: '/api/deye/period', cookies: { [SESSION_COOKIE]: SID }, payload: body as object })
+  // какой период реально ушёл в deye-monitor (fetchHistory подменён)
+  const asked = async (q: string) => {
+    let got: number | undefined
+    deyeDeps.history = async (hours) => {
+      got = hours
+      return []
+    }
+    const r = await getH(q)
+    deyeDeps.history = undefined
+    assert.equal(r.statusCode, 200)
+    return got
+  }
+
+  for (const h of [6, 12, 24]) {
+    it(`hours=${h} — уходит в deye-monitor как есть`, async () => {
+      assert.equal(await asked(`?hours=${h}`), h)
+    })
+  }
+  it('без hours — период по умолчанию, 12 ч', async () => {
+    assert.equal(await asked(''), 12)
+  })
+  it('недопустимый hours (48, 0, abc) — не 400, а 12 ч (как alertDays у /api/bots)', async () => {
+    for (const q of ['?hours=48', '?hours=0', '?hours=abc']) assert.equal(await asked(q), 12, q)
+  })
+  it('свежая последняя точка сохраняется при любом периоде', async () => {
+    deyeDeps.history = async () =>
+      Array.from({ length: 999 }, (_, i) => ({
+        ts: i, pv_power_total: 0, battery_power: i, battery_soc: 0, battery_voltage: 0, battery_current: 0,
+        battery_temp: 0, grid_power: 0, ups_load_power: 0, load_power: 0, load_frequency: 0,
+        daily_battery_charge_kwh: 0, daily_battery_discharge_kwh: 0,
+      }))
+    const r = await getH('?hours=6')
+    deyeDeps.history = undefined
+    assert.equal(JSON.parse(r.body).ts.at(-1), 998)
+  })
+
+  it('период: без входа — 401', async () => {
+    assert.equal((await app.inject({ method: 'PUT', url: '/api/deye/period', payload: { hours: 6 } })).statusCode, 401)
+  })
+  it('период: ничего не сохранено — 12', async () => {
+    assert.deepEqual(JSON.parse((await getPeriod()).body), { hours: 12 })
+  })
+  it('период: сохраняется и читается обратно', async () => {
+    for (const h of [6, 24, 12]) {
+      const r = await putPeriod({ hours: h })
+      assert.equal(r.statusCode, 200)
+      assert.deepEqual(JSON.parse((await getPeriod()).body), { hours: h })
+    }
+  })
+  it('период: недопустимое значение — 400, сохранённое не меняется', async () => {
+    await putPeriod({ hours: 6 })
+    // лишние поля не проверяем: Ajv в Fastify по умолчанию их молча вырезает (removeAdditional), как и у /deye/view
+    for (const body of [{ hours: 48 }, { hours: 0 }, {}]) assert.equal((await putPeriod(body)).statusCode, 400, JSON.stringify(body))
+    assert.deepEqual(JSON.parse((await getPeriod()).body), { hours: 6 })
+  })
+})
+
 describe('/api/deye/view (подпись/значок/цвет плиток Deye)', () => {
   const getView = () => app.inject({ method: 'GET', url: '/api/deye/view', cookies: { [SESSION_COOKIE]: SID } })
   const putView = (id: string, body: unknown) => app.inject({ method: 'PUT', url: `/api/deye/view/${id}`, cookies: { [SESSION_COOKIE]: SID }, payload: body })
