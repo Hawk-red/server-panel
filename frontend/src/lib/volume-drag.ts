@@ -42,6 +42,15 @@ export function volumeUnits(value: number | null): string {
   return String(halfStep(value)).replace('.', ',')
 }
 
+// Цифра в шапке блока «Громкость» (между «Marantz» и ONLINE/OFFLINE, см. index.tsx) — отдельный короткий
+// формат: целое число, обрезанное вниз (Math.floor, не Math.round/halfStep) — владельцу не нужны половины
+// шага там, где раньше крупная цифра сидела в самой капсуле. volumeUnits выше (с запятой и округлением до
+// 0,5) остаётся как есть везде, где уже показывает реальную шкалу MV с шагом 0,5 (ползунок, тики, Mute-кнопка)
+export function volumeWhole(value: number | null): string {
+  if (value === null) return '—'
+  return String(Math.floor(value))
+}
+
 export type VolumeTick = { value: number; frac: number }
 /** Подписи шкалы: каждые 10 единиц от нуля и сам потолок */
 export function volumeTicks(max: number, step = 10): VolumeTick[] {

@@ -207,14 +207,24 @@ export function UniversalTab() {
   }
 
   const onSave = (column: UniColumn, buttons: UniButton[]) => save({ column, buttons })
-  // Три самостоятельные карточки-блока — TV, Громкость, Marantz — с общим порядком, который можно менять
-  // перетаскиванием при включённом режиме сортировки в шапке (как у порядка вкладок, но отдельный ключ)
-  const blocks: Block[] = [
+  // Левый столбец — все карточки-«пульты» одним независимым перетаскиваемым списком (/layout/media-hub-left,
+  // как карточки внутри группы «Умного дома», см. SortableBlocks.pageKey). Справа — только «Громкость», своей
+  // sticky-карточкой без общего списка (её нечего переставлять в одиночку). items-start на внешней сетке —
+  // колонки не растягиваются друг под друга по высоте. md:grid-cols-[2fr_1fr] (не равные половины) — у
+  // «Громкости» своя капсула с фиксированной пропорцией (узкая, см. CapsuleSkin в skins.tsx), и на половине
+  // экрана вокруг неё оставался пустой фон; 2fr/1fr отдаёт эту лишнюю ширину пультам слева, а карточка
+  // «Громкость» занимает свою колонку целиком (w-full внутри) — её правый край совпадает с правым краем страницы
+  const left: Block[] = [
     { id: 'tv', title: 'TV — кнопки', node: <Column column='tv' data={data} st={st} busy={sw.busy} pending={pending} onPress={press} onSave={onSave} /> },
-    { id: 'volume', title: 'Громкость', node: <VolumeControl /> },
     { id: 'marantz', title: 'Marantz — кнопки', node: <Column column='receiver' data={data} st={st} busy={sw.busy} pending={pending} onPress={press} onSave={onSave} /> },
     { id: 'deye', title: 'Deye Sun 6K', node: <DeyeCard /> },
   ]
-  // items-start: блоки не вытягиваются по самому высокому — иначе под коротким висит пустота
-  return <SortableBlocks grid blocks={blocks} className='grid gap-6 items-start md:grid-cols-2' />
+  return (
+    <div className='grid items-start gap-x-6 md:grid-cols-[2fr_1fr]'>
+      <SortableBlocks pageKey='media-hub-left' blocks={left} className='space-y-2' />
+      <div className='md:sticky md:top-20'>
+        <VolumeControl sticky />
+      </div>
+    </div>
+  )
 }

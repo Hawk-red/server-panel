@@ -166,3 +166,109 @@ describe('скин регулятора', () => {
     assert.equal(getSetting('receiver.volumeSkin', 'capsule'), 'mixer')
   })
 })
+
+describe('свободная раскладка карточки «Громкость»', () => {
+  const get = () => app.inject({ method: 'GET', url: '/api/receiver/volume/layout', cookies: { [SESSION_COOKIE]: SID } })
+  const put = (id: string, body: unknown) => app.inject({ method: 'PUT', url: `/api/receiver/volume/layout/${id}`, cookies: { [SESSION_COOKIE]: SID }, payload: body })
+  const del = () => app.inject({ method: 'DELETE', url: '/api/receiver/volume/layout', cookies: { [SESSION_COOKIE]: SID } })
+  it('пока ничего не сохранено — пустая карта', async () => {
+    setSetting('receiver.volumeLayout', {})
+    assert.deepEqual(JSON.parse((await get()).body), {})
+  })
+  it('без входа — 401', async () => {
+    assert.equal((await app.inject({ method: 'GET', url: '/api/receiver/volume/layout' })).statusCode, 401)
+    assert.equal((await app.inject({ method: 'PUT', url: '/api/receiver/volume/layout/title', payload: { x: 1, y: 1 } })).statusCode, 401)
+  })
+  it('неизвестный блок — 400', async () => {
+    assert.equal((await put('bogus', { x: 1, y: 1 })).statusCode, 400)
+  })
+  it('новые блоки mute/duck/online (кнопки и статус, раньше жёстко прибитые к капсуле) — принимаются как обычные', async () => {
+    setSetting('receiver.volumeLayout', {})
+    for (const id of ['mute', 'duck', 'online']) assert.equal((await put(id, { x: 14, y: 90 })).statusCode, 200, id)
+  })
+  it('блок power (индикатор реального питания, не статус связи) — принимается как обычный блок', async () => {
+    setSetting('receiver.volumeLayout', {})
+    assert.equal((await put('power', { x: 84, y: 18, fontSize: 16 })).statusCode, 200)
+  })
+  it('без x/y, или вне 0..100 — 400, настройка не меняется', async () => {
+    setSetting('receiver.volumeLayout', {})
+    for (const body of [{}, { x: 1 }, { y: 1 }, { x: -1, y: 1 }, { x: 1, y: 101 }, { x: '1', y: 1 }]) assert.equal((await put('title', body)).statusCode, 400, JSON.stringify(body))
+    assert.deepEqual(getSetting('receiver.volumeLayout', {}), {})
+  })
+  it('сохраняет блок, остальные не трогает, PUT одного не затирает другой', async () => {
+    setSetting('receiver.volumeLayout', {})
+    assert.deepEqual(JSON.parse((await put('title', { x: 10, y: 6, fontSize: 24 })).body), { title: { x: 10, y: 6, fontSize: 24 } })
+    const r = await put('number', { x: 50, y: 20, fontSize: 36, color: 'emerald' })
+    assert.deepEqual(JSON.parse(r.body), {
+      title: { x: 10, y: 6, fontSize: 24 },
+      number: { x: 50, y: 20, fontSize: 36, color: 'emerald' },
+    })
+  })
+  it('h/w — только у capsule по смыслу, но схема не запрещает на других блоках (фронт просто не покажет контрол)', async () => {
+    const r = await put('capsule', { x: 50, y: 64, w: 94, h: 70 })
+    assert.equal(r.statusCode, 200)
+    assert.deepEqual(JSON.parse(r.body).capsule, { x: 50, y: 64, w: 94, h: 70 })
+  })
+  it('fontSize/h/w вне диапазона — 400', async () => {
+    assert.equal((await put('title', { x: 1, y: 1, fontSize: 5 })).statusCode, 400)
+    assert.equal((await put('title', { x: 1, y: 1, fontSize: 200 })).statusCode, 400)
+    assert.equal((await put('capsule', { x: 1, y: 1, h: 1 })).statusCode, 400)
+    assert.equal((await put('capsule', { x: 1, y: 1, w: 1 })).statusCode, 400)
+    assert.equal((await put('capsule', { x: 1, y: 1, w: 101 })).statusCode, 400)
+  })
+  it('неизвестный цвет — 400; null — явный сброс на VU-раскраску', async () => {
+    assert.equal((await put('number', { x: 1, y: 1, color: 'neon' })).statusCode, 400)
+    await put('number', { x: 1, y: 1, color: 'emerald' })
+    const r = await put('number', { x: 1, y: 1, color: null })
+    assert.equal(JSON.parse(r.body).number.color, null)
+  })
+  // color в validateVolumeBlockPatch не ограничен id==='number' — владелец попросил ручной цвет и для power
+  // (перекрывает авто-раскраску ON/STANDBY, см. volume-canvas.tsx); проверяем, что backend это реально разрешает
+  it('цвет разрешён не только у number — у power тоже принимается и сбрасывается', async () => {
+    setSetting('receiver.volumeLayout', {})
+    const r = await put('power', { x: 88, y: 15, color: 'cyan' })
+    assert.equal(r.statusCode, 200)
+    assert.equal(JSON.parse(r.body).power.color, 'cyan')
+    const r2 = await put('power', { x: 88, y: 15, color: null })
+    assert.equal(JSON.parse(r2.body).power.color, null)
+  })
+  // Диагностика гипотезы владельца «read-modify-write в getSetting/setSetting без блокировки теряет
+  // параллельные записи» (3-й заход на баг «после перетаскивания блока — тост, после F5 — откат»): реальная
+  // проверка, а не рассуждение на словах. app.inject + Promise.all честно гоняют запросы через весь путь
+  // Fastify (парсинг, валидация, хуки) ПАРАЛЛЕЛЬНО, как это делает браузер при быстрой перетяжке нескольких
+  // блоков подряд, не дожидаясь ответа на предыдущий PUT.
+  it('ДИАГНОСТИКА: параллельные PUT на РАЗНЫЕ блоки — ни одного лишнего 400/500, ни один блок не потерян', async () => {
+    setSetting('receiver.volumeLayout', {})
+    const bodies: [string, Record<string, unknown>][] = [
+      ['title', { x: 11, y: 22, fontSize: 22 }],
+      ['number', { x: 33, y: 44, fontSize: 36 }],
+      ['capsule', { x: 50, y: 60, w: 90, h: 70 }],
+      ['mute', { x: 15, y: 91 }],
+      ['duck', { x: 85, y: 91 }],
+      ['online', { x: 50, y: 91, fontSize: 20 }],
+      ['power', { x: 84, y: 18, fontSize: 16 }],
+    ]
+    const results = await Promise.all(bodies.map(([id, body]) => put(id, body)))
+    results.forEach((r, i) => assert.equal(r.statusCode, 200, `${bodies[i][0]}: ${r.body}`))
+    const final = JSON.parse((await get()).body)
+    for (const [id, body] of bodies) assert.deepEqual(final[id], body, id) // если тут расхождение — getSetting/setSetting реально теряют параллельные записи
+  })
+  it('ДИАГНОСТИКА: два параллельных PUT на ОДИН блок — выигрывает ровно один целиком (без мусора из смеси обоих)', async () => {
+    setSetting('receiver.volumeLayout', {})
+    const a = { x: 10, y: 10 }
+    const b = { x: 20, y: 20 }
+    const [ra, rb] = await Promise.all([put('title', a), put('title', b)])
+    assert.equal(ra.statusCode, 200)
+    assert.equal(rb.statusCode, 200)
+    const final = JSON.parse((await get()).body).title
+    // Какой из двух победил — не фиксируем (порядок обработки параллельных запросов клиент не контролирует),
+    // но результат должен быть ЦЕЛЫМ одним из них, не смешанным (например {x:10,y:20} — признак гонки при записи)
+    assert.ok((final.x === a.x && final.y === a.y) || (final.x === b.x && final.y === b.y), JSON.stringify(final))
+  })
+  it('DELETE сбрасывает все блоки сразу', async () => {
+    await put('title', { x: 1, y: 1 })
+    assert.notDeepEqual(JSON.parse((await get()).body), {})
+    assert.equal((await del()).statusCode, 200)
+    assert.deepEqual(JSON.parse((await get()).body), {})
+  })
+})

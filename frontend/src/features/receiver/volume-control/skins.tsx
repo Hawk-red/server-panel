@@ -8,6 +8,7 @@
 //    отстаёт от пальца. Переходы разрешены только цвету и тени (подсветка, лампочка, кнопки).
 // Управление во всех видах одно и то же — вертикальная протяжка по области регулятора (её держит volume-knob),
 // вид только отражает значение. Ограничение роста громкости (+3 за команду) — защита ресивера на сервере.
+import { Volume2 } from 'lucide-react'
 import { levelOf, volumeTicks, volumeUnits } from '@/lib/volume-drag'
 import { cn } from '@/lib/utils'
 
@@ -21,12 +22,45 @@ export type SkinProps = {
   reduced: boolean // prefers-reduced-motion: без анимаций и свечения
   compact: boolean // столбец «Универсального» — та же вёрстка, размеры меньше
   fill?: boolean // «Капсула» в карточке «Громкость»: растянуться на всю высоту родителя (у того — явная высота), а не фиксированные h-48/h-64
+  /** только «Капсула»: не считать ширину пилюли из высоты через aspect-[1/3.2] (узкая вытянутая форма по
+   *  умолчанию), а взять на всю ширину СВОЕЙ обёртки — у свободной раскладки карточки «Громкость» (volume-canvas.tsx)
+   *  обёртка сама задаёт и ширину, и высоту (receiver.volumeLayout: capsule.w/capsule.h), и пропорция aspect-ratio
+   *  там мешала бы сделать капсулу широкой независимо от высоты (см. жалобу владельца на «слишком узкую» капсулу) */
+  capsuleFillWidth?: boolean
   onStep?: (delta: number) => void // не используется видами напрямую, поле оставлено для совместимости типа
 }
 
 const accentOf = (p: SkinProps) => (p.active ? '#22d3ee' : '#0e9bb8')
 /** Цвет деления по месту на шкале: как на бытовых усилителях — зелёный, жёлтый, красный к максимуму */
 const zoneColor = (t: number) => (t > 0.85 ? '#ef4444' : t > 0.6 ? '#facc15' : '#22c55e')
+
+// Контрольные точки для цвета крупной цифры громкости над «Капсулой» (index.tsx/volume-knob.tsx) — свой
+// VU-метр/индикатор уровня, отдельный от accentOf (акцент заливки капсулы, не меняем — он общий для всех
+// трёх видов и завязан на active/протяжку, а не на громкость) и от zoneColor (деления «Крутилки», тоже не
+// трогаем — у него только 3 резких порога). Здесь — белый (тихо/нормально) → светло-зелёный → зелёный →
+// жёлтый → насыщенный «опасный» красный, плавной линейной интерполяцией между точками (владелец допустил
+// как дискретные пороги, так и плавный переход — плавный читается аккуратнее на крупной цифре)
+const VU_STOPS: readonly { t: number; c: readonly [number, number, number] }[] = [
+  { t: 0.0, c: [255, 255, 255] }, // белый — тихо/нормально
+  { t: 0.25, c: [255, 255, 255] },
+  { t: 0.35, c: [134, 239, 172] }, // светло-зелёный
+  { t: 0.5, c: [34, 197, 94] }, // зелёный
+  { t: 0.6, c: [250, 204, 21] }, // жёлтый
+  { t: 0.75, c: [239, 68, 68] }, // красный
+  { t: 0.9, c: [255, 45, 85] }, // ярче и насыщеннее обычного красного — «опасно громко», держится и выше 0.9
+]
+/** Цвет крупной цифры громкости по доле шкалы 0..1 (см. levelOf) — линейная интерполяция между VU_STOPS */
+export function volumeLevelColor(frac: number): string {
+  const t = Math.min(1, Math.max(0, frac))
+  let i = 0
+  while (i < VU_STOPS.length - 1 && t > VU_STOPS[i + 1].t) i++
+  const a = VU_STOPS[i]
+  const b = VU_STOPS[Math.min(i + 1, VU_STOPS.length - 1)]
+  const span = b.t - a.t
+  const k = span > 0 ? (t - a.t) / span : 0
+  const mix = (x: number, y: number) => Math.round(x + (y - x) * k)
+  return `rgb(${mix(a.c[0], b.c[0])}, ${mix(a.c[1], b.c[1])}, ${mix(a.c[2], b.c[2])})`
+}
 /** Плавность, которую можно отключить по prefers-reduced-motion (только цвет и тень) */
 const ease = (p: SkinProps, cls: string) => (p.reduced ? '' : cls)
 
@@ -143,25 +177,49 @@ export function MixerSkin(p: SkinProps) {
   )
 }
 
-// ---------- «Капсула»: iOS-подобный HUD — сплошная пилюля, заливка одним цветом снизу вверх,
-// без делений/циферблата/чисел поверх; число — только короткий бейдж в углу, и только во время протяжки ----------
+// ---------- «Капсула»: iOS-подобный HUD — сплошная пилюля, заливка снизу вверх одним цветом (accent,
+// градиент из прошлой правки откатили обратно — владелец попросил вернуть как было); без делений/
+// циферблата — только короткое число: бейдж в углу во время протяжки (compact/узкий столбец), и крупная
+// цифра по центру + иконка динамика внизу в fill-виде (карточка «Громкость», вкладка «Volume») ----------
 export function CapsuleSkin(p: SkinProps) {
-  const frac = levelOf(p.value, p.max)
+  // БАГ (владелец): Mute — чистый флаг состояния у ресивера, не меняет саму шкалу громкости (MV остаётся
+  // тем же числом, что и до приглушения, см. receiver.ts/use-volume.ts) — поэтому заливка, которая считалась
+  // только от value/max, не замечала mute вовсе и оставалась полной. Отдельного «приглушённого уровня» в
+  // проекте нет — при mute считаем уровень нулём (капсула визуально пустая, а не полная при приглушённом звуке)
+  const frac = p.mute ? 0 : levelOf(p.value, p.max)
   const accent = accentOf(p)
   return (
-    <div data-skin='capsule' className={cn('relative mx-auto w-full', p.fill ? 'h-full' : p.compact ? 'h-48' : 'h-64')}>
-      <div className='relative h-full w-full overflow-hidden rounded-full' style={{ background: '#121820', boxShadow: 'inset 0 0 0 1px #ffffff14, inset 0 2px 6px #0008' }}>
+    // flex+justify вместо mx-auto/w-full на самой пилюле: ширину пилюли больше не тянет на всю ширину
+    // контейнера (в широкой карточке «Громкость» это ломало форму в овал-кляксу) — вместо этого ширина считается
+    // из высоты через aspect-ratio (узкая вытянутая капсула), min-w-0+shrink даёт ей всё же сжаться, если
+    // даже так не хватает места в узком столбце (компактный вид). В fill-виде капсула по центру — круглые
+    // кнопки Mute/«Заглушить» лежат поверх неё по нижним углам карточки (position: absolute,
+    // см. volume-knob.tsx), в этот ряд не встроены и места по бокам у неё не отнимают
+    <div data-skin='capsule' className={cn('flex w-full', p.fill ? 'h-full justify-center' : p.compact ? 'h-48 justify-center' : 'h-64 justify-center')}>
+      <div
+        data-testid='capsule-pill'
+        className={cn('relative h-full min-w-0 shrink overflow-hidden rounded-full', p.capsuleFillWidth ? 'w-full' : 'aspect-[1/3.2]')}
+        style={{ background: '#121820', boxShadow: 'inset 0 0 0 1px #ffffff14, inset 0 2px 6px #0008' }}
+      >
         <div data-fill className='absolute inset-x-0 bottom-0' style={{ height: `${frac * 100}%`, background: accent, opacity: p.disabled ? 0.35 : 1 }} />
+        {/* бейдж-число в углу — как временный HUD iOS, только пока палец на регуляторе (compact/узкий столбец) */}
+        {p.active && !p.disabled && !p.fill && (
+          <span
+            aria-hidden
+            className='pointer-events-none absolute -top-1.5 -right-1.5 rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums text-background shadow'
+          >
+            {volumeUnits(p.value)}
+          </span>
+        )}
+        {/* fill (карточка «Громкость», вкладка «Volume») — крупная цифра и статус ONLINE/OFFLINE рисуются
+            снаружи, в volume-knob.tsx (над капсулой и между угловыми кнопками Mute/«Заглушить»), не здесь —
+            здесь остаётся только иконка динамика внизу по центру, как в референсе владельца */}
+        {p.fill && (
+          <span className='pointer-events-none absolute bottom-3 left-1/2 flex size-7 -translate-x-1/2 items-center justify-center rounded-full bg-black/25'>
+            <Volume2 className='size-4 text-white' aria-hidden />
+          </span>
+        )}
       </div>
-      {/* бейдж-число — как временный HUD iOS: в углу капсулы, только пока палец на регуляторе */}
-      {p.active && !p.disabled && (
-        <span
-          aria-hidden
-          className='pointer-events-none absolute -top-1.5 -right-1.5 rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums text-background shadow'
-        >
-          {volumeUnits(p.value)}
-        </span>
-      )}
     </div>
   )
 }

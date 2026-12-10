@@ -225,14 +225,15 @@ describe('универсальный пульт: правка состава', (
     assert.match(src, /<UniversalPad[\s\S]*?buttons=\{buttons\}/)
     assert.ok(!/buttons\.slice\(0, half\)/.test(src))
   })
-  it('TV, Громкость и Marantz — три независимые карточки-блока с общим перетаскиваемым порядком (шапка, /layout/media-control)', () => {
+  it('TV и Marantz — перетаскиваемый список слева; Громкость — одна sticky-карточка справа, без общего списка', () => {
     const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')
     assert.match(src, /import \{ type Block, SortableBlocks \} from '@\/components\/sortable-blocks'/)
-    assert.match(src, /<SortableBlocks grid blocks=\{blocks\} className=/)
-    // свой ключ порядка не передаём — он берётся из edit.page ('media-control'), чтобы не конфликтовать с /layout/media-tabs
-    assert.ok(!/pageKey=/.test(src))
-    for (const id of ['tv', 'volume', 'marantz']) assert.match(src, new RegExp(`id: '${id}'`))
-    assert.match(src, /node: <VolumeControl \/>/)
+    assert.match(src, /<SortableBlocks pageKey='media-hub-left' blocks=\{left\} className=/)
+    // справа больше нет SortableBlocks/второго списка — одна карточка в своей sticky-обёртке
+    assert.ok(!/pageKey='media-hub-right'/.test(src))
+    for (const id of ['tv', 'marantz']) assert.match(src, new RegExp(`id: '${id}'`))
+    assert.ok(!/id: 'volume'/.test(src))
+    assert.match(src, /<div className='md:sticky md:top-20'>\s*<VolumeControl sticky \/>/)
   })
   it('вкладка сохраняет только модель кнопки и шлёт команды прежними маршрутами', () => {
     const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')

@@ -9,6 +9,7 @@ import * as receiver from '../services/receiver.js'
 import * as remote from '../services/receiverRemote.js'
 import { panelStoppedInfo, startPanelStopped, stopAllTorrents } from '../services/torrentControl.js'
 import { noteVolumeSeries } from '../services/volumeLog.js'
+import { SCENE_COLORS, type SceneColor } from '../services/smarthomeScenes.js'
 import { getSetting, setSetting } from '../settings.js'
 
 // Скины регулятора громкости: «Крутилка», «Пульт», «Капсула» (выбор общий для всех устройств)
@@ -21,6 +22,50 @@ const DEFAULT_SKIN = 'capsule'
 const readSkin = () => {
   const saved = getSetting<string>(VOLUME_SKIN_KEY, DEFAULT_SKIN)
   return (VOLUME_SKINS as readonly string[]).includes(saved) ? saved : DEFAULT_SKIN
+}
+
+// Свободная раскладка карточки «Громкость» (эксперимент — только вид «Капсула», см. volume-canvas.tsx на
+// фронте): позиции семи блоков в процентах от размера карточки — не в пикселях, чтобы не ломалось при
+// ресайзе окна/на телефоне. title/number/capsule — надпись «Marantz», крупная цифра и сама пилюля (заливка).
+// mute/duck/online — кнопки Mute/«Заглушить» и статус ONLINE/OFFLINE: раньше были жёстко прибиты к капсуле
+// (cornerButtons в volume-knob.tsx), теперь отдельные блоки, VolumeKnob рисует их сам только когда снаружи
+// (volume-canvas.tsx) их не прячут (showMute/showDuck/showOnline=false для блока 'capsule' там). power —
+// индикатор реального питания ресивера (PW?/PWON/PWSTANDBY, receiver.ts), не статус связи с панелью (online)
+// и не Mute — просто показывает уже опрашиваемое st.power. h — только у capsule (высота пилюли, аналог
+// прежнего h-80/flex-1), w — тоже только у capsule: ширина, независимая от h — у CapsuleSkin ширина по
+// умолчанию считается из высоты через aspect-ratio (см. skins.tsx), но для этого свободного блока VolumeKnob
+// получает capsuleFillWidth и рисует пилюлю НА ВСЮ ширину/высоту своей обёртки без этой пропорции, поэтому
+// w/h здесь управляют формой независимо. fontSize — у title/number/online/power, color — только у number
+// (ручной цвет поверх VU-раскраски; null — сброс на VU). Хранится как общая настройка панели, тот же
+// settings.ts, что и receiver.volumeSkin/led.view
+export const VOLUME_LAYOUT_KEY = 'receiver.volumeLayout'
+export const VOLUME_BLOCK_IDS = ['title', 'number', 'capsule', 'mute', 'duck', 'online', 'power'] as const
+export type VolumeBlockId = (typeof VOLUME_BLOCK_IDS)[number]
+export type VolumeBlockLayout = { x: number; y: number; w?: number; h?: number; fontSize?: number; color?: SceneColor | null }
+export type VolumeLayoutMap = Partial<Record<VolumeBlockId, VolumeBlockLayout>>
+// Тот же приём валидации «необязательное поле, null — явный сброс», что у ScenePatch в smarthomeScenes.ts
+function validateVolumeBlockPatch(body: unknown): { ok: true; value: VolumeBlockLayout } | { ok: false; message: string } {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
+  if (!num(b.x, 0, 100) || !num(b.y, 0, 100)) return { ok: false, message: 'Нужны x и y (0..100)' }
+  const v: VolumeBlockLayout = { x: b.x as number, y: b.y as number }
+  if (b.w !== undefined) {
+    if (!num(b.w, 5, 100)) return { ok: false, message: 'w: число 5..100' }
+    v.w = b.w as number
+  }
+  if (b.h !== undefined) {
+    if (!num(b.h, 5, 100)) return { ok: false, message: 'h: число 5..100' }
+    v.h = b.h as number
+  }
+  if (b.fontSize !== undefined) {
+    if (!num(b.fontSize, 10, 96)) return { ok: false, message: 'fontSize: число 10..96' }
+    v.fontSize = b.fontSize as number
+  }
+  if (b.color !== undefined) {
+    if (b.color === null || (typeof b.color === 'string' && (SCENE_COLORS as readonly string[]).includes(b.color))) v.color = b.color as SceneColor | null
+    else return { ok: false, message: 'Неизвестный цвет' }
+  }
+  return { ok: true, value: v }
 }
 
 // Результат подисточника: данные или причина «нет данных» — страница не падает целиком
@@ -152,6 +197,26 @@ export async function serviceRoutes(app: FastifyInstance) {
     setSetting(VOLUME_SKIN_KEY, skin)
     audit({ ...who(req), action: 'receiver.volumeSkin', target: skin, result: 'ok' })
     return { skin, skins: VOLUME_SKINS }
+  })
+  // Свободная раскладка карточки «Громкость» (receiver.volumeLayout) — тот же паттерн, что led.view (GET
+  // возвращает всю карту, PUT одного блока мёрджится в неё и возвращает карту целиком; пустой блок — дефолты
+  // на фронте, см. DEFAULT_VOLUME_LAYOUT в volume-layout.ts). DELETE — сброс к дефолтам одним действием.
+  app.get('/api/receiver/volume/layout', async () => getSetting<VolumeLayoutMap>(VOLUME_LAYOUT_KEY, {}))
+  app.put<{ Params: { id: string }; Body: unknown }>('/api/receiver/volume/layout/:id', async (req, reply) => {
+    const { id } = req.params
+    if (!(VOLUME_BLOCK_IDS as readonly string[]).includes(id)) return reply.code(400).send({ message: 'Неизвестный блок' })
+    const r = validateVolumeBlockPatch(req.body)
+    if (!r.ok) return reply.code(400).send({ message: r.message })
+    const map = getSetting<VolumeLayoutMap>(VOLUME_LAYOUT_KEY, {})
+    map[id as VolumeBlockId] = r.value
+    setSetting(VOLUME_LAYOUT_KEY, map)
+    audit({ ...who(req), action: 'receiver.volumeLayout', target: id, result: 'ok', details: r.value })
+    return map
+  })
+  app.delete('/api/receiver/volume/layout', async (req) => {
+    setSetting(VOLUME_LAYOUT_KEY, {})
+    audit({ ...who(req), action: 'receiver.volumeLayout', target: 'reset', result: 'ok' })
+    return {}
   })
   // Экранный пульт: привязки кнопок (общие для всех устройств, настройка receiver.remote) и список допустимых команд
   app.get('/api/receiver/remote', async () => ({ defaults: remote.REMOTE_DEFAULTS, bindings: remote.getBindings(), commands: remote.commandCatalog() }))
