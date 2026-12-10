@@ -96,6 +96,7 @@ export const FIXED: Record<string, CmdClass> = {
   MSDIRECT: 'mode',
   'MSPURE DIRECT': 'mode',
   MSSTEREO: 'mode',
+  'MSMCH STEREO': 'mode',
 }
 // Коды входов (SI<код>); реально доступны только те, что есть в списке самого ресивера (loadInputs)
 export const INPUT_CODES = ['SAT/CBL', 'DVD', 'BD', 'GAME', 'AUX1', 'AUX2', 'MPLAY', 'CD', 'TV', 'TUNER', 'IRADIO'] as const

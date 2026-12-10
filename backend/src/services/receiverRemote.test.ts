@@ -21,8 +21,8 @@ describe('умолчания пульта', () => {
   it('каждая команда по умолчанию — из белого списка', () => {
     for (const [b, c] of Object.entries(m.REMOTE_DEFAULTS)) if (c !== null) assert.doesNotThrow(() => rc.classify(c), `${b}: ${c}`)
   })
-  it('45 кнопок, уникальные id, формат допустимый', () => {
-    assert.equal(m.REMOTE_BUTTONS.length, 45)
+  it('46 кнопок, уникальные id, формат допустимый', () => {
+    assert.equal(m.REMOTE_BUTTONS.length, 46)
     for (const b of m.REMOTE_BUTTONS) assert.match(b, /^[a-z0-9-]{1,20}$/)
   })
   it('серые по умолчанию: 8K, USB, Bluetooth, HEOS, Phono, ▶/II', () => {

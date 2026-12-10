@@ -53,6 +53,7 @@ export const REMOTE_DEFAULTS: Record<string, string | null> = {
   'sm-music': 'MSMUSIC',
   'sm-game': 'MSGAME',
   'sm-pure': 'MSPURE DIRECT',
+  'sm-mch': 'MSMCH STEREO',
 }
 
 export const REMOTE_BUTTONS = Object.keys(REMOTE_DEFAULTS)
@@ -114,6 +115,7 @@ const TITLES: [string, string, string][] = [
   ['Режим звука', 'MSDIRECT', 'Режим: Direct'],
   ['Режим звука', 'MSPURE DIRECT', 'Режим: Pure Direct'],
   ['Режим звука', 'MSSTEREO', 'Режим: Stereo'],
+  ['Режим звука', 'MSMCH STEREO', 'Режим: Multi Channel Stereo'],
 ]
 const INPUT_TITLES: Record<string, string> = {
   'SAT/CBL': 'CBL/SAT', DVD: 'DVD', BD: 'Blu-ray', GAME: 'Game', AUX1: 'AUX1', AUX2: 'AUX2', MPLAY: 'Media Player', CD: 'CD', TV: 'TV Audio', TUNER: 'Tuner', IRADIO: 'Internet Radio',
