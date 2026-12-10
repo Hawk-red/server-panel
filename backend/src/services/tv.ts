@@ -64,6 +64,14 @@ export const KEYS: Record<string, { title: string; verified: boolean }> = {
   KEY_PLAY: { title: 'Воспроизведение', verified: true },
   KEY_PAUSE: { title: 'Пауза', verified: true },
   KEY_FF: { title: 'Перемотка вперёд', verified: true },
+  // Простой пульт в стиле Smart Life (features/simple-remote): «Домой», «Приложения», ⏮/⏭. На этом ТВ ещё не
+  // нажимались — отсюда verified: false; если не сработают, владелец перевешивает кнопку в «Настроить пульт».
+  // KEY_REWIND_/KEY_FF_ (с подчёркиванием) — «длинные» варианты перемотки, которыми Tizen-приложения переключают
+  // трек/главу: отдельных «предыдущий/следующий» у пультов Samsung нет
+  KEY_HOME: { title: 'Домой (Smart Hub)', verified: false },
+  KEY_APP_LIST: { title: 'Приложения', verified: false },
+  KEY_REWIND_: { title: 'Предыдущий (⏮)', verified: false },
+  KEY_FF_: { title: 'Следующий (⏭)', verified: false },
 }
 export const isKey = (k: unknown): k is string => typeof k === 'string' && Object.hasOwn(KEYS, k)
 /** Без записи в журнал: слишком частые */

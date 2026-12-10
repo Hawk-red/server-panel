@@ -1,17 +1,13 @@
+// Общие части экранных пультов (простой пульт features/simple-remote): окно выбора команды для кнопки и
+// переключатель «Настроить пульт». Сам старый пульт ресивера (RemoteTab/RemotePad) заменён простым пультом.
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
-import { bumpVolume, type CmdResult, type ReceiverFullState } from '@/lib/receiver-remote'
-import { commandTitle, filterCommands, isRepeatable, type RemoteConfig } from '@/lib/receiver-pad'
+import { commandTitle, filterCommands, type RemoteConfig } from '@/lib/receiver-pad'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { RemotePad } from './remote-pad'
-import { useBindings } from './use-bindings'
-
-type Send = (command: string, opts?: { quiet?: boolean }) => Promise<CmdResult | null>
-type Patch = (fn: (s: ReceiverFullState) => ReceiverFullState) => unknown
 
 /** Окно выбора команды для кнопки: поиск по названию, «без команды», «по умолчанию» */
 export function CommandPicker({ button, cfg, onClose, onChoose }: { button: string | null; cfg: RemoteConfig; onClose: () => void; onChoose: (value: string | null) => void }) {
@@ -61,7 +57,6 @@ export function CommandPicker({ button, cfg, onClose, onChoose }: { button: stri
   )
 }
 
-
 /** Шапка режима настройки: подсказка и переключатель «Настроить пульт» */
 export function ConfigureBar({ configure, onChange, disabled, error }: { configure: boolean; onChange: (v: boolean) => void; disabled: boolean; error: boolean }) {
   return (
@@ -73,36 +68,6 @@ export function ConfigureBar({ configure, onChange, disabled, error }: { configu
         </Label>
         <Switch id='remote-configure' checked={configure} onCheckedChange={onChange} disabled={disabled} />
       </div>
-    </div>
-  )
-}
-
-export function RemoteTab({ st, send, patch }: { st: ReceiverFullState | undefined; send: Send; patch: Patch }) {
-  const [configure, setConfigure] = useState(false)
-  const [picking, setPicking] = useState<string | null>(null)
-  const { cfg, isError, save } = useBindings('/receiver')
-
-  const press = (_id: string, cmd: string) => {
-    if (cmd === 'MVUP' || cmd === 'MVDOWN') patch((s) => bumpVolume(s, cmd))
-    void send(cmd, { quiet: isRepeatable(cmd) || /^(MN|TPAN)/.test(cmd) })
-  }
-
-  return (
-    <div className='space-y-4'>
-      <ConfigureBar configure={configure} onChange={setConfigure} disabled={!cfg} error={isError} />
-      <RemotePad st={st} cfg={cfg} configure={configure} onPress={press} onPick={setPicking} />
-      {cfg && (
-        <CommandPicker
-          button={picking}
-          cfg={cfg}
-          onClose={() => setPicking(null)}
-          onChoose={(v) => {
-            const button = picking
-            setPicking(null)
-            if (button) save({ button, command: v })
-          }}
-        />
-      )}
     </div>
   )
 }

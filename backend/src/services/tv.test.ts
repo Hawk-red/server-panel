@@ -74,7 +74,7 @@ const sentKeys = () => socks.flatMap((s) => s.sent.map((x) => JSON.parse(x).para
 
 describe('белый список ключей', () => {
   // KEY_TOPMENU и KEY_CAPTION — документированные замены для E-MANUAL и AD/SUBT., по умолчанию ни на одной кнопке не стоят
-  const WANT = ['KEY_POWER', ...Array.from({ length: 10 }, (_, i) => `KEY_${i}`), 'KEY_SOURCE', 'KEY_VOLUP', 'KEY_VOLDOWN', 'KEY_MUTE', 'KEY_CHUP', 'KEY_CHDOWN', 'KEY_CH_LIST', 'KEY_PRECH', 'KEY_TTX_MIX', 'KEY_CONTENTS', 'KEY_MENU', 'KEY_GUIDE', 'KEY_TOOLS', 'KEY_INFO', 'KEY_UP', 'KEY_DOWN', 'KEY_LEFT', 'KEY_RIGHT', 'KEY_ENTER', 'KEY_RETURN', 'KEY_EXIT', 'KEY_RED', 'KEY_GREEN', 'KEY_YELLOW', 'KEY_CYAN', 'KEY_EMANUAL', 'KEY_PICTURE_SIZE', 'KEY_AD', 'KEY_TOPMENU', 'KEY_CAPTION', 'KEY_STOP', 'KEY_REWIND', 'KEY_PLAY', 'KEY_PAUSE', 'KEY_FF']
+  const WANT = ['KEY_POWER', ...Array.from({ length: 10 }, (_, i) => `KEY_${i}`), 'KEY_SOURCE', 'KEY_VOLUP', 'KEY_VOLDOWN', 'KEY_MUTE', 'KEY_CHUP', 'KEY_CHDOWN', 'KEY_CH_LIST', 'KEY_PRECH', 'KEY_TTX_MIX', 'KEY_CONTENTS', 'KEY_MENU', 'KEY_GUIDE', 'KEY_TOOLS', 'KEY_INFO', 'KEY_UP', 'KEY_DOWN', 'KEY_LEFT', 'KEY_RIGHT', 'KEY_ENTER', 'KEY_RETURN', 'KEY_EXIT', 'KEY_RED', 'KEY_GREEN', 'KEY_YELLOW', 'KEY_CYAN', 'KEY_EMANUAL', 'KEY_PICTURE_SIZE', 'KEY_AD', 'KEY_TOPMENU', 'KEY_CAPTION', 'KEY_STOP', 'KEY_REWIND', 'KEY_PLAY', 'KEY_PAUSE', 'KEY_FF', 'KEY_HOME', 'KEY_APP_LIST', 'KEY_REWIND_', 'KEY_FF_']
   it('ровно заданные ключи', () => {
     assert.deepEqual(Object.keys(tv.KEYS).sort(), [...WANT].sort())
   })
@@ -86,7 +86,7 @@ describe('белый список ключей', () => {
   })
   it('непроверенные ключи помечены, остальные — нет', () => {
     const unv = Object.entries(tv.KEYS).filter(([, v]) => !v.verified).map(([k]) => k).sort()
-    assert.deepEqual(unv, ['KEY_AD', 'KEY_CAPTION', 'KEY_CH_LIST', 'KEY_CONTENTS', 'KEY_EMANUAL', 'KEY_PICTURE_SIZE', 'KEY_TOPMENU', 'KEY_TTX_MIX'])
+    assert.deepEqual(unv, ['KEY_AD', 'KEY_APP_LIST', 'KEY_CAPTION', 'KEY_CH_LIST', 'KEY_CONTENTS', 'KEY_EMANUAL', 'KEY_FF_', 'KEY_HOME', 'KEY_PICTURE_SIZE', 'KEY_REWIND_', 'KEY_TOPMENU', 'KEY_TTX_MIX'])
     assert.ok(remote.commandCatalog().filter((c) => !c.verified).every((c) => c.title.includes('не проверено')))
   })
 })
@@ -326,7 +326,12 @@ describe('привязки tv.remote', () => {
   beforeEach(() => st.setSetting(remote.SETTING_KEY, {}))
   it('умолчания — из белого списка; кнопок 44', () => {
     for (const [b, k] of Object.entries(remote.REMOTE_DEFAULTS)) assert.ok(k === null || tv.isKey(k), b)
-    assert.equal(remote.REMOTE_BUTTONS.length, 44)
+    assert.equal(remote.REMOTE_BUTTONS.length, 48)
+    // кнопки простого пульта Smart Life: свои ключи, все из белого списка KEYS
+    for (const [button, key] of [['home', 'KEY_HOME'], ['apps', 'KEY_APP_LIST'], ['prev', 'KEY_REWIND_'], ['next', 'KEY_FF_']] as const) {
+      assert.equal(remote.REMOTE_DEFAULTS[button], key, button)
+      assert.ok(Object.hasOwn(tv.KEYS, key), key)
+    }
   })
   it('назначение, null и сброс', () => {
     remote.setBinding('emanual', 'KEY_MENU')

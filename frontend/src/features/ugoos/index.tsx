@@ -1,22 +1,22 @@
-import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { ugoosStatusLabel } from '@/lib/ugoos-pad'
-import { CommandPicker, ConfigureBar } from '@/features/receiver/remote-tab'
-import { useBindings } from '@/features/receiver/use-bindings'
-import { UgoosPad } from './ugoos-pad'
-import { useUgoosPress, useUgoosStatus } from './use-ugoos'
+import { useReceiverDevice, useTvDevice, useUgoosDevice } from '@/features/simple-remote/devices'
+import { UGOOS } from '@/features/simple-remote/layouts'
+import { SimpleRemote } from '@/features/simple-remote/simple-remote'
+import { useTvStatus } from '@/features/tv-remote/use-tv'
+import { useUgoosStatus } from './use-ugoos'
 
-/** Вкладка «UGOOS»: статус бокса по ADB и его экранный пульт (привязки — ugoos.remote) */
+/** Вкладка «UGOOS»: статус бокса по ADB и простой пульт в стиле Apple TV (раскладка UGOOS в layouts.ts).
+ *  Громкость и Mute — ресивер Marantz, «Питание телевизора» — путь питания Samsung (поэтому здесь же статус ТВ:
+ *  выключенный ТВ включается сценой scene.tv_on) */
 export function UgoosTab() {
   const q = useUgoosStatus()
   const st = q.data
-  const press = useUgoosPress()
-  const [configure, setConfigure] = useState(false)
-  const [picking, setPicking] = useState<string | null>(null)
-  const { cfg, isError, save } = useBindings('/ugoos')
+  const tvStatus = useTvStatus()
+  const devices = { ugoos: useUgoosDevice(), tv: useTvDevice(tvStatus.data), receiver: useReceiverDevice() }
   const conn = ugoosStatusLabel(st, q.isError)
-  return (
-    <div className='space-y-4'>
+  const status = (
+    <div className='space-y-1'>
       <div className='flex flex-wrap items-center gap-2 text-sm' role='status'>
         <span>UGOOS SK1</span>
         <span className='text-muted-foreground' aria-hidden>
@@ -26,21 +26,8 @@ export function UgoosTab() {
           <span className={cn('inline-block size-2 rounded-full', conn.cls)} aria-hidden /> {conn.label}
         </span>
       </div>
-      <ConfigureBar configure={configure} onChange={setConfigure} disabled={!cfg} error={isError} />
-      {st && !configure && !st.online && <p className='mx-auto max-w-[300px] text-center text-xs text-muted-foreground'>Бокс не отвечает по ADB: нажатия всё равно отправляются, но могут не дойти. Проверьте, что бокс включён и в сети.</p>}
-      <UgoosPad st={st} cfg={cfg} configure={configure} onPress={(id, k) => void press(id, k)} onPick={setPicking} />
-      {cfg && (
-        <CommandPicker
-          button={picking}
-          cfg={cfg}
-          onClose={() => setPicking(null)}
-          onChoose={(v) => {
-            const button = picking
-            setPicking(null)
-            if (button) save({ button, command: v })
-          }}
-        />
-      )}
+      {st && !st.online && <p className='text-xs text-muted-foreground'>Бокс не отвечает по ADB: нажатия всё равно отправляются, но могут не дойти.</p>}
     </div>
   )
+  return <SimpleRemote layout={UGOOS} devices={devices} status={status} />
 }

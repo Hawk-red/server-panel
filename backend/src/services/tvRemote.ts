@@ -40,6 +40,12 @@ export const REMOTE_DEFAULTS: Record<string, string | null> = {
   play: 'KEY_PLAY',
   pause: 'KEY_PAUSE',
   ff: 'KEY_FF',
+  // кнопки простого пульта (Smart Life), которых не было у AA59-00602A; существующие id выше не меняются —
+  // на них по id ссылаются плитки UNIVERSAL (universalRemote.ts)
+  home: 'KEY_HOME',
+  apps: 'KEY_APP_LIST',
+  prev: 'KEY_REWIND_',
+  next: 'KEY_FF_',
 }
 export const REMOTE_BUTTONS = Object.keys(REMOTE_DEFAULTS)
 

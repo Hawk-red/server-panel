@@ -9,7 +9,6 @@ import { ReceiverControls } from '@/features/media/receiver-controls'
 import { ReceiverSettingsLinks } from '@/features/media/receiver-settings-links'
 import { buzz, useHoldButton } from './use-hold'
 import { errInfo, useReceiver } from './use-receiver'
-import { RemoteTab } from './remote-tab'
 
 // Смысловые цвета: активное — залитое (белый текст на тёмном фоне ≥ 4,5:1), неактивное — контур
 const MODES = [
@@ -24,7 +23,7 @@ const touch = { touchAction: 'manipulation' } as const
 
 const Title = ({ children }: { children: React.ReactNode }) => <h2 className='text-sm font-medium'>{children}</h2>
 
-export function ReceiverSection({ view }: { view: 'control' | 'remote' }) {
+export function ReceiverSection() {
   const { q, pending, send, patch } = useReceiver()
   const st = q.data
   const err = q.isError ? errInfo(q.error) : null
@@ -356,12 +355,12 @@ export function ReceiverSection({ view }: { view: 'control' | 'remote' }) {
     </div>
   )
 
-  // Страница-контейнер «Универсальный пульт» (features/media-hub) ставит Page и вкладки; здесь — содержимое вкладок «Ресивер» и «Пульт ресивера»
+  // Содержимое страницы «Ресивер» (блоки управления). Пульт ресивера — теперь простой пульт (features/simple-remote, вкладка «Marantz»)
   return (
     <div className='space-y-4'>
       {header}
       <div className='pb-[env(safe-area-inset-bottom)]' style={touch}>
-        {view === 'control' ? <SortableBlocks grid stable blocks={blocks} className='grid gap-4 md:grid-cols-2 xl:grid-cols-3' /> : <RemoteTab st={st} send={send} patch={patch} />}
+        <SortableBlocks grid stable blocks={blocks} className='grid gap-4 md:grid-cols-2 xl:grid-cols-3' />
       </div>
     </div>
   )
