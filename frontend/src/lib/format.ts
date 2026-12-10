@@ -23,6 +23,12 @@ export function formatPercent(v: number | null | undefined, digits = 0): string 
   return v == null ? '—' : `${v.toFixed(digits)}%`
 }
 
+// Мощность: от 1000 Вт и выше — кВт с одним знаком после запятой, иначе целые Вт (карточка «Deye Sun 6K»)
+export function formatPower(watts: number | null | undefined): string {
+  if (watts == null || !Number.isFinite(watts)) return '—'
+  return Math.abs(watts) >= 1000 ? `${(watts / 1000).toFixed(1)} кВт` : `${Math.round(watts)} Вт`
+}
+
 export function formatDuration(sec: number | null | undefined): string {
   if (sec == null) return '—'
   const d = Math.floor(sec / 86400)

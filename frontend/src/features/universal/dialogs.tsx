@@ -11,7 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SCENE_BG, SCENE_COLOR_LABEL, SCENE_ICON } from '@/features/smarthome/scene-style'
 
 // Цвет и значок — те же, что у «Быстрых сцен»
-function Look({ color, icon, onColor, onIcon }: { color: SceneColor; icon: SceneIcon; onColor: (c: SceneColor) => void; onIcon: (i: SceneIcon) => void }) {
+function Look({ color, icon, onColor, onIcon, showIcon = true }: { color: SceneColor; icon: SceneIcon; onColor: (c: SceneColor) => void; onIcon: (i: SceneIcon) => void; showIcon?: boolean }) {
   return (
     <>
       <div className='space-y-1.5'>
@@ -25,7 +25,7 @@ function Look({ color, icon, onColor, onIcon }: { color: SceneColor; icon: Scene
           ))}
         </div>
       </div>
-      <div className='space-y-1.5'>
+      {showIcon && <div className='space-y-1.5'>
         <Label>Значок</Label>
         <div className='flex flex-wrap gap-2' role='radiogroup' aria-label='Значок'>
           {SCENE_ICONS.map((i) => {
@@ -38,13 +38,15 @@ function Look({ color, icon, onColor, onIcon }: { color: SceneColor; icon: Scene
             )
           })}
         </div>
-      </div>
+      </div>}
     </>
   )
 }
 
-/** Подпись, цвет и значок плитки (и для новой, и для уже стоящей на пульте) */
-export function TileDialog({ b, title, pending, onSave, onClose }: { b: UniButton; title: string; pending: boolean; onSave: (v: UniButton) => void; onClose: () => void }) {
+/** Подпись, цвет и значок плитки (и для новой, и для уже стоящей на пульте). hideIcon — для карточек со своим
+ *  фиксированным набором значков (Deye: значок зависит от состояния — заряд/разряд, уровень SOC), где выбор
+ *  из общего SCENE_ICONS ни на что бы не повлиял */
+export function TileDialog({ b, title, pending, onSave, onClose, hideIcon }: { b: UniButton; title: string; pending: boolean; onSave: (v: UniButton) => void; onClose: () => void; hideIcon?: boolean }) {
   const [label, setLabel] = useState(b.label)
   const [color, setColor] = useState<SceneColor>(b.color)
   const [icon, setIcon] = useState<SceneIcon>(b.icon)
@@ -67,7 +69,7 @@ export function TileDialog({ b, title, pending, onSave, onClose }: { b: UniButto
             <Input id='uni-label' value={label} maxLength={40} autoFocus onChange={(e) => setLabel(e.target.value)} />
             {err && <p className='text-sm text-danger-foreground'>{err}</p>}
           </div>
-          <Look color={color} icon={icon} onColor={setColor} onIcon={setIcon} />
+          <Look color={color} icon={icon} onColor={setColor} onIcon={setIcon} showIcon={!hideIcon} />
           <DialogFooter>
             <Button type='button' variant='outline' onClick={onClose} disabled={pending}>
               Отмена

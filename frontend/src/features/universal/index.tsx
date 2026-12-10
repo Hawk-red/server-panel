@@ -17,6 +17,7 @@ import { useReceiver } from '@/features/receiver/use-receiver'
 import { VolumeControl } from '@/features/receiver/volume-control'
 import { useTvPress, useTvStatus } from '@/features/tv-remote/use-tv'
 import { AddDialog, TileDialog } from './dialogs'
+import { DeyeCard } from './deye-card'
 import { UniversalPad } from './universal-pad'
 
 const errText = (e: unknown, fallback: string) => ((e instanceof AxiosError ? (e.response?.data as { message?: string } | undefined)?.message : null) ?? fallback)
@@ -212,6 +213,7 @@ export function UniversalTab() {
     { id: 'tv', title: 'TV — кнопки', node: <Column column='tv' data={data} st={st} busy={sw.busy} pending={pending} onPress={press} onSave={onSave} /> },
     { id: 'volume', title: 'Громкость', node: <VolumeControl /> },
     { id: 'marantz', title: 'Marantz — кнопки', node: <Column column='receiver' data={data} st={st} busy={sw.busy} pending={pending} onPress={press} onSave={onSave} /> },
+    { id: 'deye', title: 'Deye Sun 6K', node: <DeyeCard /> },
   ]
   // items-start: блоки не вытягиваются по самому высокому — иначе под коротким висит пустота
   return <SortableBlocks grid blocks={blocks} className='grid gap-6 items-start md:grid-cols-2' />

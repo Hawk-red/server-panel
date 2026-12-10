@@ -1,0 +1,224 @@
+// Тесты /api/deye/status (карточка «Deye Sun 6K» на вкладке «Универсальный») — только чтение,
+// HA подставляется через deyeDeps.read, живого Home Assistant тут нет (тот же приём, что у ledDeps в led.test.ts).
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { after, describe, it } from 'node:test'
+
+process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'sp-deye-'))
+
+const { default: Fastify } = await import('fastify')
+const { default: cookie } = await import('@fastify/cookie')
+const { db } = await import('../db.js')
+const { deyeRoutes, deyeDeps } = await import('./deye.js')
+const { SESSION_COOKIE } = await import('../auth.js')
+const { config } = await import('../config.js')
+
+const app = Fastify()
+await app.register(cookie)
+app.decorateRequest('clientIp', '')
+app.addHook('onRequest', async (req) => void (req.clientIp = '127.0.0.1'))
+await app.register(deyeRoutes)
+const SID = 'test-session-deye'
+const now = Date.now()
+db.prepare('INSERT INTO sessions (id_hash, created_at, expires_at, last_seen, ip, user_agent, source, second_factor) VALUES (?,?,?,?,?,?,?,?)').run(
+  createHash('sha256').update(SID).digest('hex'), now, now + 3_600_000, now, '127.0.0.1', 't', 'external', 1,
+)
+after(() => app.close())
+
+const get = () => app.inject({ method: 'GET', url: '/api/deye/status', cookies: { [SESSION_COOKIE]: SID } })
+
+describe('GET /api/deye/status', () => {
+  it('без входа — 401', async () => {
+    const r = await app.inject({ method: 'GET', url: '/api/deye/status' })
+    assert.equal(r.statusCode, 401)
+  })
+
+  it('нет токена HA — available: false, все поля null', async () => {
+    const prev = config.ha.token
+    config.ha.token = ''
+    const r = await get()
+    config.ha.token = prev
+    assert.equal(r.statusCode, 200)
+    const body = JSON.parse(r.body)
+    assert.equal(body.available, false)
+    assert.deepEqual(body.pvPower, { value: null, unit: null })
+  })
+
+  it('читает все 11 сенсоров, разбирает число и единицу', async () => {
+    const prev = config.ha.token
+    config.ha.token = 'test-token'
+    deyeDeps.read = async () => [
+      { entityId: 'sensor.deye_pv_power', state: '1234', attributes: { unit_of_measurement: 'W' } },
+      { entityId: 'sensor.deye_battery_power', state: '-320', attributes: { unit_of_measurement: 'W' } },
+      { entityId: 'sensor.deye_battery_soc', state: '87', attributes: { unit_of_measurement: '%' } },
+      { entityId: 'sensor.deye_battery_voltage', state: '53.2', attributes: { unit_of_measurement: 'V' } },
+      { entityId: 'sensor.deye_battery_temperature', state: '28', attributes: { unit_of_measurement: '°C' } },
+      { entityId: 'sensor.deye_load_power', state: '540', attributes: { unit_of_measurement: 'W' } },
+      { entityId: 'sensor.deye_load_frequency', state: '50.0', attributes: { unit_of_measurement: 'Hz' } },
+      { entityId: 'sensor.deye_daily_battery_charge', state: '3.4', attributes: { unit_of_measurement: 'kWh' } },
+      { entityId: 'sensor.deye_daily_battery_discharge', state: '2.1', attributes: { unit_of_measurement: 'kWh' } },
+      { entityId: 'sensor.deye_grid_power', state: '428', attributes: { unit_of_measurement: 'W' } },
+      { entityId: 'sensor.deye_battery_current', state: '-0.81', attributes: { unit_of_measurement: 'A' } },
+    ]
+    const r = await get()
+    config.ha.token = prev
+    deyeDeps.read = undefined
+    assert.equal(r.statusCode, 200)
+    const body = JSON.parse(r.body)
+    assert.equal(body.available, true)
+    assert.deepEqual(body.pvPower, { value: 1234, unit: 'W' })
+    assert.deepEqual(body.batterySoc, { value: 87, unit: '%' })
+    assert.deepEqual(body.batteryVoltage, { value: 53.2, unit: 'V' })
+    assert.deepEqual(body.loadFrequency, { value: 50, unit: 'Hz' })
+    assert.deepEqual(body.dailyBatteryDischarge, { value: 2.1, unit: 'kWh' })
+    assert.deepEqual(body.gridPower, { value: 428, unit: 'W' })
+    assert.deepEqual(body.batteryCurrent, { value: -0.81, unit: 'A' })
+  })
+
+  it('сенсор не пришёл в ответе HA — поле null, остальные не трогает', async () => {
+    const prev = config.ha.token
+    config.ha.token = 'test-token'
+    deyeDeps.read = async () => [{ entityId: 'sensor.deye_pv_power', state: '500', attributes: { unit_of_measurement: 'W' } }]
+    const r = await get()
+    config.ha.token = prev
+    deyeDeps.read = undefined
+    const body = JSON.parse(r.body)
+    assert.deepEqual(body.pvPower, { value: 500, unit: 'W' })
+    assert.deepEqual(body.batterySoc, { value: null, unit: null })
+  })
+
+  it('HA недоступен (readDeyeStates бросает) — available: false, не 500', async () => {
+    const prev = config.ha.token
+    config.ha.token = 'test-token'
+    deyeDeps.read = async () => {
+      throw new Error('boom')
+    }
+    const r = await get()
+    config.ha.token = prev
+    deyeDeps.read = undefined
+    assert.equal(r.statusCode, 200)
+    assert.equal(JSON.parse(r.body).available, false)
+  })
+})
+
+describe('GET /api/deye/history (спарклайны плиток, редизайн 2026-12-10)', () => {
+  const getHistory = () => app.inject({ method: 'GET', url: '/api/deye/history', cookies: { [SESSION_COOKIE]: SID } })
+
+  it('без входа — 401', async () => {
+    const r = await app.inject({ method: 'GET', url: '/api/deye/history' })
+    assert.equal(r.statusCode, 401)
+  })
+
+  it('deye-monitor недоступен (history бросает) — все поля пустые массивы, не 500', async () => {
+    deyeDeps.history = async () => {
+      throw new Error('ECONNREFUSED')
+    }
+    const r = await getHistory()
+    deyeDeps.history = undefined
+    assert.equal(r.statusCode, 200)
+    const body = JSON.parse(r.body)
+    assert.deepEqual(body.batteryPower, [])
+    assert.deepEqual(body.gridPower, [])
+    assert.deepEqual(body.pvPower, [])
+  })
+
+  it('реальные строки — раскладывает по тем же ключам, что /api/deye/status, pvPower всегда пустой', async () => {
+    deyeDeps.history = async () => [
+      { ts: 1, pv_power_total: 0, battery_power: -100, battery_soc: 80, battery_voltage: 53, battery_current: -2, battery_temp: 25, grid_power: 10, ups_load_power: 300, load_power: 999, load_frequency: 50, daily_battery_charge_kwh: 1, daily_battery_discharge_kwh: 2 },
+      { ts: 2, pv_power_total: 0, battery_power: -120, battery_soc: 81, battery_voltage: 53.1, battery_current: -2.1, battery_temp: 25, grid_power: 12, ups_load_power: 310, load_power: 999, load_frequency: 50, daily_battery_charge_kwh: 1, daily_battery_discharge_kwh: 2 },
+    ]
+    const r = await getHistory()
+    deyeDeps.history = undefined
+    assert.equal(r.statusCode, 200)
+    const body = JSON.parse(r.body)
+    assert.deepEqual(body.batteryPower, [-100, -120])
+    assert.deepEqual(body.batterySoc, [80, 81])
+    assert.deepEqual(body.gridPower, [10, 12])
+    // loadPower берёт ups_load_power, не load_power (та же нормализация, что и в /api/deye/status)
+    assert.deepEqual(body.loadPower, [300, 310])
+    assert.deepEqual(body.pvPower, []) // панелей нет, плитки нет — история не считается вовсе
+  })
+
+  it('прореживание: 1000 «сырых» строк (как при опросе раз в 2с) схлопываются до ~200 точек', async () => {
+    deyeDeps.history = async () =>
+      Array.from({ length: 1000 }, (_, i) => ({
+        ts: i, pv_power_total: 0, battery_power: i, battery_soc: 0, battery_voltage: 0, battery_current: 0,
+        battery_temp: 0, grid_power: 0, ups_load_power: 0, load_power: 0, load_frequency: 0,
+        daily_battery_charge_kwh: 0, daily_battery_discharge_kwh: 0,
+      }))
+    const r = await getHistory()
+    deyeDeps.history = undefined
+    const body = JSON.parse(r.body)
+    // ≤ 201: HISTORY_MAX_POINTS + последняя строка, которая добавляется всегда (см. тест ниже)
+    assert.ok(body.batteryPower.length <= 201 && body.batteryPower.length >= 190, `ожидали ~200 точек, получили ${body.batteryPower.length}`)
+    // прореживание через каждую N-ю строку, а не усреднение — значения из исходного ряда, не искажены
+    assert.equal(body.batteryPower[0], 0)
+    // ts — настоящие метки времени точек, той же длины, что и остальные массивы (для подписей на графике)
+    assert.equal(body.ts.length, body.batteryPower.length)
+    assert.equal(body.ts[0], 0)
+  })
+
+  it('прореживание не теряет самую свежую точку (правый край графика = «сейчас»)', async () => {
+    // 999 строк: шаг 5, индексы 0,5,…,995 — без явного добавления последняя (998) выпала бы
+    deyeDeps.history = async () =>
+      Array.from({ length: 999 }, (_, i) => ({
+        ts: i, pv_power_total: 0, battery_power: i, battery_soc: 0, battery_voltage: 0, battery_current: 0,
+        battery_temp: 0, grid_power: 0, ups_load_power: 0, load_power: 0, load_frequency: 0,
+        daily_battery_charge_kwh: 0, daily_battery_discharge_kwh: 0,
+      }))
+    const r = await getHistory()
+    deyeDeps.history = undefined
+    const body = JSON.parse(r.body)
+    assert.equal(body.ts.at(-1), 998)
+    assert.equal(body.batteryPower.at(-1), 998)
+  })
+})
+
+describe('/api/deye/view (подпись/значок/цвет плиток Deye)', () => {
+  const getView = () => app.inject({ method: 'GET', url: '/api/deye/view', cookies: { [SESSION_COOKIE]: SID } })
+  const putView = (id: string, body: unknown) => app.inject({ method: 'PUT', url: `/api/deye/view/${id}`, cookies: { [SESSION_COOKIE]: SID }, payload: body })
+
+  it('без входа — 401', async () => {
+    const r = await app.inject({ method: 'PUT', url: '/api/deye/view/deye-battery-power', payload: { label: 'x', icon: 'power', color: 'emerald' } })
+    assert.equal(r.statusCode, 401)
+  })
+  it('ничего не сохранено — пустая карта', async () => {
+    assert.deepEqual(JSON.parse((await getView()).body), {})
+  })
+  it('сохраняет вид плитки и возвращает всю карту', async () => {
+    const r = await putView('deye-battery-power', { label: 'Аккумулятор', icon: 'power', color: 'emerald' })
+    assert.equal(r.statusCode, 200)
+    assert.deepEqual(JSON.parse(r.body), { 'deye-battery-power': { label: 'Аккумулятор', icon: 'power', color: 'emerald' } })
+    assert.deepEqual(JSON.parse((await getView()).body), { 'deye-battery-power': { label: 'Аккумулятор', icon: 'power', color: 'emerald' } })
+  })
+  it('неизвестный id плитки — 400', async () => {
+    assert.equal((await putView('not-a-tile', { label: 'x', icon: 'sparkles', color: 'orange' })).statusCode, 400)
+  })
+  it('deye-pv-power (убрана — солнечных панелей нет) — тоже неизвестная плитка, 400', async () => {
+    assert.equal((await putView('deye-pv-power', { label: 'x', icon: 'sparkles', color: 'orange' })).statusCode, 400)
+  })
+  it('deye-load-frequency (объединена с deye-grid-power, редизайн 2026-12-10) — тоже неизвестная плитка, 400', async () => {
+    assert.equal((await putView('deye-load-frequency', { label: 'x', icon: 'sparkles', color: 'orange' })).statusCode, 400)
+  })
+  it('новые плитки (Сеть/Ток батареи) — известные, сохраняются', async () => {
+    const r1 = await putView('deye-grid-power', { label: 'Сеть', icon: 'socket', color: 'orange' })
+    assert.equal(r1.statusCode, 200)
+    const r2 = await putView('deye-battery-current', { label: 'Ток батареи', icon: 'sparkles', color: 'brown' })
+    assert.equal(r2.statusCode, 200)
+    const body = JSON.parse(r2.body)
+    assert.deepEqual(body['deye-grid-power'], { label: 'Сеть', icon: 'socket', color: 'orange' })
+    assert.deepEqual(body['deye-battery-current'], { label: 'Ток батареи', icon: 'sparkles', color: 'brown' })
+  })
+  it('пустая/слишком длинная подпись, неизвестный значок или цвет — 400', async () => {
+    for (const body of [
+      { label: '', icon: 'sparkles', color: 'orange' },
+      { label: 'x'.repeat(41), icon: 'sparkles', color: 'orange' },
+      { label: 'x', icon: 'not-an-icon', color: 'orange' },
+      { label: 'x', icon: 'sparkles', color: 'not-a-color' },
+    ])
+      assert.equal((await putView('deye-battery-soc', body)).statusCode, 400, JSON.stringify(body))
+  })
+})

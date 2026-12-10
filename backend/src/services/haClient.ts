@@ -463,3 +463,37 @@ export const liveTvService: TvServiceApi = async ({ url, token, domain, service,
     throw kindOf(e)
   }
 }
+
+// ---------- инвертор Deye SUN-6K через Home Assistant («Универсальный» → карточка «Deye Sun 6K») ----------
+// Интеграция rest в HA сама опрашивает инвертор и заводит эти 9 sensor.*; здесь — только чтение их текущих
+// значений, ни одной команды записи нет (см. readDeyeStates/routes/deye.ts)
+export const DEYE_ENTITIES = [
+  'sensor.deye_pv_power',
+  'sensor.deye_battery_power',
+  'sensor.deye_battery_soc',
+  'sensor.deye_battery_voltage',
+  'sensor.deye_battery_temperature',
+  'sensor.deye_load_power',
+  'sensor.deye_load_frequency',
+  'sensor.deye_daily_battery_charge',
+  'sensor.deye_daily_battery_discharge',
+  'sensor.deye_grid_power',
+  'sensor.deye_battery_current',
+] as const
+
+export type DeyeState = { entityId: string; state: string; attributes: Record<string, unknown> }
+
+/** Текущие показания всех сенсоров Deye — одно чтение /api/states, отфильтрованное до этих 9 id (тот же приём, что у readLedStates) */
+export async function readDeyeStates(opts: { url: string; token: string }): Promise<DeyeState[]> {
+  if (!opts.token) throw new HaError('no-token', 'Токен Home Assistant не задан')
+  try {
+    const list = await getJson(parseBase(opts.url), '/api/states', opts.token)
+    const wanted = new Set<string>(DEYE_ENTITIES)
+    return (Array.isArray(list) ? list : [])
+      .map(rec)
+      .filter((r) => typeof r.entity_id === 'string' && wanted.has(r.entity_id))
+      .map((r) => ({ entityId: r.entity_id as string, state: typeof r.state === 'string' ? r.state : 'unknown', attributes: rec(r.attributes) }))
+  } catch (e) {
+    throw kindOf(e)
+  }
+}

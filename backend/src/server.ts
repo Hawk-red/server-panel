@@ -21,6 +21,7 @@ import { smarthomeRoutes } from './routes/smarthome.js'
 import { tvRoutes } from './routes/tv.js'
 import { ugoosRoutes } from './routes/ugoos.js'
 import { universalRoutes } from './routes/universal.js'
+import { deyeRoutes } from './routes/deye.js'
 import { startLive, stopLive } from './services/smarthome.js'
 import { accessRoutes } from './routes/access.js'
 import { auditRoutes } from './routes/audit.js'
@@ -126,6 +127,7 @@ await app.register(homeassistantRoutes)
 await app.register(tvRoutes)
 await app.register(ugoosRoutes)
 await app.register(universalRoutes)
+await app.register(deyeRoutes)
 // Манифест PWA (без входа) — до статики: перекрывает одноимённый файл из сборки фронта
 await app.register(manifestRoutes)
 
