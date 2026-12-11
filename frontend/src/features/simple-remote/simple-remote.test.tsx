@@ -1,6 +1,6 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-// Простой пульт (Smart Life) на мок-привязках: у каждой кнопки трёх раскладок есть команда, кнопка уходит своему
+// Простой пульт (Smart Life) на мок-привязках: у каждой кнопки обеих раскладок (Samsung, UGOOS) есть команда, кнопка уходит своему
 // устройству, панели «123»/«Подробнее» закрыты по умолчанию и открываются, режим «Настроить пульт» не нажимает.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
@@ -9,7 +9,7 @@ import { MOCK_CFG } from '@/features/receiver/remote-mock'
 import { TV_CFG } from '@/features/tv-remote/tv-mock'
 import { UGOOS_CFG } from '@/features/ugoos/ugoos-mock'
 import type { DeviceApi, Devices } from './devices'
-import { isPanelKey, MARANTZ, SAMSUNG, UGOOS, type CmdKey, type RemoteLayout, type Row } from './layouts'
+import { isPanelKey, SAMSUNG, UGOOS, type CmdKey, type RemoteLayout, type Row } from './layouts'
 import { RemoteBody } from './simple-remote'
 
 const api = (cfg: DeviceApi['cfg']): DeviceApi => ({ cfg, isError: false, save: () => {}, press: () => {}, repeatable: () => false })
@@ -24,7 +24,7 @@ const cmdKeys = (l: RemoteLayout) => [...l.rows.flatMap(rowKeys), ...l.panels.fl
 const rendered = (h: string) => [...h.matchAll(/data-key="([^"]+)" data-device="([^"]+)" data-command="([^"]*)"/g)].map((m) => ({ id: m[1], device: m[2], command: m[3] }))
 
 describe('простой пульт: раскладки', () => {
-  for (const layout of [SAMSUNG, MARANTZ, UGOOS]) {
+  for (const layout of [SAMSUNG, UGOOS]) {
     it(`${layout.id}: у каждой кнопки (и в панелях) есть команда своего устройства`, () => {
       for (const k of cmdKeys(layout)) {
         assert.ok(layout.devices.includes(k.device), `${k.id}: устройство ${k.device} не объявлено в раскладке`)
@@ -57,16 +57,6 @@ describe('простой пульт: раскладки', () => {
     assert.equal(cmd('next'), 'KEY_FF_')
     assert.equal(cmd('info'), 'KEY_INFO')
   })
-  it('Marantz: входы по соответствию со старым пультом, режимы и Smart Select', () => {
-    const r = rendered(html(MARANTZ))
-    const cmd = (id: string) => r.find((x) => x.id === id)?.command
-    assert.deepEqual(
-      ['in-game', 'in-tv', 'in-mplay', 'in-cblsat', 'in-bd', 'in-aux'].map(cmd),
-      ['SIGAME', 'SITV', 'SIMPLAY', 'SISAT/CBL', 'SIBD', 'SIAUX1'],
-    )
-    assert.deepEqual(['sm-movie', 'sm-music', 'sm-game', 'ss-1', 'ss-2', 'ss-3'].map(cmd), ['MSMOVIE', 'MSMUSIC', 'MSGAME', 'MSQUICK1', 'MSQUICK2', 'MSQUICK3'])
-    assert.deepEqual(['info', 'option', 'back', 'setup', 'enter'].map(cmd), ['MNINF', 'MNOPT', 'MNRTN', 'MENUTOGGLE', 'MNENT'])
-  })
   it('UGOOS: громкость — ресивер Marantz, «Питание телевизора» — ТВ, остальное — бокс по ADB', () => {
     const r = rendered(html(UGOOS))
     const by = (device: string, id: string) => r.find((x) => x.device === device && x.id === id)?.command
@@ -79,7 +69,7 @@ describe('простой пульт: раскладки', () => {
     assert.match(html(UGOOS, { panel: 'more' }), /data-key="mute" data-device="receiver" data-command="MUTOGGLE"/)
   })
   it('режим «Настроить пульт»: кнопки с командой — в рамке настройки (outline), не приглушены', () => {
-    const h = html(MARANTZ, { configure: true })
+    const h = html(SAMSUNG, { configure: true })
     assert.match(h, /data-key="vol-up"[^>]*outline-dashed/)
     assert.ok(!/data-key="vol-up"[^>]*aria-disabled="true"/.test(h))
   })

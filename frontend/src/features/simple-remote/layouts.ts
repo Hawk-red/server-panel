@@ -51,10 +51,10 @@ export type Row =
   /** ряд овальных кнопок с текстом (входы, режимы, «123»/«Подробнее») */
   | { kind: 'pills'; keys: RemoteKey[]; caption?: string }
   /** круглый D-pad с OK; side — кнопки слева/справа от круга (качель громкости, Mute…), corners — по углам
-   *  квадрата вокруг круга (INFO/OPTION/BACK/SETUP у Marantz), size — lg у UGOOS (стиль Apple TV) */
+   *  квадрата вокруг круга (были у Marantz, сейчас не используются), size — lg у UGOOS (стиль Apple TV) */
   | { kind: 'dpad'; pad: Dpad; size?: 'md' | 'lg'; left?: { rocker: [CmdKey, CmdKey] }; right?: CmdKey[]; corners?: [CmdKey, CmdKey, CmdKey, CmdKey] }
 export type Panel = { id: string; title: string; rows: Row[] }
-export type RemoteLayout = { id: 'samsung' | 'marantz' | 'ugoos'; title: string; devices: RemoteDevice[]; rows: Row[]; panels: Panel[] }
+export type RemoteLayout = { id: 'samsung' | 'ugoos'; title: string; devices: RemoteDevice[]; rows: Row[]; panels: Panel[] }
 
 const tv = (id: string, label: string, extra: Partial<CmdKey> = {}): CmdKey => ({ id, device: 'tv', label, ...extra })
 const av = (id: string, label: string, extra: Partial<CmdKey> = {}): CmdKey => ({ id, device: 'receiver', label, ...extra })
@@ -117,28 +117,6 @@ export const SAMSUNG: RemoteLayout = {
       ],
     },
   ],
-}
-
-/** Marantz NR1604 — как пульт «M A R A N T Z» владельца. Входы подписаны так, как он их называет; команда —
- *  настоящий вход ресивера по старому пульту: PS4 = TV AUDIO, MacMini = MEDIA PLAYER, iPad = CBL/SAT,
- *  TV BOX = BLU-RAY (ANDROID), FRONT = AUX */
-export const MARANTZ: RemoteLayout = {
-  id: 'marantz',
-  title: 'Marantz NR1604',
-  devices: ['receiver'],
-  rows: [
-    { kind: 'keys', keys: [av('vol-down', 'VOLUME −', { icon: Minus }), av('mute', 'Mute', { icon: VolumeX }), av('vol-up', 'VOLUME +', { icon: Plus })], caption: 'VOLUME' },
-    {
-      kind: 'dpad',
-      pad: arrows(av, { up: 'nav-up', down: 'nav-down', left: 'nav-left', right: 'nav-right', ok: 'enter' }),
-      corners: [av('info', 'INFO', { text: 'INFO' }), av('option', 'OPTION', { text: 'OPTION' }), av('back', 'BACK', { text: 'BACK' }), av('setup', 'SETUP', { text: 'SETUP' })],
-    },
-    { kind: 'pills', caption: 'Smart Select', keys: [av('ss-1', 'Smart Select 1', { text: '1' }), av('ss-2', 'Smart Select 2', { text: '2' }), av('ss-3', 'Smart Select 3', { text: '3' })] },
-    { kind: 'pills', caption: 'Режим звука', keys: [av('sm-movie', 'MOVIE', { text: 'MOVIE' }), av('sm-music', 'MUSIC', { text: 'MUSIC' }), av('sm-game', 'GAME', { text: 'GAME' })] },
-    { kind: 'pills', caption: 'Входы', keys: [av('in-game', 'Вход GAME', { text: 'GAME' }), av('in-tv', 'Вход PS4 (TV AUDIO)', { text: 'PS4' }), av('in-mplay', 'Вход MacMini (MEDIA PLAYER)', { text: 'MacMini' })] },
-    { kind: 'pills', keys: [av('in-cblsat', 'Вход iPad (CBL/SAT)', { text: 'iPad' }), av('in-bd', 'Вход TV BOX (BLU-RAY)', { text: 'TV BOX' }), av('in-aux', 'Вход FRONT (AUX)', { text: 'FRONT' })] },
-  ],
-  panels: [],
 }
 
 /** UGOOS SK1 — в стиле пульта Apple TV («APPLE TV 🍏» у владельца). Громкость и Mute — ресивер Marantz (звук идёт

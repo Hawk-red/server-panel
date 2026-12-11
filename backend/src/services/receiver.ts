@@ -131,6 +131,7 @@ export const FIXED: Record<string, CmdClass> = {
   'MSPURE DIRECT': 'mode',
   MSSTEREO: 'mode',
   'MSMCH STEREO': 'mode',
+  MSAUTO: 'mode', // Auto: ресивер сам выбирает режим по входному сигналу; MS? затем отвечает реальным режимом (DOLBY DIGITAL, STEREO…)
 }
 // Коды входов (SI<код>); реально доступны только те, что есть в списке самого ресивера (loadInputs)
 export const INPUT_CODES = ['SAT/CBL', 'DVD', 'BD', 'GAME', 'AUX1', 'AUX2', 'MPLAY', 'CD', 'TV', 'TUNER', 'IRADIO'] as const

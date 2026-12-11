@@ -116,49 +116,53 @@ export function FineTune({ st, disabled }: { st: ReceiverFullState | undefined; 
   const toneOff = st?.tone != null && st.tone !== 'ON'
   const inputName = st?.input?.name ?? st?.input?.code ?? null
   return (
-    <div className='flex flex-col gap-3'>
-      {row('dialog')}
-      {row('sub')}
-      <div className='flex flex-col gap-2' data-group='tone'>
-        {row('bass', direct)}
-        {row('treble', direct)}
-        {direct && note('В режиме Direct не действует.', true)}
-        {toneOff && note('Басы и высокие действуют, только когда «Тембр» включён (блок «Звук и настройки»).')}
-      </div>
-      <div className='flex flex-col gap-2 border-t pt-3' data-group='per-input'>
-        {note(`Для входа «${inputName ?? '—'}»: M-DAX и задержка запоминаются отдельно для каждого входа.`)}
-        <div className={cn('space-y-2 transition-opacity', direct && 'opacity-50')} data-group='mdax'>
-          <div>
-            <div className='text-sm'>M-DAX</div>
-            <div className='text-xs text-muted-foreground'>улучшение сжатого звука: аналоговый вход и PCM 44,1/48 кГц (MP3, стриминг); для Dolby/DTS не действует</div>
-          </div>
-          <div className='grid grid-cols-4 gap-1'>
-            {MDAX.map((o) => {
-              const active = st?.mdax === o.value
-              return (
-                <Button
-                  key={o.value}
-                  size='sm'
-                  variant={active ? 'default' : 'outline'}
-                  className='h-10 min-w-0 px-1 text-xs'
-                  aria-pressed={active}
-                  disabled={disabled || set.isPending || st?.mdax == null}
-                  onClick={() => {
-                    if (active) return
-                    buzz()
-                    set.mutate({ key: 'mdax', value: o.value })
-                  }}
-                  style={touch}
-                >
-                  {o.label}
-                </Button>
-              )
-            })}
+    <div className='@container'>
+      <div className='grid grid-cols-1 gap-x-8 gap-y-3 @2xl:grid-cols-2'>
+        <div className='flex min-w-0 flex-col gap-3' data-group='levels'>
+          {row('dialog')}
+          {row('sub')}
+          <div className='flex flex-col gap-2' data-group='tone'>
+            {row('bass', direct)}
+            {row('treble', direct)}
+            {direct && note('В режиме Direct не действует.', true)}
+            {toneOff && note('Басы и высокие действуют, только когда «Тембр» включён (блок «Звук и настройки»).')}
           </div>
         </div>
-        {direct && note('В режиме Direct M-DAX не действует.', true)}
-        {row('delay')}
-        {note(st?.lipSync ? 'Автосинхронизация (Auto Lip Sync) включена — задержка не больше 100 мс.' : 'При включённой автосинхронизации (Auto Lip Sync) ресивер ограничивает задержку 100 мс.')}
+        <div className='flex min-w-0 flex-col gap-2 border-t pt-3 @2xl:border-t-0 @2xl:border-s @2xl:ps-8 @2xl:pt-0' data-group='per-input'>
+          {note(`Для входа «${inputName ?? '—'}»: M-DAX и задержка запоминаются отдельно для каждого входа.`)}
+          <div className={cn('space-y-2 transition-opacity', direct && 'opacity-50')} data-group='mdax'>
+            <div>
+              <div className='text-sm'>M-DAX</div>
+              <div className='text-xs text-muted-foreground'>улучшение сжатого звука: аналоговый вход и PCM 44,1/48 кГц (MP3, стриминг); для Dolby/DTS не действует</div>
+            </div>
+            <div className='grid grid-cols-4 gap-1'>
+              {MDAX.map((o) => {
+                const active = st?.mdax === o.value
+                return (
+                  <Button
+                    key={o.value}
+                    size='sm'
+                    variant={active ? 'default' : 'outline'}
+                    className='h-10 min-w-0 px-1 text-xs'
+                    aria-pressed={active}
+                    disabled={disabled || set.isPending || st?.mdax == null}
+                    onClick={() => {
+                      if (active) return
+                      buzz()
+                      set.mutate({ key: 'mdax', value: o.value })
+                    }}
+                    style={touch}
+                  >
+                    {o.label}
+                  </Button>
+                )
+              })}
+            </div>
+          </div>
+          {direct && note('В режиме Direct M-DAX не действует.', true)}
+          {row('delay')}
+          {note(st?.lipSync ? 'Автосинхронизация (Auto Lip Sync) включена — задержка не больше 100 мс.' : 'При включённой автосинхронизации (Auto Lip Sync) ресивер ограничивает задержку 100 мс.')}
+        </div>
       </div>
     </div>
   )

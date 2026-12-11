@@ -8,7 +8,7 @@ import { buzz, useHoldButton } from '@/features/receiver/use-hold'
 import type { Devices } from './devices'
 import { isPanelKey, type CmdKey, type Dpad, type RemoteDevice, type RemoteKey, type RemoteLayout, type Row } from './layouts'
 
-// Простой пульт в стиле Smart Life — один компонент на три устройства (Samsung, Marantz, UGOOS), раскладки — данные
+// Простой пульт в стиле Smart Life — один компонент на два устройства (Samsung, UGOOS; у Marantz пульта нет — вкладка из блоков управления), раскладки — данные
 // в layouts.ts. Заменил «реалистичные» экранные копии пультов (AA59-00602A, RC042SR, UR02 — остались в git): владелец
 // привык к своим самодельным ИК-пультам в Smart Life, а не к картинкам оригиналов. Вид всегда тёмный (как в
 // приложении), независимо от темы панели.
@@ -105,7 +105,7 @@ function RowView({ row, ctx }: { row: Row; ctx: Ctx }) {
   if (row.kind === 'dpad') {
     const size = row.size === 'lg' ? 244 : 196
     if (row.corners) {
-      // кнопки по углам квадрата вокруг круга (Marantz: INFO / OPTION сверху, BACK / SETUP снизу)
+      // кнопки по углам квадрата вокруг круга (сейчас ни одна раскладка их не использует)
       const box = size + 76
       const corner = 'absolute size-12 rounded-full text-[10px] tracking-tight'
       return (
@@ -221,7 +221,7 @@ function FitBox({ children }: { children: React.ReactNode }) {
 }
 
 /** Экран вкладки пульта: строка статуса устройства, «Настроить пульт» и сам пульт — вписаны в первый экран без
- *  прокрутки (высота — вся видимая высота под шапкой, useFitHeight). footer (у Marantz — «Настройки ресивера») идёт
+ *  прокрутки (высота — вся видимая высота под шапкой, useFitHeight). footer (если передан) идёт
  *  НИЖЕ первого экрана, к нему прокручивают страницу: раскрытый, он не сжимает пульт */
 export function SimpleRemote({ layout, devices, status, footer }: { layout: RemoteLayout; devices: Devices; status?: React.ReactNode; footer?: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)

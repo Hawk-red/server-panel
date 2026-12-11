@@ -116,6 +116,7 @@ const TITLES: [string, string, string][] = [
   ['Режим звука', 'MSPURE DIRECT', 'Режим: Pure Direct'],
   ['Режим звука', 'MSSTEREO', 'Режим: Stereo'],
   ['Режим звука', 'MSMCH STEREO', 'Режим: Multi Channel Stereo'],
+  ['Режим звука', 'MSAUTO', 'Режим: Auto'],
 ]
 const INPUT_TITLES: Record<string, string> = {
   'SAT/CBL': 'CBL/SAT', DVD: 'DVD', BD: 'Blu-ray', GAME: 'Game', AUX1: 'AUX1', AUX2: 'AUX2', MPLAY: 'Media Player', CD: 'CD', TV: 'TV Audio', TUNER: 'Tuner', IRADIO: 'Internet Radio',

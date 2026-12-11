@@ -170,12 +170,12 @@ describe('разбор', () => {
 
 describe('белый список', () => {
   it('допускает ровно разрешённые команды', () => {
-    for (const c of ['PWON', 'PWSTANDBY', 'MVUP', 'MVDOWN', 'MUON', 'MUOFF', 'MNCUP', 'MNCDN', 'MNCLT', 'MNCRT', 'MNENT', 'MNRTN', 'MNMEN ON', 'MNMEN OFF', 'MNINF', 'MNOPT', 'MSQUICK1', 'MSQUICK2', 'MSQUICK3', 'MSQUICK4', 'MSSMART1', 'MSSMART4', 'MSMOVIE', 'MSMUSIC', 'MSGAME', 'MSDIRECT', 'MSPURE DIRECT', 'MSSTEREO', 'SIBD', 'SISAT/CBL', 'SITV', 'ZMON', 'ZMOFF', 'Z2ON', 'Z2OFF', 'ECOON', 'ECOAUTO', 'ECOOFF', 'SLPOFF', 'SLP010', 'SLP120', 'TFANUP', 'TFANDOWN', 'TPANUP', 'TPANDOWN', 'PWTOGGLE', 'MUTOGGLE', 'ZMTOGGLE', 'Z2TOGGLE', 'MENUTOGGLE', 'ECOCYCLE', 'SLPCYCLE', 'SIIRADIO']) {
+    for (const c of ['PWON', 'PWSTANDBY', 'MVUP', 'MVDOWN', 'MUON', 'MUOFF', 'MNCUP', 'MNCDN', 'MNCLT', 'MNCRT', 'MNENT', 'MNRTN', 'MNMEN ON', 'MNMEN OFF', 'MNINF', 'MNOPT', 'MSQUICK1', 'MSQUICK2', 'MSQUICK3', 'MSQUICK4', 'MSSMART1', 'MSSMART4', 'MSMOVIE', 'MSMUSIC', 'MSGAME', 'MSDIRECT', 'MSPURE DIRECT', 'MSSTEREO', 'MSMCH STEREO', 'MSAUTO', 'SIBD', 'SISAT/CBL', 'SITV', 'ZMON', 'ZMOFF', 'Z2ON', 'Z2OFF', 'ECOON', 'ECOAUTO', 'ECOOFF', 'SLPOFF', 'SLP010', 'SLP120', 'TFANUP', 'TFANDOWN', 'TPANUP', 'TPANDOWN', 'PWTOGGLE', 'MUTOGGLE', 'ZMTOGGLE', 'Z2TOGGLE', 'MENUTOGGLE', 'ECOCYCLE', 'SLPCYCLE', 'SIIRADIO']) {
       assert.doesNotThrow(() => r.classify(c), c)
     }
   })
   it('отклоняет всё остальное (MV<число>, PWRESET и т. п.) без открытия сокета', async () => {
-    for (const c of ['MV45', 'MV455', 'MV80', 'MVMAX', 'MV?', 'PWRESET', 'PW', 'PWON ', 'pwon', 'MSQUICK5', 'MSSMART5', 'MSQUICK0', 'ECO', 'ECOX', 'SLP', 'SLP015', 'SLP130', 'SLPOFF ', 'ZM', 'ZMTOGGLE ', 'Z3ON', 'TFAN', 'TFANUP5', 'TPAN?', 'NS9A', 'NS9B', 'NS9C', 'TOGGLE', 'MVUP\rMVUP', 'SIFOO', 'SI', 'MNMEN', 'MUTE', 'PWSTANDBY\rMV80', 'PSDYNEQ ON', 'PSRSTR', 'MNRST', 'CVFL UP', '', 'SI BD', 'SIBD\rMV99']) {
+    for (const c of ['MV45', 'MV455', 'MV80', 'MVMAX', 'MV?', 'PWRESET', 'PW', 'PWON ', 'pwon', 'MSQUICK5', 'MSSMART5', 'MSAUTO ', 'msauto', 'MSAUTO\rMV99', 'MSQUICK0', 'ECO', 'ECOX', 'SLP', 'SLP015', 'SLP130', 'SLPOFF ', 'ZM', 'ZMTOGGLE ', 'Z3ON', 'TFAN', 'TFANUP5', 'TPAN?', 'NS9A', 'NS9B', 'NS9C', 'TOGGLE', 'MVUP\rMVUP', 'SIFOO', 'SI', 'MNMEN', 'MUTE', 'PWSTANDBY\rMV80', 'PSDYNEQ ON', 'PSRSTR', 'MNRST', 'CVFL UP', '', 'SI BD', 'SIBD\rMV99']) {
       await assert.rejects(() => r.sendCommand(c), (e: r.ReceiverError) => e.code === 'bad', JSON.stringify(c))
     }
     assert.equal(dev.socks.length, 0)

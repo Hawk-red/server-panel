@@ -41,6 +41,13 @@ describe('receiver-remote', () => {
     assert.equal(activeMode('DOLBY DIGITAL', { cmd: 'MSMOVIE', modeAtClick: 'DOLBY DIGITAL' }), 'MSMOVIE')
     assert.equal(activeMode('DTS SURROUND', { cmd: 'MSMOVIE', modeAtClick: 'DOLBY DIGITAL' }), null)
   })
+  it('activeMode: Multi Ch Stereo — по ответу ресивера, Auto — как последний нажатый', () => {
+    assert.equal(activeMode('MCH STEREO', null), 'MSMCH STEREO')
+    assert.equal(activeMode('MULTI CH STEREO', null), 'MSMCH STEREO')
+    assert.equal(activeMode('AUTO', null), 'MSAUTO')
+    assert.equal(activeMode('DOLBY DIGITAL', { cmd: 'MSAUTO', modeAtClick: 'DOLBY DIGITAL' }), 'MSAUTO')
+    assert.equal(activeMode('STEREO', { cmd: 'MSAUTO', modeAtClick: 'DOLBY DIGITAL' }), 'MSSTEREO')
+  })
   it('bumpVolume: шаг 0,5, потолок и ноль', () => {
     assert.equal(bumpVolume(base, 'MVUP').volume, 40.5)
     assert.equal(bumpVolume({ ...base, volume: 60 }, 'MVUP').volume, 60)

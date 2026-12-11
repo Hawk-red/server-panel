@@ -16,17 +16,20 @@ const MODES = [
   { cmd: 'MSMOVIE', label: 'Movie', on: 'bg-blue-700 text-white border-blue-700 dark:bg-blue-600 dark:border-blue-600', off: 'text-blue-700 border-blue-700/40 dark:text-blue-300 dark:border-blue-300/40' },
   { cmd: 'MSMUSIC', label: 'Music', on: 'bg-violet-700 text-white border-violet-700 dark:bg-violet-600 dark:border-violet-600', off: 'text-violet-700 border-violet-700/40 dark:text-violet-300 dark:border-violet-300/40' },
   { cmd: 'MSGAME', label: 'Game', on: 'bg-orange-700 text-white border-orange-700 dark:bg-orange-600 dark:border-orange-600', off: 'text-orange-700 border-orange-700/40 dark:text-orange-300 dark:border-orange-300/40' },
-  { cmd: 'MSDIRECT', label: 'Direct', on: 'bg-teal-700 text-white border-teal-700 dark:bg-teal-600 dark:border-teal-600', off: 'text-teal-700 border-teal-700/40 dark:text-teal-300 dark:border-teal-300/40' },
   { cmd: 'MSSTEREO', label: 'Stereo', on: 'bg-pink-700 text-white border-pink-700 dark:bg-pink-600 dark:border-pink-600', off: 'text-pink-700 border-pink-700/40 dark:text-pink-300 dark:border-pink-300/40' },
+  { cmd: 'MSMCH STEREO', label: 'Multi Ch Stereo', on: 'bg-cyan-700 text-white border-cyan-700 dark:bg-cyan-600 dark:border-cyan-600', off: 'text-cyan-700 border-cyan-700/40 dark:text-cyan-300 dark:border-cyan-300/40' },
+  { cmd: 'MSAUTO', label: 'Auto', on: 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-600 dark:border-emerald-600', off: 'text-emerald-700 border-emerald-700/40 dark:text-emerald-300 dark:border-emerald-300/40' },
 ]
+// Direct на панели нет (решение владельца), но ресивер может включить его с родного пульта: «Сейчас: DIRECT» и пометки
+// в «Тонкой настройке звука» остаются
 
 const touch = { touchAction: 'manipulation' } as const
 
 const Title = ({ children }: { children: React.ReactNode }) => <h2 className='text-sm font-medium'>{children}</h2>
 
-/** Блоки управления ресивером (бывшая вкладка «Ресивер»). На вкладке Marantz стоят под пультом: там статус и ссылки
- *  на веб-интерфейс уже есть, поэтому их можно скрыть (header={false}, links={false}) */
-export function ReceiverSection({ header: withHeader = true, links: withLinks = true }: { header?: boolean; links?: boolean } = {}) {
+/** Блоки управления ресивером — главное содержимое вкладки Marantz. Ссылки на веб-интерфейс вкладка показывает своим
+ *  свёрнутым блоком в конце, поэтому здесь их можно скрыть (links={false}) */
+export function ReceiverSection({ links: withLinks = true }: { links?: boolean } = {}) {
   const { q, pending, send, patch } = useReceiver()
   const st = q.data
   const err = q.isError ? errInfo(q.error) : null
@@ -58,9 +61,12 @@ export function ReceiverSection({ header: withHeader = true, links: withLinks = 
   const muteOn = st?.mute === true
 
   // Блоки страницы: порядок по умолчанию — как здесь; сохранённый порядок применяет SortableBlocks (layout.receiver).
-  // Шесть блоков управления — кирпичики одной высоты (grid, общий min-height); ссылки — на всю ширину под ними.
+  // Шесть блоков управления — кирпичики одной высоты (grid, общий min-height). Колонки считаются от ширины самой области
+  // блоков (container queries), а не окна: боковое меню на iPad отъедает ~250 px. До 672 px — одна колонка (телефон, iPad
+  // в портрете с меню), до 1024 — две (3 ряда), шире — три (2 ряда). «Тонкая настройка звука» самая высокая — отдельным
+  // рядом на всю ширину, внутри в две колонки. grid-flow-row-dense: после перестановки блоков широкий блок не оставляет дыр.
   const dim = cn('transition-opacity', disabled && 'pointer-events-none opacity-50')
-  const brick = 'md:min-h-[26rem]'
+  const brick = '@2xl:min-h-[26rem]'
   const card = 'h-full gap-3 pb-5 pt-7'
   const body = 'flex flex-1 flex-col gap-3'
   const allBlocks: Block[] = [
@@ -157,7 +163,7 @@ export function ReceiverSection({ header: withHeader = true, links: withLinks = 
                   <Button
                     key={m.cmd}
                     variant='outline'
-                    className={cn('h-full min-h-12 rounded-2xl border-2 text-base font-semibold', idx === MODES.length - 1 && MODES.length % 2 === 1 && 'col-span-2', active ? m.on : m.off)}
+                    className={cn('h-full min-h-12 whitespace-normal rounded-2xl border-2 text-base leading-tight font-semibold', idx === MODES.length - 1 && MODES.length % 2 === 1 && 'col-span-2', active ? m.on : m.off)}
                     aria-pressed={active}
                     disabled={disabled || pending !== null}
                     onClick={async () => {
@@ -331,14 +337,12 @@ export function ReceiverSection({ header: withHeader = true, links: withLinks = 
     {
       id: 'fine',
       title: 'Тонкая настройка звука',
-      className: brick,
+      className: 'col-span-full',
       node: (
         <Card className={cn(card, dim)} aria-disabled={disabled}>
           <CardContent className={body}>
             <Title>Тонкая настройка звука</Title>
-            <div className='flex flex-1 flex-col justify-center'>
-              <FineTune st={st} disabled={disabled} />
-            </div>
+            <FineTune st={st} disabled={disabled} />
           </CardContent>
         </Card>
       ),
@@ -377,9 +381,9 @@ export function ReceiverSection({ header: withHeader = true, links: withLinks = 
   // Содержимое страницы «Ресивер» (блоки управления). Пульт ресивера — теперь простой пульт (features/simple-remote, вкладка «Marantz»)
   return (
     <div className='space-y-4'>
-      {withHeader && header}
-      <div className='pb-[env(safe-area-inset-bottom)]' style={touch}>
-        <SortableBlocks grid stable blocks={blocks} className='grid gap-4 md:grid-cols-2 xl:grid-cols-3' />
+      {header}
+      <div className='@container pb-[env(safe-area-inset-bottom)]' style={touch}>
+        <SortableBlocks grid stable blocks={blocks} className='grid grid-flow-row-dense grid-cols-1 gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3' />
       </div>
     </div>
   )

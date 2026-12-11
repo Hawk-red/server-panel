@@ -59,7 +59,8 @@ export function activeInput(state: ReceiverFullState | undefined, inputs: Receiv
 
 /** Режим, который подсвечивать: точное совпадение с кнопкой, иначе последний нажатый, пока режим не сменился */
 export function activeMode(mode: string | null, last: { cmd: string; modeAtClick: string | null } | null): string | null {
-  const exact: Record<string, string> = { STEREO: 'MSSTEREO', DIRECT: 'MSDIRECT', MOVIE: 'MSMOVIE', MUSIC: 'MSMUSIC', GAME: 'MSGAME' }
+  // MSAUTO точного ответа не имеет (MS? отдаёт выбранный ресивером режим) — подсвечивается как последний нажатый
+  const exact: Record<string, string> = { STEREO: 'MSSTEREO', 'MCH STEREO': 'MSMCH STEREO', 'MULTI CH STEREO': 'MSMCH STEREO', DIRECT: 'MSDIRECT', MOVIE: 'MSMOVIE', MUSIC: 'MSMUSIC', GAME: 'MSGAME', AUTO: 'MSAUTO' }
   if (mode && exact[mode]) return exact[mode]
   if (last && last.modeAtClick === mode) return last.cmd
   return null
