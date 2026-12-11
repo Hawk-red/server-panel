@@ -39,6 +39,14 @@ export const PAGE_NAMES: readonly (readonly [string, string])[] = [
   ['/audit', 'Журнал действий'],
 ]
 
+// Вкладки «Пульта» — пункты группы «Пульт» бокового меню (frontend MEDIA_TAB_TITLES); universal — «Пульт»
+const MEDIA_TAB_NAMES = new Map([
+  ['samsung', 'TV'],
+  ['marantz', 'MARANTZ'],
+  ['ugoos', 'UGOOS'],
+  ['volume', 'VOLUME'],
+])
+
 export function splitUrl(url: string): { pathname: string; search: string } {
   const i = url.indexOf('?')
   return i === -1 ? { pathname: url, search: '' } : { pathname: url.slice(0, i), search: url.slice(i) }
@@ -50,6 +58,8 @@ export function pageName(pathname: string, search: string): string {
     // вкладка по умолчанию — универсальный пульт, поэтому адрес без ?tab= тоже «Пульт»
     const tab = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search).get('tab')
     if (tab === null || tab === '' || tab === 'universal') return 'Пульт'
+    const name = MEDIA_TAB_NAMES.get(tab)
+    if (name) return name
   }
   const hit = PAGE_NAMES.find(([url]) => (url === '/' ? pathname === '/' : pathname === url || pathname.startsWith(`${url}/`)))
   return hit?.[1] ?? PANEL_NAME

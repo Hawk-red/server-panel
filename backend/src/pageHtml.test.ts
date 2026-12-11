@@ -71,7 +71,9 @@ describe('pageName: имя страницы по адресу', () => {
   it('«Медиа»: универсальный пульт — «Пульт», прочие вкладки — заголовок страницы', () => {
     assert.equal(pageName('/media-control', '?tab=universal'), 'Пульт')
     assert.equal(pageName('/media-control', ''), 'Пульт')
-    assert.equal(pageName('/media-control', '?tab=samsung'), 'Медиа')
+    assert.equal(pageName('/media-control', '?tab=samsung'), 'TV')
+    assert.equal(pageName('/media-control', '?tab=marantz'), 'MARANTZ')
+    assert.equal(pageName('/media-control', '?tab=toString'), 'Медиа')
   })
   it('вход, ТВ-режим и неизвестные пути — имя панели', () => {
     for (const p of ['/sign-in', '/tv', '/tv/system', '/404', '/чего-то-нет']) assert.equal(pageName(p, ''), PANEL_NAME, p)
@@ -144,10 +146,15 @@ describe('PAGE_NAMES: копия разделов сайдбара', () => {
     const front = [...src.matchAll(/\{\s*title:\s*'([^']+)',\s*url:\s*'([^']+)'/g)].map(([, title, url]) => [url, title])
     assert.ok(front.length > 10, 'разбор сайдбара сломался')
     const map = new Map(PAGE_NAMES)
-    // /media-control: заголовок страницы зависит от вкладки (своё правило в pageName(), проверено выше отдельно) —
-    // раздел сайдбара («ПУЛЬТ») тут не копия PAGE_NAMES, а только начальная точка для одной из вкладок
-    for (const [url, title] of front) if (url !== '/media-control') assert.equal(map.get(url), title, `раздел ${url}`)
-    assert.equal(map.size, front.length, 'в PAGE_NAMES есть лишние адреса')
+    // /media-control: вкладки — группа «Пульт» сайдбара (собирается из MEDIA_TABS, а не строками), имя страницы
+    // зависит от вкладки (своё правило в pageName(), проверено выше) — здесь сверяются только остальные разделы
+    const rest = front.filter(([url]) => url !== '/media-control')
+    for (const [url, title] of rest) assert.equal(map.get(url), title, `раздел ${url}`)
+    assert.equal(map.size - (map.has('/media-control') ? 1 : 0), rest.length, 'в PAGE_NAMES есть лишние адреса')
+    // имена вкладок совпадают с MEDIA_TAB_TITLES фронта
+    const tabs = readFileSync(path.resolve(import.meta.dirname, '..', '..', 'frontend', 'src', 'lib', 'media-tabs.ts'), 'utf8')
+    for (const [tab, name] of [['samsung', 'TV'], ['marantz', 'MARANTZ'], ['ugoos', 'UGOOS'], ['volume', 'VOLUME']])
+      assert.match(tabs, new RegExp(`${tab}: '${name}'`), tab)
   })
 })
 
