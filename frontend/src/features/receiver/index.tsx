@@ -23,7 +23,9 @@ const touch = { touchAction: 'manipulation' } as const
 
 const Title = ({ children }: { children: React.ReactNode }) => <h2 className='text-sm font-medium'>{children}</h2>
 
-export function ReceiverSection() {
+/** Блоки управления ресивером (бывшая вкладка «Ресивер»). На вкладке Marantz стоят под пультом: там статус и ссылки
+ *  на веб-интерфейс уже есть, поэтому их можно скрыть (header={false}, links={false}) */
+export function ReceiverSection({ header: withHeader = true, links: withLinks = true }: { header?: boolean; links?: boolean } = {}) {
   const { q, pending, send, patch } = useReceiver()
   const st = q.data
   const err = q.isError ? errInfo(q.error) : null
@@ -60,7 +62,7 @@ export function ReceiverSection() {
   const brick = 'md:min-h-[26rem]'
   const card = 'h-full gap-3 pb-5 pt-7'
   const body = 'flex flex-1 flex-col gap-3'
-  const blocks: Block[] = [
+  const allBlocks: Block[] = [
     {
       id: 'volume',
       title: 'Громкость',
@@ -338,6 +340,7 @@ export function ReceiverSection() {
       ),
     },
   ]
+  const blocks = withLinks ? allBlocks : allBlocks.filter((b) => b.id !== 'links')
 
   const header = (
     <div>
@@ -358,7 +361,7 @@ export function ReceiverSection() {
   // Содержимое страницы «Ресивер» (блоки управления). Пульт ресивера — теперь простой пульт (features/simple-remote, вкладка «Marantz»)
   return (
     <div className='space-y-4'>
-      {header}
+      {withHeader && header}
       <div className='pb-[env(safe-area-inset-bottom)]' style={touch}>
         <SortableBlocks grid stable blocks={blocks} className='grid gap-4 md:grid-cols-2 xl:grid-cols-3' />
       </div>

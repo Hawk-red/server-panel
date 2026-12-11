@@ -6,10 +6,11 @@ import { ReceiverSettingsLinks } from '@/features/media/receiver-settings-links'
 import { useReceiverDevice } from '@/features/simple-remote/devices'
 import { MARANTZ } from '@/features/simple-remote/layouts'
 import { SimpleRemote } from '@/features/simple-remote/simple-remote'
+import { ReceiverSection } from './index'
 import { errInfo, useReceiver } from './use-receiver'
 
 /** Вкладка «Marantz»: статус ресивера, простой пульт в стиле Smart Life (раскладка MARANTZ в layouts.ts) на первом
- *  экране и под ним, как и до замены пульта, свёрнутые ссылки на веб-интерфейс (к ним прокручивают страницу).
+ *  экране; ниже (прокруткой) — блоки управления ресивером из ReceiverSection и свёрнутые ссылки на веб-интерфейс (к ним прокручивают страницу).
  *  Регулятор громкости — отдельная вкладка «Volume». Строка статуса — та же, что была у ReceiverSection: «занят»,
  *  «недоступен», «выключен» и текст ошибки под ней */
 export function MarantzTab() {
@@ -33,19 +34,22 @@ export function MarantzTab() {
     </div>
   )
   const footer = (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger asChild>
-        <button type='button' className='flex min-h-12 w-full items-center gap-2 rounded-lg border px-3 text-left hover:bg-muted' style={{ touchAction: 'manipulation' }}>
-          <SlidersHorizontal className='size-5 shrink-0 text-pink-700 dark:text-pink-300' aria-hidden />
-          <span className='font-medium'>Настройки ресивера</span>
-          <span className='text-xs text-muted-foreground'>веб-интерфейс NR1604</span>
-          <ChevronDown className={cn('ms-auto size-4 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden />
-        </button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className='pt-3'>
-        <ReceiverSettingsLinks />
-      </CollapsibleContent>
-    </Collapsible>
+    <div className='space-y-4'>
+      <ReceiverSection header={false} links={false} />
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <CollapsibleTrigger asChild>
+          <button type='button' className='flex min-h-12 w-full items-center gap-2 rounded-lg border px-3 text-left hover:bg-muted' style={{ touchAction: 'manipulation' }}>
+            <SlidersHorizontal className='size-5 shrink-0 text-pink-700 dark:text-pink-300' aria-hidden />
+            <span className='font-medium'>Настройки ресивера</span>
+            <span className='text-xs text-muted-foreground'>веб-интерфейс NR1604</span>
+            <ChevronDown className={cn('ms-auto size-4 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden />
+          </button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className='pt-3'>
+          <ReceiverSettingsLinks />
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
   )
   return <SimpleRemote layout={MARANTZ} devices={{ receiver }} status={status} footer={footer} />
 }
