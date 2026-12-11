@@ -4,8 +4,6 @@ import { createPortal } from 'react-dom'
 import { ArrowUpDown, Check, PanelLeftIcon } from 'lucide-react'
 import { useLayout } from '@/context/layout-provider'
 import { SidebarMenuButton, useSidebar } from '@/components/ui/sidebar'
-import { ConfigDrawer } from '@/components/config-drawer'
-import { PanelRestartButton } from '@/components/panel-restart-button'
 import { ViewModeBar } from '@/components/view-mode-switch'
 import { isTvSection } from '@/features/tv/sections'
 import { cn } from '@/lib/utils'
@@ -121,13 +119,11 @@ export function Page({ title, description, actions, children, layoutPage, header
             ml-auto нужен, иначе группа осталась бы у левого края рядом с кнопкой меню */}
         <div className={cn('flex shrink-0 items-center gap-0', !headerCenter && 'ml-auto')}>
           <ViewModeBar tvLink={tvLink} media={media} />
-          <PanelRestartButton compact />
           {layoutPage && (
             <HeaderIconButton active={editing} aria-pressed={editing} aria-label={editing ? 'Готово' : 'Изменить порядок'} onClick={() => setEditing(!editing)}>
               {editing ? <Check className='size-5' /> : <ArrowUpDown className='size-5' />}
             </HeaderIconButton>
           )}
-          <ConfigDrawer />
         </div>
       </Header>
       <Main compact={media}>
