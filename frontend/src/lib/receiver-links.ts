@@ -25,7 +25,7 @@ export const RECEIVER_LINKS: ReceiverLink[] = [
   // ---- Звук ----
   { group: 'audio', key: 'dialog', ru: 'Уровень диалогов', en: 'Dialog Level', path: '/SETUP/AUDIO/DIALOGLEVEL/f_audio.asp', hint: 'Уровень диалогов от −12 до +12 дБ (сейчас −3,5).' },
   { group: 'audio', key: 'surround', ru: 'Параметры окружающего звука', en: 'Surround Parameter', path: '/SETUP/AUDIO/SURROUNDPARAMETER/f_audio.asp', hint: 'Home Theater EQ, Loudness Management, Dynamic Compression, Low Frequency Effect, Center Image. В режиме Stereo пункты недоступны («Not available»).' },
-  { group: 'audio', key: 'tone', ru: 'Тембр', en: 'Tone', path: '/SETUP/AUDIO/TONE/f_audio.asp', hint: 'Тембр и Tone Defeat (обход регуляторов тембра).' },
+  { group: 'audio', key: 'tone', ru: 'Тембр', en: 'Tone', path: '/SETUP/AUDIO/TONE/f_audio.asp', hint: 'Управление тоном (Вкл — басы и высокие регулируются), басы и высокие.' },
   { group: 'audio', key: 'mdax', ru: 'M-DAX, улучшение сжатого звука', en: 'M-DAX', path: '/SETUP/AUDIO/RESTORER/f_audio.asp', hint: 'M-DAX: восстановление качества сжатого звука (MP3, потоковое). Страница лежит по адресу RESTORER.' },
   { group: 'audio', key: 'delay', ru: 'Задержка звука', en: 'Audio Delay', path: '/SETUP/AUDIO/AUDIODELAY/f_audio.asp', hint: 'Задержка звука в миллисекундах, для синхронизации с изображением.' },
   { group: 'audio', key: 'volume', ru: 'Громкость', en: 'Volume', path: '/SETUP/AUDIO/VOLUME/f_audio.asp', hint: 'Громкость: шкала, предел Limit, громкость при включении, уровень Mute. У ресивера свой Limit (сейчас Off), он не зависит от потолка громкости панели.' },

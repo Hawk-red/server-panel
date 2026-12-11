@@ -1,13 +1,14 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-// «Тонкая настройка звука»: подписи значений, шаг −/+ в пределах диапазона, разметка с данными мок-ресивера.
+// «Тонкая настройка звука»: подписи значений, шаг −/+ в пределах диапазона, разметка с данными мок-ресивера,
+// пометки по мануалу NR1604 (Direct, «Тембр», текущий вход, Auto Lip Sync).
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReceiverFullState } from '@/lib/receiver-remote'
 import { MOCK_STATE } from './remote-mock'
-import { FineTune, formatLevel, LEVELS, stepLevel } from './fine-tune'
+import { FineTune, formatLevel, isDirect, LEVELS, stepLevel } from './fine-tune'
 
 const lvl = (k: string) => LEVELS.find((l) => l.key === k)!
 const html = (st: ReceiverFullState | undefined, disabled = false) =>
@@ -49,7 +50,36 @@ describe('тонкая настройка звука', () => {
     const h = html(MOCK_STATE)
     for (const t of ['Громкость диалогов', 'Уровень сабвуфера', 'Басы', 'Высокие', 'Задержка звука', 'M-DAX', '+4 дБ', '−8 дБ', '0 мс']) assert.ok(h.includes(t), t)
     assert.match(h, /aria-pressed="true"[^>]*>Выкл</)
-    assert.ok(h.includes('Tone Defeat'), 'подсказка про тембр при PSTONE CTRL OFF')
+    assert.ok(h.includes('только когда «Тембр» включён'), 'подсказка про тембр при PSTONE CTRL OFF')
+    assert.ok(h.includes('Для входа «ANDROID»'), 'M-DAX и задержка — для текущего входа')
+    assert.ok(h.includes('для Dolby/DTS не действует'))
+    assert.ok(h.includes('ограничивает задержку 100 мс'))
+    assert.ok(!h.includes('В режиме Direct'))
+    assert.ok(!html({ ...MOCK_STATE, tone: 'ON' }).includes('только когда «Тембр» включён'))
+  })
+  it('Direct и Pure Direct: тембр и M-DAX бледные, но на месте, с пометкой', () => {
+    assert.equal(isDirect('DIRECT'), true)
+    assert.equal(isDirect('PURE DIRECT'), true)
+    assert.equal(isDirect('STEREO'), false)
+    assert.equal(isDirect('MCH STEREO'), false)
+    assert.equal(isDirect(null), false)
+    for (const mode of ['DIRECT', 'PURE DIRECT']) {
+      const h = html({ ...MOCK_STATE, mode })
+      assert.ok(h.includes('В режиме Direct не действует'), mode)
+      assert.ok(h.includes('В режиме Direct M-DAX не действует'), mode)
+      assert.match(h, /class="[^"]*opacity-50[^"]*" data-level="bass"/)
+      assert.match(h, /class="[^"]*opacity-50[^"]*" data-level="treble"/)
+      assert.match(h, /class="[^"]*opacity-50[^"]*" data-group="mdax"/)
+      assert.doesNotMatch(h, /class="[^"]*opacity-50[^"]*" data-level="dialog"/)
+      assert.doesNotMatch(h, /class="[^"]*opacity-50[^"]*" data-level="delay"/)
+      assert.doesNotMatch(h, /<button(?=[^>]*aria-label="Басы: больше")(?=[^>]*disabled="")/) // не скрыто и не заблокировано
+    }
+  })
+  it('Auto Lip Sync включена: задержка не больше 100 мс', () => {
+    const h = html({ ...MOCK_STATE, lipSync: true, delay: 100 })
+    assert.ok(h.includes('задержка не больше 100 мс'))
+    assert.match(h, /<button(?=[^>]*aria-label="Задержка звука: больше")(?=[^>]*disabled="")/)
+    assert.doesNotMatch(html({ ...MOCK_STATE, lipSync: false, delay: 100 }), /<button(?=[^>]*aria-label="Задержка звука: больше")(?=[^>]*disabled="")/)
   })
   it('нет данных или ресивер выключен — кнопки неактивны', () => {
     const off = html(MOCK_STATE, true)

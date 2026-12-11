@@ -20,6 +20,7 @@ export type ReceiverFullState = {
   bass: number | null // дБ
   treble: number | null // дБ
   delay: number | null // Audio Delay, мс
+  lipSync: boolean | null // Auto Lip Sync (веб ресивера); при ON задержка не больше 100 мс
 }
 export type CmdResult = { command: string; cls: string; accepted: boolean; message: string | null; volume: number | null; state: ReceiverFullState | null }
 

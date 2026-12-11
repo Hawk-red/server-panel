@@ -9,7 +9,7 @@ export const MOCK_STATE: ReceiverFullState = {
     { code: 'SAT/CBL', name: 'IPAD' }, { code: 'DVD', name: 'DVD' }, { code: 'BD', name: 'ANDROID' }, { code: 'GAME', name: 'GAME' },
     { code: 'AUX1', name: 'FRONT' }, { code: 'MPLAY', name: 'MacMini' }, { code: 'TV', name: 'PS4 & TV' }, { code: 'TUNER', name: 'TUNER' }, { code: 'IRADIO', name: 'Internet Radio' },
   ],
-  mode: 'STEREO', dynEq: 'ON', dynVol: 'OFF', refLev: '0', tone: 'OFF', multEq: 'AUDYSSEY', mdax: 'OFF', dialog: 4, sub: -8, bass: 0, treble: 0, delay: 0,
+  mode: 'STEREO', dynEq: 'ON', dynVol: 'OFF', refLev: '0', tone: 'OFF', multEq: 'AUDYSSEY', mdax: 'OFF', dialog: 4, sub: -8, bass: 0, treble: 0, delay: 0, lipSync: false,
 }
 
 const defaults: Record<string, string | null> = {

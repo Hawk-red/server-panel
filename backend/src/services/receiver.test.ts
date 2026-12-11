@@ -126,6 +126,7 @@ const HIDE = `<INPUT type='radio' name='TUNER' value='USE' onClick='radioBtn()' 
 let dev: Device
 const realFetch = globalThis.fetch
 let hideBd = false
+let lipOn = false
 
 beforeEach(() => {
   dev = new Device()
@@ -134,11 +135,13 @@ beforeEach(() => {
   r.resetInputsCache()
   r.resetRate()
   hideBd = false
+  lipOn = false
+  r.resetLipSyncCache()
   config.marantz.maxVolume = 60
   Object.assign(r.timing, { connectMs: 200, replyMs: 40, settleMs: 15, powerMs: 40, quietMs: 1, gapWriteMs: 0, gapSessionMs: 1, idleMs: 8000, cacheMs: 5000, inputsCacheMs: 60_000, rateWindowMs: 1000, rateMax: 4 })
   globalThis.fetch = (async (url: string) => {
     const u = String(url)
-    const body = u.includes('SOURCERENAME') ? RENAME : u.includes('HIDESOURCES') ? (hideBd ? HIDE : HIDE.replace("name='BD' value='DEL' onClick='radioBtn()' checked", "name='BD' value='DEL' onClick='radioBtn()'")) : u.includes('MainZoneXml') ? `<item><InputFuncSelect><value>${dev.name.replace('&', '&amp;')}</value></InputFuncSelect></item>` : ''
+    const body = u.includes('SOURCERENAME') ? RENAME : u.includes('HIDESOURCES') ? (hideBd ? HIDE : HIDE.replace("name='BD' value='DEL' onClick='radioBtn()' checked", "name='BD' value='DEL' onClick='radioBtn()'")) : u.includes('HDMISETUP') ? `<INPUT type='radio' name='radioAutoLipSync' value='ON' onClick='radioBtn()'${lipOn ? ' checked' : ''}><INPUT type='radio' name='radioAutoLipSync' value='OFF' onClick='radioBtn()'${lipOn ? '' : ' checked'}>` : u.includes('MainZoneXml') ? `<item><InputFuncSelect><value>${dev.name.replace('&', '&amp;')}</value></InputFuncSelect></item>` : ''
     return new Response(body, { status: 200 })
   }) as never
 })
@@ -464,6 +467,13 @@ describe('тонкая настройка звука', () => {
     assert.equal(res.after, '545')
     assert.equal(res.state.dialog, 4.5)
     assert.deepEqual(dev.socks[0].written.slice(0, 4), ['PW?', 'CV?', 'CVC 545', 'CV?'])
+  })
+  it('Auto Lip Sync из веба: OFF/ON, нет разметки — null', async () => {
+    assert.equal((await r.getState(true)).lipSync, false)
+    r.resetLipSyncCache()
+    lipOn = true
+    assert.equal((await r.getState(true)).lipSync, true)
+    assert.equal(r.parseLipSync('<html></html>'), null)
   })
   it('запись задержки и M-DAX', async () => {
     assert.equal((await r.setValue('delay', '40')).state.delay, 40)

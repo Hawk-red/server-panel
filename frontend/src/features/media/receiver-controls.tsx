@@ -19,6 +19,7 @@ type Key = 'dynEq' | 'dynVol' | 'refLev' | 'tone'
 const CONTROLS: {
   key: Key
   title: string
+  hint?: string
   options: { value: string; label: string }[]
 }[] = [
   {
@@ -49,7 +50,9 @@ const CONTROLS: {
   },
   {
     key: 'tone',
-    title: 'Tone Defeat',
+    // «Управление тоном» по мануалу NR1604 (PSTONE CTRL): Вкл — басы и высокие регулируются, Выкл — без регулировки
+    title: 'Тембр',
+    hint: 'Вкл — басы и высокие можно регулировать (блок «Тонкая настройка звука»), Выкл — без регулировки.',
     options: [
       { value: 'ON', label: 'Вкл' },
       { value: 'OFF', label: 'Выкл' },
@@ -126,6 +129,11 @@ export function ReceiverControls({ online }: { online: boolean }) {
             </div>
             {st[c.key] === null && (
               <span className='text-xs text-muted-foreground'>нет данных</span>
+            )}
+            {c.hint && (
+              <p className='basis-full text-xs text-muted-foreground'>
+                {c.hint}
+              </p>
             )}
           </div>
         ))}

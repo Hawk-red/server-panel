@@ -30,6 +30,7 @@ export type ReceiverState = {
   bass: number | null // дБ, −6…+6, шаг 1 (действует при включённом Tone)
   treble: number | null // дБ, −6…+6, шаг 1
   delay: number | null // Audio Delay, мс, 0…200
+  lipSync: boolean | null // Auto Lip Sync (веб, HDMI Setup); при ON ресивер ограничивает задержку 100 мс
   at: number
 }
 
@@ -378,6 +379,24 @@ export const resetInputsCache = () => void (inputsCache = null)
 /** Список входов из кэша, без обращения к ресиверу (null — кэш ещё пуст). Нужен универсальному пульту: его набор по умолчанию берёт живые входы */
 export const cachedInputs = (): InputDef[] | null => inputsCache?.list ?? null
 
+// Auto Lip Sync: по telnet не проверено (второй слот ресивера был занят), читается со страницы HDMI Setup веб-интерфейса
+let lipCache: { at: number; on: boolean | null } | null = null
+export const parseLipSync = (html: string): boolean | null => {
+  const m = /name='radioAutoLipSync' value='(ON|OFF)'[^>]*checked/i.exec(html)
+  return m ? m[1].toUpperCase() === 'ON' : null
+}
+async function loadLipSync(): Promise<boolean | null> {
+  if (lipCache && Date.now() - lipCache.at < timing.inputsCacheMs) return lipCache.on
+  try {
+    const html = await (await http(`http://${config.marantz.host}:${config.marantz.webPort}/SETUP/VIDEO/HDMISETUP/d_video.asp`, { timeoutMs: 3000 })).text()
+    lipCache = { at: Date.now(), on: parseLipSync(html) }
+  } catch {
+    return lipCache?.on ?? null
+  }
+  return lipCache.on
+}
+export const resetLipSyncCache = () => void (lipCache = null)
+
 // Имя текущего входа — как его показывает сам ресивер (InputFuncSelect в XML); не из таблицы кодов: код telnet и имя не всегда совпадают
 async function currentInputName(): Promise<string | null> {
   try {
@@ -390,7 +409,7 @@ async function currentInputName(): Promise<string | null> {
 
 // ---------- чтение состояния ----------
 async function readState(s: Session): Promise<ReceiverState> {
-  const st: ReceiverState = { power: null, volume: null, volumeDb: null, maxVolume: maxVolume(), mute: null, input: null, inputs: [], mode: null, dynEq: null, dynVol: null, refLev: null, tone: null, multEq: null, mdax: null, dialog: null, sub: null, bass: null, treble: null, delay: null, at: Date.now() }
+  const st: ReceiverState = { power: null, volume: null, volumeDb: null, maxVolume: maxVolume(), mute: null, input: null, inputs: [], mode: null, dynEq: null, dynVol: null, refLev: null, tone: null, multEq: null, mdax: null, dialog: null, sub: null, bass: null, treble: null, delay: null, lipSync: null, at: Date.now() }
   st.power = parsePower([(await s.query('PW?', RE.pw)) ?? ''])
   if (st.power !== 'ON') return st // в режиме ожидания остальное не отвечает
   st.volume = parseVolume(await s.query('MV?', RE.mv))
@@ -411,8 +430,9 @@ async function readState(s: Session): Promise<ReceiverState> {
 }
 
 async function withNames(st: ReceiverState): Promise<ReceiverState> {
-  const [inputs, name] = await Promise.all([loadInputs().catch(() => [] as InputDef[]), st.power === 'ON' ? currentInputName() : null])
+  const [inputs, name, lip] = await Promise.all([loadInputs().catch(() => [] as InputDef[]), st.power === 'ON' ? currentInputName() : null, st.power === 'ON' ? loadLipSync() : null])
   st.inputs = inputs
+  st.lipSync = lip
   if (st.input) st.input.name = name ?? inputs.find((i) => i.code === st.input?.code)?.name ?? null
   return st
 }
