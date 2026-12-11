@@ -220,8 +220,9 @@ function FitBox({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** Экран вкладки пульта: строка статуса устройства, «Настроить пульт», сам пульт (вписан в экран без прокрутки) и
- *  необязательный низ (у Marantz — свёрнутые настройки ресивера). Высота — вся видимая высота под шапкой (useFitHeight) */
+/** Экран вкладки пульта: строка статуса устройства, «Настроить пульт» и сам пульт — вписаны в первый экран без
+ *  прокрутки (высота — вся видимая высота под шапкой, useFitHeight). footer (у Marantz — «Настройки ресивера») идёт
+ *  НИЖЕ первого экрана, к нему прокручивают страницу: раскрытый, он не сжимает пульт */
 export function SimpleRemote({ layout, devices, status, footer }: { layout: RemoteLayout; devices: Devices; status?: React.ReactNode; footer?: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const h = useFitHeight(ref)
@@ -230,29 +231,31 @@ export function SimpleRemote({ layout, devices, status, footer }: { layout: Remo
   const used = layout.devices.map((d) => devices[d])
   const pickApi = picking ? devices[picking.device] : undefined
   return (
-    <div ref={ref} className='flex min-h-0 flex-col gap-3' style={{ height: h ?? undefined }}>
-      {h != null && (
-        <>
-          {status}
-          <ConfigureBar configure={configure} onChange={setConfigure} disabled={used.some((a) => !a?.cfg)} error={used.some((a) => a?.isError)} />
-          <FitBox>
-            <RemoteBody layout={layout} devices={devices} configure={configure} onPick={(device, id) => setPicking({ device, id })} />
-          </FitBox>
-          {footer}
-          {pickApi?.cfg && (
-            <CommandPicker
-              button={picking?.id ?? null}
-              cfg={pickApi.cfg}
-              onClose={() => setPicking(null)}
-              onChoose={(v) => {
-                const p = picking
-                setPicking(null)
-                if (p) devices[p.device]?.save({ button: p.id, command: v })
-              }}
-            />
-          )}
-        </>
-      )}
+    <div className='space-y-3'>
+      <div ref={ref} className='flex min-h-0 flex-col gap-3' style={{ height: h ?? undefined }}>
+        {h != null && (
+          <>
+            {status}
+            <ConfigureBar configure={configure} onChange={setConfigure} disabled={used.some((a) => !a?.cfg)} error={used.some((a) => a?.isError)} />
+            <FitBox>
+              <RemoteBody layout={layout} devices={devices} configure={configure} onPick={(device, id) => setPicking({ device, id })} />
+            </FitBox>
+            {pickApi?.cfg && (
+              <CommandPicker
+                button={picking?.id ?? null}
+                cfg={pickApi.cfg}
+                onClose={() => setPicking(null)}
+                onChoose={(v) => {
+                  const p = picking
+                  setPicking(null)
+                  if (p) devices[p.device]?.save({ button: p.id, command: v })
+                }}
+              />
+            )}
+          </>
+        )}
+      </div>
+      {h != null && footer}
     </div>
   )
 }
