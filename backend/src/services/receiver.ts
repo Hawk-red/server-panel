@@ -1,6 +1,6 @@
 // Marantz NR1604: пульт по telnet (порт 23). Ресивер держит всего 2 соединения (третье — Connection refused), поэтому у панели
 // максимум одно: общий короткоживущий сеанс (закрывается после timing.idleMs простоя). Все команды идут строго по одной,
-// между разными соединениями пауза ≥ gapSessionMs. Записывать можно только команды из белого списка (FIXED, SI<вход>, WRITABLE);
+// между разными соединениями пауза ≥ gapSessionMs. Записывать можно только команды из белого списка (FIXED, SI<вход>, WRITABLE, LEVELS);
 // абсолютная громкость MV<число> в белый список не входит и доступна ровно через setVolume (см. конец файла).
 import net from 'node:net'
 import { config } from '../config.js'
@@ -22,6 +22,14 @@ export type ReceiverState = {
   refLev: string | null
   tone: string | null
   multEq: string | null // только чтение
+  mdax: string | null // M-DAX: OFF | LOW | MED | HI
+  // Тонкая настройка (числа; null — ресивер не ответил). Dialog Level в веб-интерфейсе NR1604 — это уровень центрального
+  // канала CVC (PSDIL этот ресивер не знает), Subwoofer Level — CVSW; код 50 = 0 дБ, «545» = +4,5 дБ
+  dialog: number | null // дБ, −12…+12, шаг 0,5
+  sub: number | null // дБ, −12…+12, шаг 0,5
+  bass: number | null // дБ, −6…+6, шаг 1 (действует при включённом Tone)
+  treble: number | null // дБ, −6…+6, шаг 1
+  delay: number | null // Audio Delay, мс, 0…200
   at: number
 }
 
@@ -41,8 +49,33 @@ export const WRITABLE = {
   dynVol: { cmd: 'PSDYNVOL', values: ['HEV', 'MED', 'LIT', 'OFF'] },
   refLev: { cmd: 'PSREFLEV', values: ['0', '5', '10', '15'] },
   tone: { cmd: 'PSTONE CTRL', values: ['ON', 'OFF'] },
+  mdax: { cmd: 'PSMDAX', values: ['OFF', 'LOW', 'MED', 'HI'] },
 } as const
-export type WritableKey = keyof typeof WRITABLE
+// Числовые параметры: значение — строка с числом (дБ или мс), допускается только в диапазоне и кратное шагу
+export const LEVELS = {
+  dialog: { cmd: 'CVC', min: -12, max: 12, step: 0.5, kind: 'db' },
+  sub: { cmd: 'CVSW', min: -12, max: 12, step: 0.5, kind: 'db' },
+  bass: { cmd: 'PSBAS', min: -6, max: 6, step: 1, kind: 'db' },
+  treble: { cmd: 'PSTRE', min: -6, max: 6, step: 1, kind: 'db' },
+  delay: { cmd: 'PSDELAY', min: 0, max: 200, step: 1, kind: 'ms' },
+} as const
+export type LevelKey = keyof typeof LEVELS
+export type WritableKey = keyof typeof WRITABLE | LevelKey
+
+/** дБ → код ресивера: 0 → «50», 4,5 → «545», −3,5 → «465» */
+export const dbCode = (db: number) => {
+  const c = 50 + db
+  return Number.isInteger(c) ? String(c) : `${Math.floor(c)}5`
+}
+/** Код ресивера → дБ: «54» → 4, «545» → 4,5; что-то иное — null */
+export const codeDb = (code: string | null): number | null => {
+  if (!code || !/^\d{2,3}$/.test(code)) return null
+  return (code.length === 3 ? Number(code) / 10 : Number(code)) - 50
+}
+const levelValue = (k: LevelKey, code: string | null): number | null => {
+  if (LEVELS[k].kind === 'ms') return code && /^\d{3}$/.test(code) ? Number(code) : null
+  return codeDb(code)
+}
 
 export type CmdClass = 'power' | 'volume' | 'mute' | 'nav' | 'mode' | 'quick' | 'input' | 'zone' | 'eco' | 'sleep' | 'tune'
 // Ровно эти команды пульта (абсолютная громкость MV<число> не допускается)
@@ -120,8 +153,11 @@ export function classify(command: string): CmdClass {
   throw new ReceiverError('Эта команда недопустима', 'bad')
 }
 
-const QUERY = { dynEq: 'PSDYNEQ ?', dynVol: 'PSDYNVOL ?', refLev: 'PSREFLEV ?', tone: 'PSTONE CTRL ?', multEq: 'PSMULTEQ: ?' } as const
-const PREFIX: Record<keyof typeof QUERY, string> = { dynEq: 'PSDYNEQ ', dynVol: 'PSDYNVOL ', refLev: 'PSREFLEV ', tone: 'PSTONE CTRL ', multEq: 'PSMULTEQ:' }
+const QUERY = { dynEq: 'PSDYNEQ ?', dynVol: 'PSDYNVOL ?', refLev: 'PSREFLEV ?', tone: 'PSTONE CTRL ?', multEq: 'PSMULTEQ: ?', mdax: 'PSMDAX ?' } as const
+const PREFIX: Record<keyof typeof QUERY, string> = { dynEq: 'PSDYNEQ ', dynVol: 'PSDYNVOL ', refLev: 'PSREFLEV ', tone: 'PSTONE CTRL ', multEq: 'PSMULTEQ:', mdax: 'PSMDAX ' }
+// Чтение числовых: уровни каналов приходят все разом на «CV?» (на «CVC ?» ресивер отвечает тем же списком, «CVSW ?» молчит)
+const LEVEL_QUERY: Record<LevelKey, string> = { dialog: 'CV?', sub: 'CV?', bass: 'PSBAS ?', treble: 'PSTRE ?', delay: 'PSDELAY ?' }
+const levelPrefix = (k: LevelKey) => `${LEVELS[k].cmd} `
 const starts = (p: string) => new RegExp(`^${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
 
 export const timing = {
@@ -230,6 +266,12 @@ class Session {
     await this.write(cmd)
     await this.waitFor(ms, () => this.lines().some((l) => re.test(l)))
     return this.lines().find((l) => re.test(l)) ?? null
+  }
+  /** Запрос, на который ресивер отвечает несколькими строками: ждать строку re, вернуть все */
+  async queryAll(cmd: string, re: RegExp, ms = timing.replyMs): Promise<string[]> {
+    await this.write(cmd)
+    await this.waitFor(ms, () => this.lines().some((l) => re.test(l)))
+    return this.lines()
   }
   /** После записи: ждать появления строки re (или любой, если re не задан) не дольше ms; вернуть все строки */
   async settle(ms: number, re?: RegExp): Promise<string[]> {
@@ -348,7 +390,7 @@ async function currentInputName(): Promise<string | null> {
 
 // ---------- чтение состояния ----------
 async function readState(s: Session): Promise<ReceiverState> {
-  const st: ReceiverState = { power: null, volume: null, volumeDb: null, maxVolume: maxVolume(), mute: null, input: null, inputs: [], mode: null, dynEq: null, dynVol: null, refLev: null, tone: null, multEq: null, at: Date.now() }
+  const st: ReceiverState = { power: null, volume: null, volumeDb: null, maxVolume: maxVolume(), mute: null, input: null, inputs: [], mode: null, dynEq: null, dynVol: null, refLev: null, tone: null, multEq: null, mdax: null, dialog: null, sub: null, bass: null, treble: null, delay: null, at: Date.now() }
   st.power = parsePower([(await s.query('PW?', RE.pw)) ?? ''])
   if (st.power !== 'ON') return st // в режиме ожидания остальное не отвечает
   st.volume = parseVolume(await s.query('MV?', RE.mv))
@@ -362,6 +404,9 @@ async function readState(s: Session): Promise<ReceiverState> {
   const ms = await s.query('MS?', RE.ms)
   st.mode = ms ? ms.slice(2) : null
   for (const k of Object.keys(QUERY) as (keyof typeof QUERY)[]) st[k] = pick(await s.query(QUERY[k], starts(PREFIX[k])), PREFIX[k])
+  const cv = await s.queryAll('CV?', /^CVSW /)
+  for (const k of ['dialog', 'sub'] as const) st[k] = levelValue(k, pick(cv.find((l) => l.startsWith(levelPrefix(k))) ?? null, levelPrefix(k)))
+  for (const k of ['bass', 'treble', 'delay'] as const) st[k] = levelValue(k, pick(await s.query(LEVEL_QUERY[k], starts(levelPrefix(k))), levelPrefix(k)))
   return st
 }
 
@@ -386,8 +431,15 @@ export async function getState(force = false): Promise<ReceiverState> {
 export type SetResult = { key: WritableKey; command: string; raw: string[]; before: string | null; after: string | null; state: ReceiverState }
 
 export function validate(key: string, value: string): { key: WritableKey; command: string } {
+  if (Object.hasOwn(LEVELS, key)) {
+    const l = LEVELS[key as LevelKey]
+    const n = /^-?\d{1,3}(\.\d)?$/.test(value) ? Number(value) : NaN
+    if (!Number.isFinite(n) || n < l.min || n > l.max || !Number.isInteger(n / l.step)) throw new ReceiverError('Недопустимое значение', 'bad')
+    const code = l.kind === 'ms' ? String(n).padStart(3, '0') : dbCode(n)
+    return { key: key as LevelKey, command: `${l.cmd} ${code}` }
+  }
   if (!Object.hasOwn(WRITABLE, key)) throw new ReceiverError('Этот параметр менять нельзя', 'bad')
-  const w = WRITABLE[key as WritableKey]
+  const w = WRITABLE[key as keyof typeof WRITABLE]
   if (!(w.values as readonly string[]).includes(value)) throw new ReceiverError('Недопустимое значение', 'bad')
   return { key: key as WritableKey, command: `${w.cmd} ${value}` }
 }
@@ -399,11 +451,12 @@ export async function setValue(key: string, value: string): Promise<SetResult> {
   const res = await withSession(async (s) => {
     const power = parsePower([(await s.query('PW?', RE.pw)) ?? ''])
     if (power !== 'ON') throw new ReceiverError('Ресивер выключен — настройки недоступны', 'standby')
-    const re = starts(PREFIX[k])
-    const before = pick(await s.query(QUERY[k] as string, re), PREFIX[k])
+    const [query, prefix] = Object.hasOwn(LEVELS, k) ? [LEVEL_QUERY[k as LevelKey], levelPrefix(k as LevelKey)] : [QUERY[k as keyof typeof WRITABLE], PREFIX[k as keyof typeof WRITABLE]]
+    const re = starts(prefix)
+    const before = pick(await s.query(query, re), prefix)
     await s.write(command)
     const raw = await s.settle(timing.settleMs)
-    const after = pick(await s.query(QUERY[k] as string, re), PREFIX[k])
+    const after = pick(await s.query(query, re), prefix)
     return { raw, before, after }
   })
   cache = null

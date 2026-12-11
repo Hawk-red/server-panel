@@ -19,6 +19,12 @@ class Device {
   refLev = '0'
   tone = 'OFF'
   multEq = 'AUDYSSEY'
+  mdax = 'OFF'
+  cvc = '54' // Dialog Level +4,0 дБ, как в вебе ресивера
+  cvsw = '42'
+  bas = '50'
+  tre = '50'
+  delay = '000'
   name = 'ANDROID' // имя входа в XML
   ignore = new Set<string>() // команды, на которые ресивер «не реагирует»
   quickEcho = true
@@ -44,6 +50,12 @@ class Device {
       case 'PSREFLEV ?': return `PSREFLEV ${this.refLev}\r`
       case 'PSTONE CTRL ?': return `PSTONE CTRL ${this.tone}\r`
       case 'PSMULTEQ: ?': return `PSMULTEQ:${this.multEq}\r`
+      case 'PSMDAX ?': return `PSMDAX ${this.mdax}\r@MDA:1\r`
+      // как живой NR1604: все уровни каналов одним списком
+      case 'CV?': return `CVFL 425\rCVFR 425\rCVC ${this.cvc}\rCVSW ${this.cvsw}\rCVSL 43\rMVMAX 795\rDCAUTO\r@DCM:3\r`
+      case 'PSBAS ?': return `PSBAS ${this.bas}\r@TOB:000\r`
+      case 'PSTRE ?': return `PSTRE ${this.tre}\r@TOT:000\r`
+      case 'PSDELAY ?': return `PSDELAY ${this.delay}\r@LIP: 00\r`
     }
     if (cmd === 'ZM?') return `ZM${this.zm}\r`
     if (cmd === 'Z2?') return `Z2${this.z2}\r@MPW:1\rZ2NET\r`
@@ -65,6 +77,12 @@ class Device {
     if (cmd.startsWith('SI')) { this.si = cmd.slice(2); return `${cmd}\r` }
     if (cmd === 'PSDYNEQ ON' || cmd === 'PSDYNEQ OFF') { this.dynEq = cmd.slice(8); return `${cmd}\r` }
     if (cmd.startsWith('PSDYNVOL ')) { this.dynVol = cmd.slice(9); return `${cmd}\r` }
+    if (cmd.startsWith('PSMDAX ')) { this.mdax = cmd.slice(7); return `${cmd}\r` }
+    if (cmd.startsWith('CVC ')) { this.cvc = cmd.slice(4); return `${cmd}\r` }
+    if (cmd.startsWith('CVSW ')) { this.cvsw = cmd.slice(5); return `${cmd}\r` }
+    if (cmd.startsWith('PSBAS ')) { this.bas = cmd.slice(6); return `${cmd}\r` }
+    if (cmd.startsWith('PSTRE ')) { this.tre = cmd.slice(6); return `${cmd}\r` }
+    if (cmd.startsWith('PSDELAY ')) { this.delay = cmd.slice(8); return `${cmd}\r` }
     return ''
   }
   connector(): r.Connector {
@@ -406,6 +424,55 @@ describe('звук (переключатели)', () => {
   it('при выключенном ресивере запись не уходит', async () => {
     dev.pw = 'STANDBY'
     await assert.rejects(() => r.setValue('dynEq', 'OFF'), (e: r.ReceiverError) => e.code === 'standby')
+    assert.deepEqual(dev.socks[0].written, ['PW?'])
+  })
+})
+
+describe('тонкая настройка звука', () => {
+  it('код ↔ дБ: 50 = 0 дБ, шаг 0,5 трёхзначным кодом', () => {
+    assert.equal(r.codeDb('54'), 4)
+    assert.equal(r.codeDb('545'), 4.5)
+    assert.equal(r.codeDb('42'), -8)
+    assert.equal(r.codeDb('465'), -3.5)
+    assert.equal(r.codeDb('38'), -12)
+    assert.equal(r.codeDb('62'), 12)
+    assert.equal(r.codeDb('ON'), null)
+    assert.equal(r.dbCode(4), '54')
+    assert.equal(r.dbCode(4.5), '545')
+    assert.equal(r.dbCode(-3.5), '465')
+    assert.equal(r.dbCode(-12), '38')
+  })
+  it('белый список: команды и диапазоны', () => {
+    const ok: [string, string, string][] = [['dialog', '4.5', 'CVC 545'], ['dialog', '-12', 'CVC 38'], ['dialog', '12.0', 'CVC 62'], ['sub', '-8', 'CVSW 42'], ['bass', '-6', 'PSBAS 44'], ['treble', '6', 'PSTRE 56'], ['delay', '0', 'PSDELAY 000'], ['delay', '120', 'PSDELAY 120'], ['delay', '200', 'PSDELAY 200'], ['mdax', 'HI', 'PSMDAX HI'], ['mdax', 'OFF', 'PSMDAX OFF']]
+    for (const [k, v, cmd] of ok) assert.equal(r.validate(k, v).command, cmd, `${k}=${v}`)
+    const bad = [['dialog', '12.5'], ['dialog', '-12.5'], ['dialog', '4.3'], ['dialog', '4.25'], ['dialog', 'UP'], ['dialog', ''], ['dialog', '4\rMV99'], ['dialog', '1e1'], ['sub', '13'], ['bass', '0.5'], ['bass', '7'], ['treble', '-7'], ['delay', '201'], ['delay', '-1'], ['delay', '10.5'], ['mdax', 'ON'], ['mdax', 'hi'], ['dil', '0']]
+    for (const [k, v] of bad) assert.throws(() => r.validate(k, v), (e: r.ReceiverError) => e.code === 'bad', `${k}=${JSON.stringify(v)}`)
+  })
+  it('состояние: числа из CV? и PS-запросов', async () => {
+    const st = await r.getState(true)
+    assert.equal(st.dialog, 4)
+    assert.equal(st.sub, -8)
+    assert.equal(st.bass, 0)
+    assert.equal(st.treble, 0)
+    assert.equal(st.delay, 0)
+    assert.equal(st.mdax, 'OFF')
+  })
+  it('запись Dialog Level: PW? → CV? → CVC 545 → CV?; в состоянии +4,5 дБ', async () => {
+    const res = await r.setValue('dialog', '4.5')
+    assert.equal(res.command, 'CVC 545')
+    assert.equal(res.before, '54')
+    assert.equal(res.after, '545')
+    assert.equal(res.state.dialog, 4.5)
+    assert.deepEqual(dev.socks[0].written.slice(0, 4), ['PW?', 'CV?', 'CVC 545', 'CV?'])
+  })
+  it('запись задержки и M-DAX', async () => {
+    assert.equal((await r.setValue('delay', '40')).state.delay, 40)
+    assert.equal(dev.delay, '040')
+    assert.equal((await r.setValue('mdax', 'MED')).state.mdax, 'MED')
+  })
+  it('при выключенном ресивере числовая запись не уходит', async () => {
+    dev.pw = 'STANDBY'
+    await assert.rejects(() => r.setValue('dialog', '4'), (e: r.ReceiverError) => e.code === 'standby')
     assert.deepEqual(dev.socks[0].written, ['PW?'])
   })
 })

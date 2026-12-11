@@ -14,6 +14,12 @@ export type ReceiverFullState = {
   refLev: string | null
   tone: string | null
   multEq: string | null
+  mdax: string | null // M-DAX: OFF | LOW | MED | HI
+  dialog: number | null // Dialog Level (уровень центра), дБ
+  sub: number | null // Subwoofer Level, дБ
+  bass: number | null // дБ
+  treble: number | null // дБ
+  delay: number | null // Audio Delay, мс
 }
 export type CmdResult = { command: string; cls: string; accepted: boolean; message: string | null; volume: number | null; state: ReceiverFullState | null }
 

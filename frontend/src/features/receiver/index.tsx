@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ReceiverControls } from '@/features/media/receiver-controls'
 import { ReceiverSettingsLinks } from '@/features/media/receiver-settings-links'
+import { FineTune } from './fine-tune'
 import { buzz, useHoldButton } from './use-hold'
 import { errInfo, useReceiver } from './use-receiver'
 
@@ -322,6 +323,21 @@ export function ReceiverSection({ header: withHeader = true, links: withLinks = 
             <Title>Звук и настройки</Title>
             <div className='flex flex-1 flex-col justify-center'>
               <ReceiverControls online />
+            </div>
+          </CardContent>
+        </Card>
+      ),
+    },
+    {
+      id: 'fine',
+      title: 'Тонкая настройка звука',
+      className: brick,
+      node: (
+        <Card className={cn(card, dim)} aria-disabled={disabled}>
+          <CardContent className={body}>
+            <Title>Тонкая настройка звука</Title>
+            <div className='flex flex-1 flex-col justify-center'>
+              <FineTune st={st} disabled={disabled} />
             </div>
           </CardContent>
         </Card>
