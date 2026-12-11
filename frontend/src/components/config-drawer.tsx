@@ -26,9 +26,10 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
-import { useSidebar } from './ui/sidebar'
+import { SidebarMenuButton, useSidebar } from './ui/sidebar'
 
-export function ConfigDrawer() {
+/** Настройки оформления. sidebar — пункт внизу бокового меню (под пользователем) вместо кнопки в шапке */
+export function ConfigDrawer({ sidebar = false }: { sidebar?: boolean } = {}) {
   const { setOpen } = useSidebar()
   const { resetDir } = useDirection()
   const { resetTheme } = useTheme()
@@ -44,9 +45,16 @@ export function ConfigDrawer() {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <HeaderIconButton aria-label='Настройки оформления'>
-          <Settings className='size-5' aria-hidden='true' />
-        </HeaderIconButton>
+        {sidebar ? (
+          <SidebarMenuButton tooltip='Оформление'>
+            <Settings />
+            <span>Оформление</span>
+          </SidebarMenuButton>
+        ) : (
+          <HeaderIconButton aria-label='Настройки оформления'>
+            <Settings className='size-5' aria-hidden='true' />
+          </HeaderIconButton>
+        )}
       </SheetTrigger>
       <SheetContent className='flex flex-col'>
         <SheetHeader className='pb-0 text-start'>

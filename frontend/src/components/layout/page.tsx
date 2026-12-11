@@ -1,6 +1,9 @@
 import { useLocation } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpDown, Check } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { ArrowUpDown, Check, PanelLeftIcon } from 'lucide-react'
+import { useLayout } from '@/context/layout-provider'
+import { SidebarMenuButton, useSidebar } from '@/components/ui/sidebar'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { PanelRestartButton } from '@/components/panel-restart-button'
 import { ViewModeBar } from '@/components/view-mode-switch'
@@ -11,6 +14,7 @@ import { LayoutEditContext } from './layout-edit'
 import { sidebarData } from './data/sidebar-data'
 import { Header } from './header'
 import { Main } from './main'
+import { PAGE_TOOLS_SLOT } from './nav-group'
 
 type PageProps = {
   title?: string
@@ -21,6 +25,50 @@ type PageProps = {
   layoutPage?: string
   /** Доп. содержимое в самой шапке, между кнопкой перезагрузки и правой группой (иконки вкладок «Пульта») */
   headerCenter?: React.ReactNode
+  /** Страница без шапки («Пульт»: вкладки — группой в боковом меню, оформление и перезапуск — внизу меню). На телефоне
+   *  (и при полностью скрытом меню) — тонкая строка с кнопкой меню и названием barTitle; «Изменить порядок» — в группе
+   *  «Пульт» бокового меню или в этой строке */
+  bare?: boolean
+  barTitle?: string
+}
+
+function EditButton({ editing, setEditing, sidebar }: { editing: boolean; setEditing: (v: boolean) => void; sidebar: boolean }) {
+  const label = editing ? 'Готово' : 'Изменить порядок'
+  if (sidebar)
+    return (
+      <SidebarMenuButton tooltip={label} isActive={editing} aria-pressed={editing} onClick={() => setEditing(!editing)}>
+        {editing ? <Check /> : <ArrowUpDown />}
+        <span>{label}</span>
+      </SidebarMenuButton>
+    )
+  return (
+    <HeaderIconButton active={editing} aria-pressed={editing} aria-label={label} onClick={() => setEditing(!editing)}>
+      {editing ? <Check className='size-5' /> : <ArrowUpDown className='size-5' />}
+    </HeaderIconButton>
+  )
+}
+
+/** Вместо шапки у страницы bare: строка на телефоне / при скрытом меню, иначе кнопка порядка — порталом в меню */
+function BareBar({ title, edit }: { title?: string; edit: { editing: boolean; setEditing: (v: boolean) => void } | null }) {
+  const { isMobile, state, toggleSidebar } = useSidebar()
+  const { collapsible } = useLayout()
+  const bar = isMobile || (collapsible === 'offcanvas' && state === 'collapsed')
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => setSlot(bar ? null : document.getElementById(PAGE_TOOLS_SLOT)), [bar, state])
+  if (!bar) return edit && slot ? createPortal(<EditButton {...edit} sidebar />, slot) : null
+  return (
+    <div className='flex h-12 items-center gap-2 px-2 pt-[env(safe-area-inset-top)]'>
+      <HeaderIconButton aria-label='Открыть меню' onClick={toggleSidebar}>
+        <PanelLeftIcon className='size-5' aria-hidden />
+      </HeaderIconButton>
+      {title && <span className='truncate text-sm font-medium'>{title}</span>}
+      {edit && (
+        <div className='ms-auto'>
+          <EditButton {...edit} sidebar={false} />
+        </div>
+      )}
+    </div>
+  )
 }
 
 // Общий каркас страницы раздела: шапка с поиском/темей + заголовок
@@ -36,7 +84,7 @@ function useSection() {
   return null
 }
 
-export function Page({ title, description, actions, children, layoutPage, headerCenter }: PageProps) {
+export function Page({ title, description, actions, children, layoutPage, headerCenter, bare = false, barTitle }: PageProps) {
   const section = useSection()
   const [editing, setEditing] = useState(false)
   // Режим изменения порядка относится к конкретному набору блоков (например, к вкладке): при смене страницы/вкладки выключаем
@@ -55,7 +103,14 @@ export function Page({ title, description, actions, children, layoutPage, header
   // На «Пульте» видовая панель компактная: без «Авто» и «ТВ»
   const media = section?.url === '/media-control'
 
-  const content = (
+  const content = bare ? (
+    <>
+      <BareBar title={barTitle} edit={layoutPage ? { editing, setEditing } : null} />
+      <Main compact className='pt-3 md:pt-4'>
+        {children}
+      </Main>
+    </>
+  ) : (
     <>
       <Header fixed>
         {/* overflow-x-auto — подстраховка на телефоне; gap здесь дела не меняет (один ребёнок — сам Tabs/TabsList,

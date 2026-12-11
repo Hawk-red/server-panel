@@ -5,7 +5,7 @@ import { manifestHref, pageName, type NavTitle } from '@/lib/manifest-link'
 
 // Заголовки разделов — из того же списка, что рисует сайдбар
 const NAV: NavTitle[] = sidebarData.navGroups.flatMap((g) =>
-  g.items.filter((i) => i.url).map((i) => ({ url: String(i.url), title: i.title }))
+  g.items.filter((i) => i.url).map((i) => ({ url: String(i.url), title: i.title, search: 'search' in i ? i.search : undefined }))
 )
 
 // На каждой смене маршрута переписываем <link rel="manifest">, <title> и apple-mobile-web-app-title:

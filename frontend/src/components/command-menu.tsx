@@ -83,9 +83,9 @@ export function CommandMenu() {
                 <CommandItem
                   key={`${navItem.url}-${i}`}
                   value={navItem.title}
-                  keywords={[group.title, String(navItem.url)]}
+                  keywords={[group.title, String(navItem.url), ...Object.values(navItem.search ?? {})]}
                   onSelect={() => {
-                    runCommand(() => navigate({ to: navItem.url }))
+                    runCommand(() => navigate({ to: navItem.url, search: navItem.search as never }))
                   }}
                 >
                   <div className='flex size-4 items-center justify-center'>

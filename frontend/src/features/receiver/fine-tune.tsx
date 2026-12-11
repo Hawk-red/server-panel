@@ -117,7 +117,7 @@ export function FineTune({ st, disabled }: { st: ReceiverFullState | undefined; 
   const inputName = st?.input?.name ?? st?.input?.code ?? null
   return (
     <div className='@container'>
-      <div className='grid grid-cols-1 gap-x-8 gap-y-3 @2xl:grid-cols-2'>
+      <div className='grid grid-cols-1 gap-x-8 gap-y-3 @xl:grid-cols-2'>
         <div className='flex min-w-0 flex-col gap-3' data-group='levels'>
           {row('dialog')}
           {row('sub')}
@@ -128,7 +128,7 @@ export function FineTune({ st, disabled }: { st: ReceiverFullState | undefined; 
             {toneOff && note('Басы и высокие действуют, только когда «Тембр» включён (блок «Звук и настройки»).')}
           </div>
         </div>
-        <div className='flex min-w-0 flex-col gap-2 border-t pt-3 @2xl:border-t-0 @2xl:border-s @2xl:ps-8 @2xl:pt-0' data-group='per-input'>
+        <div className='flex min-w-0 flex-col gap-2 border-t pt-3 @xl:border-t-0 @xl:border-s @xl:ps-8 @xl:pt-0' data-group='per-input'>
           {note(`Для входа «${inputName ?? '—'}»: M-DAX и задержка запоминаются отдельно для каждого входа.`)}
           <div className={cn('space-y-2 transition-opacity', direct && 'opacity-50')} data-group='mdax'>
             <div>

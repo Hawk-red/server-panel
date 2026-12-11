@@ -29,17 +29,18 @@ describe('вкладки страницы «Медиа»', () => {
 import { readFileSync } from 'node:fs'
 describe('страница «Медиа»: состав вкладок', () => {
   const hub = readFileSync(new URL('../features/media-hub/index.tsx', import.meta.url), 'utf8')
-  it('каждая вкладка показывает своё содержимое, выбор пишется в адрес (?tab=)', () => {
-    for (const v of ['universal', 'samsung', 'marantz', 'ugoos', 'volume']) assert.ok(hub.includes(`value='${v}'`), v)
+  it('каждая вкладка показывает своё содержимое; вкладки — группой «Пульт» в меню, шапки нет (Page bare)', () => {
+    for (const v of ['universal', 'samsung', 'marantz', 'ugoos', 'volume']) assert.match(hub, new RegExp(`\\b${v}: \\(\\) =>`), v)
+    assert.match(hub, /<Page bare /)
+    assert.ok(!hub.includes('headerCenter'))
     assert.ok(hub.includes('<UniversalTab />'))
     assert.ok(hub.includes('<SamsungTab />'))
     assert.ok(hub.includes('<MarantzTab />'))
     assert.ok(hub.includes('<UgoosTab />'))
     assert.ok(hub.includes('<VolumeTab />'))
-    assert.match(hub, /navigate\(\{ to: '\/media-control', search: \{ tab: t as MediaTab \}, replace: true \}\)/)
   })
   it('убранные вкладки в навигации не показываются', () => {
-    for (const v of ["value='receiver'", "value='tv'", "value='receiver-remote'", "value='tv-remote'"]) assert.equal(hub.includes(`<TabsContent ${v}>`), false, v)
+    for (const v of ['receiver', 'tv', 'receiver-remote', 'tv-remote']) assert.equal(new RegExp(`'?${v}'?: \\(\\) =>`).test(hub), false, v)
   })
   it('маршрут /media-control берёт вкладку из ?tab=', () => {
     const r = readFileSync(new URL('../routes/_authenticated/media-control/index.tsx', import.meta.url), 'utf8')

@@ -1,13 +1,17 @@
+import { PanelLeftIcon } from 'lucide-react'
 import { useLayout } from '@/context/layout-provider'
+import { ConfigDrawer } from '@/components/config-drawer'
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
   SidebarSeparator,
+  useSidebar,
 } from '@/components/ui/sidebar'
 import { PanelRestartButton, RebootButton } from '@/features/system/reboot'
 import { RevertLastButton } from '@/features/git/revert-last'
@@ -22,6 +26,9 @@ export function AppSidebar() {
     <Sidebar collapsible={collapsible} variant={variant}>
       <SidebarHeader>
         <AppTitle />
+        {/* В свёрнутом виде (только значки) строка с названием и кнопкой ☰ обрезается до логотипа — отдельная кнопка
+            «Развернуть меню» в самом верху. Шапки на «Пульте» больше нет, поэтому разворачивать меню надо из него самого */}
+        <ExpandWhenCollapsed />
       </SidebarHeader>
       <SidebarContent>
         {sidebarData.navGroups.map((props) => (
@@ -30,6 +37,12 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter>
         <NavUser />
+        {/* Оформление (тема, вид меню) — редко нужно, поэтому внизу, под пользователем; на «Пульте» шапки с шестерёнкой нет */}
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <ConfigDrawer sidebar />
+          </SidebarMenuItem>
+        </SidebarMenu>
         {/* Опасное действие — отдельным пунктом в самом низу, отделено линией и красным цветом */}
         <SidebarSeparator />
         {/* Сверху — лёгкий перезапуск панели (нейтральный), ниже — опасная перезагрузка сервера (красная) */}
@@ -47,5 +60,18 @@ export function AppSidebar() {
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
+  )
+}
+
+function ExpandWhenCollapsed() {
+  const { toggleSidebar } = useSidebar()
+  return (
+    <SidebarMenu className='hidden group-data-[collapsible=icon]:flex'>
+      <SidebarMenuItem>
+        <SidebarMenuButton tooltip='Развернуть меню' aria-label='Развернуть меню' onClick={toggleSidebar}>
+          <PanelLeftIcon />
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
   )
 }

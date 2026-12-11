@@ -233,7 +233,7 @@ describe('универсальный пульт: правка состава', (
     assert.ok(!/pageKey='media-hub-right'/.test(src))
     for (const id of ['tv', 'marantz']) assert.match(src, new RegExp(`id: '${id}'`))
     assert.ok(!/id: 'volume'/.test(src))
-    assert.match(src, /<div className='md:sticky md:top-20'>\s*<VolumeControl sticky \/>/)
+    assert.match(src, /<div className='md:sticky md:top-4'>\s*<VolumeControl sticky \/>/) // шапки на «Пульте» нет — прилипает к верху
   })
   it('вкладка сохраняет только модель кнопки и шлёт команды прежними маршрутами', () => {
     const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')

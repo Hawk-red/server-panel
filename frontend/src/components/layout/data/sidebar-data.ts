@@ -1,4 +1,8 @@
 import {
+  Cast,
+  Gamepad2,
+  RadioReceiver,
+  Volume2,
   Bluetooth,
   BellRing,
   Bot,
@@ -23,7 +27,13 @@ import {
   Sparkles,
   Tv,
 } from 'lucide-react'
-import { type SidebarData } from '../types'
+import { MEDIA_TABS, MEDIA_TAB_TITLES, type MediaTab } from '@/lib/media-tabs'
+import { type NavLink, type SidebarData } from '../types'
+
+// Вкладки «Пульта» (/media-control?tab=…): UNIVERSAL — геймпад (несколько устройств кнопками), TV (Samsung) — телевизор,
+// MARANTZ — ресивер, UGOOS — Cast (Android TV), VOLUME — громкость. Раньше это были иконки в шапке страницы
+export const MEDIA_TAB_ICONS: Record<MediaTab, React.ElementType> = { universal: Gamepad2, samsung: Tv, marantz: RadioReceiver, ugoos: Cast, volume: Volume2 }
+const mediaTabItems: NavLink[] = MEDIA_TABS.map((t) => ({ id: t, title: MEDIA_TAB_TITLES[t], url: '/media-control', search: { tab: t }, icon: MEDIA_TAB_ICONS[t], color: 'text-volume' }))
 
 export const sidebarData: SidebarData = {
   navGroups: [
@@ -39,10 +49,11 @@ export const sidebarData: SidebarData = {
         { title: 'Уведомления', url: '/notifications', icon: BellRing, color: 'text-brand' },
       ],
     },
+    // Порядок вкладок — тот же сохранённый /layout/media-tabs, что был у иконок в шапке
+    { title: 'Пульт', orderKey: 'media-tabs', items: mediaTabItems },
     {
       title: 'Сервисы',
       items: [
-        { title: 'ПУЛЬТ', url: '/media-control', icon: Tv, color: 'text-volume' },
         { title: 'Медиа-серверы', url: '/media', icon: Music, color: 'text-volume' },
         { title: 'Умный дом', url: '/smarthome', icon: Lightbulb, color: 'text-brand', subtitle: 'SmartHome' },
         { title: 'Home Assistant', url: '/homeassistant', icon: House, color: 'text-brand' },

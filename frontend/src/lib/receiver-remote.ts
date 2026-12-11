@@ -66,6 +66,30 @@ export function activeMode(mode: string | null, last: { cmd: string; modeAtClick
   return null
 }
 
+// Человеческие названия режимов (ответ MS? ресивера): кнопки панели и то, что ресивер включает сам (Auto, родной пульт)
+const MODE_NAMES: Record<string, string> = {
+  STEREO: 'Stereo',
+  'MCH STEREO': 'Multi Ch Stereo',
+  'MULTI CH STEREO': 'Multi Ch Stereo',
+  DIRECT: 'Direct',
+  'PURE DIRECT': 'Pure Direct',
+  MOVIE: 'Movie',
+  MUSIC: 'Music',
+  GAME: 'Game',
+  AUTO: 'Auto',
+  'MULTI CH IN': 'Multi Ch In',
+}
+const KEEP_UPPER = new Set(['DTS', 'PCM', 'HD', 'ES', 'DSD', 'MA', 'NEO:6', 'NEO:X', 'PLII', 'PLIIX', 'PLIIZ', 'DSX', 'DS', 'EX', 'THX'])
+/** «MCH STEREO» → «Multi Ch Stereo», «DOLBY DIGITAL» → «Dolby Digital», «DTS SURROUND» → «DTS Surround» */
+export function modeName(mode: string): string {
+  const m = mode.trim().toUpperCase()
+  if (MODE_NAMES[m]) return MODE_NAMES[m]
+  return m
+    .split(/\s+/)
+    .map((w) => (KEEP_UPPER.has(w) || /\d/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase()))
+    .join(' ')
+}
+
 /** Оптимистичное изменение громкости на шаг команды MVUP/MVDOWN (±0,5), не выше потолка при росте */
 export function bumpVolume(state: ReceiverFullState, command: 'MVUP' | 'MVDOWN'): ReceiverFullState {
   if (state.volume === null) return state

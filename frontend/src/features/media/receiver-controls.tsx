@@ -52,7 +52,7 @@ const CONTROLS: {
     key: 'tone',
     // «Управление тоном» по мануалу NR1604 (PSTONE CTRL): Вкл — басы и высокие регулируются, Выкл — без регулировки
     title: 'Тембр',
-    hint: 'Вкл — басы и высокие можно регулировать (блок «Тонкая настройка звука»), Выкл — без регулировки.',
+    hint: 'Вкл — басы и высокие регулируются, Выкл — без регулировки.',
     options: [
       { value: 'ON', label: 'Вкл' },
       { value: 'OFF', label: 'Выкл' },
@@ -89,7 +89,6 @@ export function ReceiverControls({ online }: { online: boolean }) {
   const busy = set.isPending
   return (
     <div className='space-y-2'>
-      <div className='text-xs font-medium'>Звук</div>
       {q.isError && (
         <p className='text-xs text-destructive'>{errText(q.error)}</p>
       )}

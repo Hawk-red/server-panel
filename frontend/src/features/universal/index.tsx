@@ -222,7 +222,7 @@ export function UniversalTab() {
   return (
     <div className='grid items-start gap-x-6 md:grid-cols-[2fr_1fr]'>
       <SortableBlocks pageKey='media-hub-left' blocks={left} className='space-y-2' />
-      <div className='md:sticky md:top-20'>
+      <div className='md:sticky md:top-4'>
         <VolumeControl sticky />
       </div>
     </div>

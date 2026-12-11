@@ -12,6 +12,10 @@ type BaseNavItem = {
 
 type NavLink = BaseNavItem & {
   url: LinkProps['to'] | (string & {})
+  /** параметры адреса (вкладки «Пульта»: /media-control?tab=…); активность пункта — по ним */
+  search?: Record<string, string>
+  /** ключ пункта для сохранённого порядка (NavGroup.orderKey) */
+  id?: string
   items?: never
 }
 
@@ -25,6 +29,8 @@ type NavItem = NavCollapsible | NavLink
 type NavGroup = {
   title: string
   items: NavItem[]
+  /** порядок пунктов из /layout/<orderKey> (как у SortableBlocks); пункты без id — в конце */
+  orderKey?: string
 }
 
 type SidebarData = {

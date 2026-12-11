@@ -1,5 +1,9 @@
-import { type ReactNode } from 'react'
+import { type ReactNode, useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
+import { api } from '@/lib/api'
+import { applyOrder } from '@/lib/layout-order'
+import { isSearchItemActive } from '@/lib/nav-active'
 import { ChevronRight } from 'lucide-react'
 import {
   Collapsible,
@@ -33,9 +37,15 @@ import {
   type NavGroup as NavGroupProps,
 } from './types'
 
-export function NavGroup({ title, items }: NavGroupProps) {
+/** Место в группе «Пульт» под кнопку «Изменить порядок» страниц без шапки (Page bare переносит её сюда порталом) */
+export const PAGE_TOOLS_SLOT = 'sidebar-page-tools'
+
+export function NavGroup({ title, items: raw, orderKey }: NavGroupProps) {
   const { state, isMobile } = useSidebar()
   const href = useLocation({ select: (location) => location.href })
+  // сохранённый порядок пунктов (общий с прежними иконками вкладок «Пульта» в шапке)
+  const { data } = useQuery({ queryKey: ['layout', orderKey], queryFn: async () => (await api.get<{ order: string[] }>(`/layout/${orderKey}`)).data, enabled: Boolean(orderKey), staleTime: 5 * 60_000 })
+  const items = useMemo(() => (orderKey ? applyOrder(raw.map((i) => ({ ...i, id: (i as { id?: string }).id ?? i.title })), data?.order ?? []) : raw), [raw, orderKey, data])
   return (
     <SidebarGroup>
       <SidebarGroupLabel>{title}</SidebarGroupLabel>
@@ -53,6 +63,7 @@ export function NavGroup({ title, items }: NavGroupProps) {
 
           return <SidebarMenuCollapsible key={key} item={item} href={href} />
         })}
+        {orderKey && <SidebarMenuItem id={PAGE_TOOLS_SLOT} className='empty:hidden' />}
       </SidebarMenu>
     </SidebarGroup>
   )
@@ -64,14 +75,15 @@ function NavBadge({ children }: { children: ReactNode }) {
 
 function SidebarMenuLink({ item, href }: { item: NavLink; href: string }) {
   const { setOpenMobile } = useSidebar()
+  const active = item.search ? isSearchItemActive(href, String(item.url), item.search) : checkIsActive(href, item)
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         asChild
-        isActive={checkIsActive(href, item)}
+        isActive={active}
         tooltip={item.title}
       >
-        <Link to={item.url} onClick={() => setOpenMobile(false)}>
+        <Link to={item.url} search={item.search as never /* у пунктов без search — undefined; маршруты меню типизированы строкой */} onClick={() => setOpenMobile(false)}>
           {item.icon && <item.icon className={item.color} />}
           <span>{item.title}</span>
           {item.subtitle && <span className='ms-auto truncate text-xs text-muted-foreground group-data-[collapsible=icon]:hidden'>{item.subtitle}</span>}

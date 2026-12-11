@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Loader2, Menu, Minus, Plus, Power, Settings2, Undo2, VolumeX } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Loader2, Menu, Power, Settings2, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { activeInput, activeMode, bumpVolume, formatDb, inputIcon, levelFraction } from '@/lib/receiver-remote'
+import { activeInput, activeMode, inputIcon, modeName } from '@/lib/receiver-remote'
 import { type Block, SortableBlocks } from '@/components/sortable-blocks'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -20,17 +20,21 @@ const MODES = [
   { cmd: 'MSMCH STEREO', label: 'Multi Ch Stereo', on: 'bg-cyan-700 text-white border-cyan-700 dark:bg-cyan-600 dark:border-cyan-600', off: 'text-cyan-700 border-cyan-700/40 dark:text-cyan-300 dark:border-cyan-300/40' },
   { cmd: 'MSAUTO', label: 'Auto', on: 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-600 dark:border-emerald-600', off: 'text-emerald-700 border-emerald-700/40 dark:text-emerald-300 dark:border-emerald-300/40' },
 ]
-// Direct на панели нет (решение владельца), но ресивер может включить его с родного пульта: «Сейчас: DIRECT» и пометки
-// в «Тонкой настройке звука» остаются
+// Direct на панели нет (решение владельца), но ресивер может включить его с родного пульта: заголовок «Режим звука ·
+// сейчас Direct» и пометки в «Тонкой настройке звука» остаются
 
 const touch = { touchAction: 'manipulation' } as const
 
-const Title = ({ children }: { children: React.ReactNode }) => <h2 className='text-sm font-medium'>{children}</h2>
+const Title = ({ children, hint }: { children: React.ReactNode; hint?: string }) => (
+  <h2 className='text-sm font-medium' title={hint}>
+    {children}
+  </h2>
+)
 
-/** Блоки управления ресивером — главное содержимое вкладки Marantz. Ссылки на веб-интерфейс вкладка показывает своим
- *  свёрнутым блоком в конце, поэтому здесь их можно скрыть (links={false}) */
+/** Блоки управления ресивером — содержимое вкладки Marantz. Громкость — вкладка «Volume»; ссылки на веб-интерфейс
+ *  вкладка показывает своим свёрнутым блоком в конце, поэтому здесь их можно скрыть (links={false}) */
 export function ReceiverSection({ links: withLinks = true }: { links?: boolean } = {}) {
-  const { q, pending, send, patch } = useReceiver()
+  const { q, pending, send } = useReceiver()
   const st = q.data
   const err = q.isError ? errInfo(q.error) : null
   const on = st?.power === 'ON'
@@ -42,12 +46,6 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
 
   const connection = err ? (err.code === 'busy' ? { label: 'занят', cls: 'bg-amber-500' } : { label: 'недоступен', cls: 'bg-red-600' }) : st ? { label: 'на связи', cls: 'bg-emerald-600' } : { label: 'подключаюсь…', cls: 'bg-muted-foreground' }
 
-  const volStep = (command: 'MVUP' | 'MVDOWN') => () => {
-    patch((s) => bumpVolume(s, command))
-    void send(command, { quiet: true })
-  }
-  const upHold = useHoldButton(volStep('MVUP'))
-  const downHold = useHoldButton(volStep('MVDOWN'))
   const nav = (command: string) => () => void send(command, { quiet: true })
   const holdUp = useHoldButton(nav('MNCUP'))
   const holdDown = useHoldButton(nav('MNCDN'))
@@ -58,68 +56,25 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
   const curInput = activeInput(st, inputs)
   const curMode = activeMode(st?.mode ?? null, lastMode)
   const disabled = !on
-  const muteOn = st?.mute === true
 
-  // Блоки страницы: порядок по умолчанию — как здесь; сохранённый порядок применяет SortableBlocks (layout.receiver).
-  // Шесть блоков управления — кирпичики одной высоты (grid, общий min-height). Колонки считаются от ширины самой области
-  // блоков (container queries), а не окна: боковое меню на iPad отъедает ~250 px. До 672 px — одна колонка (телефон, iPad
-  // в портрете с меню), до 1024 — две (3 ряда), шире — три (2 ряда). «Тонкая настройка звука» самая высокая — отдельным
-  // рядом на всю ширину, внутри в две колонки. grid-flow-row-dense: после перестановки блоков широкий блок не оставляет дыр.
+  // Блоки страницы: порядок по умолчанию — как здесь; сохранённый порядок применяет SortableBlocks (/layout/marantz).
+  // Колонки считаются от ширины самой области блоков (container queries), а не окна: до 672 px — одна, до 1024 — две,
+  // шире — три. Высоты подобраны парами, чтобы сетка была ровной без пустых ячеек:
+  //   3 колонки: «Входы» и «Меню» — по два ряда, между ними «Режим звука» над «Быстрым выбором»; ниже «Звук и
+  //   настройки» и «Тонкая настройка звука» на две колонки;
+  //   2 колонки: «Входы» | «Режим звука», затем «Меню» (два ряда) | «Быстрый выбор» над «Звуком»; «Тонкая» — на всю ширину.
+  // grid-flow-row-dense: после перестановки блоков широкие и высокие блоки не оставляют дыр.
   const dim = cn('transition-opacity', disabled && 'pointer-events-none opacity-50')
-  const brick = '@2xl:min-h-[26rem]'
-  const card = 'h-full gap-3 pb-5 pt-7'
+  const card = 'h-full gap-3 py-4'
   const body = 'flex flex-1 flex-col gap-3'
   const allBlocks: Block[] = [
     {
-      id: 'volume',
-      title: 'Громкость',
-      className: brick,
-      node: (
-        <Card className={cn(card, dim)} aria-disabled={disabled}>
-          <CardContent className={body}>
-            <Title>Громкость</Title>
-            <div className='flex flex-1 items-stretch justify-between gap-3'>
-              <Button variant='outline' className='h-full min-h-16 w-16 shrink-0 rounded-2xl' aria-label='Тише' disabled={disabled} {...downHold} style={touch}>
-                <Minus className='size-8' />
-              </Button>
-              <div className='flex min-w-0 flex-col items-center justify-center text-center'>
-                <div className='whitespace-nowrap text-2xl font-bold tabular-nums' aria-live='polite'>
-                  {formatDb(st?.volume ?? null)}
-                </div>
-                <div className='text-xs text-muted-foreground'>громкость</div>
-              </div>
-              <Button variant='outline' className='h-full min-h-16 w-16 shrink-0 rounded-2xl' aria-label='Громче' disabled={disabled} {...upHold} style={touch}>
-                <Plus className='size-8' />
-              </Button>
-            </div>
-            <div className='relative h-2 shrink-0 rounded-full bg-muted' role='img' aria-label={`Уровень ${formatDb(st?.volume ?? null)}, потолок ${formatDb(st?.maxVolume ?? null)}`}>
-              <div className='h-full rounded-full bg-primary transition-[width] duration-200' style={{ width: `${levelFraction(st?.volume ?? null) * 100}%` }} />
-              {st && <div className='absolute -top-1 h-4 w-0.5 rounded bg-red-600' style={{ left: `${levelFraction(st.maxVolume) * 100}%` }} title='Потолок громкости' />}
-            </div>
-            <Button
-              className={cn('h-14 w-full shrink-0 rounded-2xl text-base font-semibold', muteOn ? 'bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500' : 'border-red-600/50 text-red-700 dark:text-red-300')}
-              variant={muteOn ? 'default' : 'outline'}
-              aria-pressed={muteOn}
-              disabled={disabled || pending === 'MUON' || pending === 'MUOFF'}
-              onClick={() => {
-                buzz()
-                void send(muteOn ? 'MUOFF' : 'MUON')
-              }}
-            >
-              {pending === 'MUON' || pending === 'MUOFF' ? <Loader2 className='animate-spin' /> : <VolumeX />} {muteOn ? 'Звук выключен' : 'Mute'}
-            </Button>
-          </CardContent>
-        </Card>
-      ),
-    },
-    {
       id: 'inputs',
       title: 'Входы',
-      className: brick,
+      className: '@5xl:row-span-2',
       node: (
-        <Card className={cn(card, dim)} aria-disabled={disabled}>
+        <Card className={cn(card, dim)} aria-disabled={disabled} aria-label='Входы'>
           <CardContent className={body}>
-            <Title>Входы</Title>
             {inputs.length === 0 && on && <p className='text-xs text-muted-foreground'>Список входов недоступен.</p>}
             <div className='grid flex-1 auto-rows-fr grid-cols-2 gap-2'>
               {inputs.map((i) => {
@@ -129,7 +84,7 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
                   <Button
                     key={i.code}
                     variant={active ? 'default' : 'outline'}
-                    className={cn('h-full min-h-12 min-w-0 justify-start gap-1.5 rounded-2xl px-2 text-sm', active && 'bg-sky-700 text-white hover:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-500')}
+                    className={cn('h-full min-h-11 min-w-0 justify-start gap-1.5 rounded-2xl px-2 text-sm', active && 'bg-sky-700 text-white hover:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-500')}
                     aria-pressed={active}
                     disabled={disabled || pending !== null}
                     onClick={() => {
@@ -151,19 +106,21 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
     {
       id: 'modes',
       title: 'Режимы звука',
-      className: brick,
       node: (
         <Card className={cn(card, dim)} aria-disabled={disabled}>
           <CardContent className={body}>
-            <Title>Режим звука</Title>
+            <Title>
+              Режим звука
+              {st?.mode && <span className='font-normal text-muted-foreground'> · сейчас {modeName(st.mode)}</span>}
+            </Title>
             <div className='grid flex-1 auto-rows-fr grid-cols-2 gap-2'>
-              {MODES.map((m, idx) => {
+              {MODES.map((m) => {
                 const active = curMode === m.cmd
                 return (
                   <Button
                     key={m.cmd}
                     variant='outline'
-                    className={cn('h-full min-h-12 whitespace-normal rounded-2xl border-2 text-base leading-tight font-semibold', idx === MODES.length - 1 && MODES.length % 2 === 1 && 'col-span-2', active ? m.on : m.off)}
+                    className={cn('h-full min-h-11 whitespace-normal rounded-2xl border-2 text-base leading-tight font-semibold', active ? m.on : m.off)}
                     aria-pressed={active}
                     disabled={disabled || pending !== null}
                     onClick={async () => {
@@ -178,58 +135,27 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
                 )
               })}
             </div>
-            <p className='text-xs text-muted-foreground'>{st?.mode ? `Сейчас: ${st.mode}` : ' '}</p>
-          </CardContent>
-        </Card>
-      ),
-    },
-    {
-      id: 'quick',
-      title: 'Быстрый выбор',
-      className: brick,
-      node: (
-        <Card className={cn(card, dim)} aria-disabled={disabled}>
-          <CardContent className={body}>
-            <Title>Быстрый выбор</Title>
-            <div className='grid flex-1 auto-rows-fr grid-cols-1 gap-2'>
-              {[1, 2, 3].map((n) => {
-                const cmd = `MSQUICK${n}`
-                const active = lastQuick === cmd
-                return (
-                  <Button
-                    key={n}
-                    variant={active ? 'default' : 'outline'}
-                    className='h-full min-h-12 rounded-2xl text-base'
-                    aria-pressed={active}
-                    disabled={disabled || pending !== null}
-                    onClick={async () => {
-                      buzz()
-                      const r = await send(cmd)
-                      if (r?.accepted) setLastQuick(cmd)
-                    }}
-                    style={touch}
-                  >
-                    {pending === cmd ? <Loader2 className='animate-spin' /> : `Быстрый ${n}`}
-                  </Button>
-                )
-              })}
-            </div>
-            <p className='text-xs text-muted-foreground'>Ресивер не сообщает, какой быстрый выбор активен, подсвечен последний нажатый.</p>
           </CardContent>
         </Card>
       ),
     },
     {
       id: 'nav',
-      title: 'Навигация',
-      className: brick,
+      title: 'Меню',
+      className: '@2xl:row-span-2',
       node: (
         <Card className={card}>
           <CardContent className={body}>
             <div className='flex items-start justify-between gap-3'>
-              <div className='min-w-0'>
-                <Title>Меню</Title>
-                {st?.power === 'STANDBY' && <p className='text-xs text-muted-foreground'>Ресивер выключен</p>}
+              {/* Строка статуса ресивера — здесь, рядом с питанием (отдельной строки над блоками нет) */}
+              <div className='min-w-0' role='status'>
+                <Title>Marantz NR1604</Title>
+                <p className='flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground'>
+                  <span className={cn('inline-block size-2 rounded-full', connection.cls)} aria-hidden />
+                  {connection.label}
+                  {standby && ' · выключен'}
+                </p>
+                {err && <p className='mt-1 text-xs text-destructive'>{err.message}</p>}
               </div>
               <Button
                 size='icon'
@@ -254,17 +180,17 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
             </div>
             <div className={cn('flex flex-1 flex-col justify-between gap-3', dim)} aria-disabled={disabled}>
               <div className='flex flex-1 items-center justify-center'>
-                <div className='grid size-48 shrink-0 grid-cols-3 grid-rows-3 place-items-center rounded-full border bg-muted/50 p-1'>
+                <div className='grid size-44 shrink-0 grid-cols-3 grid-rows-3 place-items-center rounded-full border bg-muted/50 p-1'>
                   <span />
-                  <Button variant='ghost' className='size-14 rounded-full' aria-label='Вверх' disabled={disabled} {...holdUp} style={touch}>
+                  <Button variant='ghost' className='size-13 rounded-full' aria-label='Вверх' disabled={disabled} {...holdUp} style={touch}>
                     <ChevronUp className='size-7' />
                   </Button>
                   <span />
-                  <Button variant='ghost' className='size-14 rounded-full' aria-label='Влево' disabled={disabled} {...holdLeft} style={touch}>
+                  <Button variant='ghost' className='size-13 rounded-full' aria-label='Влево' disabled={disabled} {...holdLeft} style={touch}>
                     <ChevronLeft className='size-7' />
                   </Button>
                   <Button
-                    className='size-14 rounded-full text-base font-bold'
+                    className='size-13 rounded-full text-base font-bold'
                     aria-label='OK'
                     disabled={disabled}
                     onClick={() => {
@@ -275,11 +201,11 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
                   >
                     OK
                   </Button>
-                  <Button variant='ghost' className='size-14 rounded-full' aria-label='Вправо' disabled={disabled} {...holdRight} style={touch}>
+                  <Button variant='ghost' className='size-13 rounded-full' aria-label='Вправо' disabled={disabled} {...holdRight} style={touch}>
                     <ChevronRight className='size-7' />
                   </Button>
                   <span />
-                  <Button variant='ghost' className='size-14 rounded-full' aria-label='Вниз' disabled={disabled} {...holdDown} style={touch}>
+                  <Button variant='ghost' className='size-13 rounded-full' aria-label='Вниз' disabled={disabled} {...holdDown} style={touch}>
                     <ChevronDown className='size-7' />
                   </Button>
                   <span />
@@ -302,7 +228,7 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
                   <Button
                     key={b.label}
                     variant='outline'
-                    className='h-14 min-w-0 flex-col gap-0.5 rounded-xl px-1 text-[11px]'
+                    className='h-13 min-w-0 flex-col gap-0.5 rounded-xl px-1 text-[11px]'
                     disabled={disabled}
                     onClick={() => {
                       buzz()
@@ -320,9 +246,43 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
       ),
     },
     {
+      id: 'quick',
+      title: 'Быстрый выбор',
+      node: (
+        <Card className={cn(card, dim)} aria-disabled={disabled}>
+          <CardContent className={body}>
+            <Title hint='Ресивер не сообщает, какой быстрый выбор активен — подсвечен последний нажатый'>Быстрый выбор</Title>
+            <div className='grid grid-cols-3 gap-2'>
+              {[1, 2, 3].map((n) => {
+                const cmd = `MSQUICK${n}`
+                const active = lastQuick === cmd
+                return (
+                  <Button
+                    key={n}
+                    variant={active ? 'default' : 'outline'}
+                    className='h-11 rounded-2xl text-base font-semibold'
+                    aria-pressed={active}
+                    aria-label={`Быстрый выбор ${n}`}
+                    disabled={disabled || pending !== null}
+                    onClick={async () => {
+                      buzz()
+                      const r = await send(cmd)
+                      if (r?.accepted) setLastQuick(cmd)
+                    }}
+                    style={touch}
+                  >
+                    {pending === cmd ? <Loader2 className='animate-spin' /> : n}
+                  </Button>
+                )
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      ),
+    },
+    {
       id: 'sound',
       title: 'Звук и настройки',
-      className: brick,
       node: (
         <Card className={card}>
           <CardContent className={body}>
@@ -337,7 +297,7 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
     {
       id: 'fine',
       title: 'Тонкая настройка звука',
-      className: 'col-span-full',
+      className: 'col-span-full @5xl:col-span-2',
       node: (
         <Card className={cn(card, dim)} aria-disabled={disabled}>
           <CardContent className={body}>
@@ -362,29 +322,9 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
   ]
   const blocks = withLinks ? allBlocks : allBlocks.filter((b) => b.id !== 'links')
 
-  const header = (
-    <div>
-      <div className='flex items-center gap-2 text-sm' role='status'>
-        <span>Marantz NR1604</span>
-        <span className='text-muted-foreground' aria-hidden>
-          ·
-        </span>
-        <span className='inline-flex items-center gap-1.5'>
-          <span className={cn('inline-block size-2 rounded-full', connection.cls)} aria-hidden /> {connection.label}
-          {st?.power === 'STANDBY' && ' · выключен'}
-        </span>
-      </div>
-      {err && <p className='mt-1 text-xs text-destructive'>{err.message}</p>}
-    </div>
-  )
-
-  // Содержимое страницы «Ресивер» (блоки управления). Пульт ресивера — теперь простой пульт (features/simple-remote, вкладка «Marantz»)
   return (
-    <div className='space-y-4'>
-      {header}
-      <div className='@container pb-[env(safe-area-inset-bottom)]' style={touch}>
-        <SortableBlocks grid stable blocks={blocks} className='grid grid-flow-row-dense grid-cols-1 gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3' />
-      </div>
+    <div className='@container pb-[env(safe-area-inset-bottom)]' style={touch}>
+      <SortableBlocks grid stable blocks={blocks} className='grid grid-flow-row-dense grid-cols-1 gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3' />
     </div>
   )
 }
