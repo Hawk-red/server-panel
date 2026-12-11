@@ -47,12 +47,16 @@ describe('вкладка Marantz', () => {
     assert.match(h, /role="status"[^>]*><h2[^>]*>Marantz NR1604<\/h2><p[^>]*>.*на связи · выключен/s)
     assert.ok(h.indexOf('Marantz NR1604') < h.indexOf('aria-label="Включить ресивер"'))
   })
-  it('нет простого пульта; статус сверху, «Тонкая настройка» на всю ширину, «Настройки ресивера» в конце', () => {
+  it('нет простого пульта; блоки на сетке по умолчанию (как прежние три/две колонки), «Настройки ресивера» в конце', () => {
     const h = render(<MarantzTab />)
     assert.ok(!h.includes('data-remote'), 'пульта нет')
     assert.equal((h.match(/Marantz NR1604/g) ?? []).length, 1, 'строка статуса одна — в «Меню»')
-    assert.match(h, /class="[^"]*col-span-full @5xl:col-span-2[^"]*"[^>]*>(?:(?!<\/section>).)*Тонкая настройка звука/s)
-    assert.match(h, /class="[^"]*@5xl:row-span-2[^"]*"[^>]*>(?:(?!<\/section>).)*aria-label="Входы"/s)
+    // место блока — переменные сетки (lib/block-grid.ts): Тонкая — две трети широкой и вся средняя, Входы — два ряда
+    assert.match(h, /data-block="fine" style="--cell-wide:3 \/ 5 \/ span 1 \/ span 8;--cell-mid:4 \/ 1 \/ span 1 \/ span 8;--cell-order:5"/)
+    assert.match(h, /data-block="inputs" style="--cell-wide:1 \/ 1 \/ span 2 \/ span 4;--cell-mid:1 \/ 1 \/ span 1 \/ span 4;--cell-order:0"/)
+    assert.match(h, /class="grid grid-cols-1 gap-4 @2xl:grid-cols-8 @5xl:grid-cols-12"/)
+    assert.match(h, /@2xl:\[grid-area:var\(--cell-mid\)\] @5xl:\[grid-area:var\(--cell-wide\)\]/)
+    assert.ok(!h.includes('react-grid-layout'), 'редактор в обычном виде не грузится')
     assert.ok(h.lastIndexOf('Настройки ресивера') > h.indexOf('Тонкая настройка звука'))
     assert.ok(!h.includes('Быстрый переход'), 'ссылки — только в свёрнутом блоке в конце')
   })

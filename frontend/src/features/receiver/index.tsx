@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Loader2, Menu, Power, Settings2, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { activeInput, activeMode, inputIcon, modeName } from '@/lib/receiver-remote'
-import { type Block, SortableBlocks } from '@/components/sortable-blocks'
+import { BlockGrid } from '@/components/block-grid'
+import type { Block } from '@/components/sortable-blocks'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ReceiverControls } from '@/features/media/receiver-controls'
 import { ReceiverSettingsLinks } from '@/features/media/receiver-settings-links'
+import { RECEIVER_GRID_SIZES, RECEIVER_LAYOUT_PAGE } from '@/lib/receiver-layout'
 import { FineTune } from './fine-tune'
 import { buzz, useHoldButton } from './use-hold'
 import { errInfo, useReceiver } from './use-receiver'
@@ -57,21 +59,19 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
   const curMode = activeMode(st?.mode ?? null, lastMode)
   const disabled = !on
 
-  // Блоки страницы: порядок по умолчанию — как здесь; сохранённый порядок применяет SortableBlocks (/layout/marantz).
-  // Колонки считаются от ширины самой области блоков (container queries), а не окна: до 672 px — одна, до 1024 — две,
-  // шире — три. Высоты подобраны парами, чтобы сетка была ровной без пустых ячеек:
-  //   3 колонки: «Входы» и «Меню» — по два ряда, между ними «Режим звука» над «Быстрым выбором»; ниже «Звук и
-  //   настройки» и «Тонкая настройка звука» на две колонки;
-  //   2 колонки: «Входы» | «Режим звука», затем «Меню» (два ряда) | «Быстрый выбор» над «Звуком»; «Тонкая» — на всю ширину.
-  // grid-flow-row-dense: после перестановки блоков широкие и высокие блоки не оставляют дыр.
+  // Блоки страницы: порядок по умолчанию — как здесь. Место и размер каждого блока — сетка BlockGrid (/grid/marantz,
+  // режим «Изменить»); пока её не сохраняли — из порядка /layout/marantz и размеров RECEIVER_GRID_SIZES, что даёт прежний вид:
+  //   широкая область (≥1024 px, 12 колонок): «Входы» и «Меню» — по два ряда, между ними «Режим звука» над «Быстрым
+  //   выбором»; ниже «Звук и настройки» и «Тонкая настройка звука» на две трети;
+  //   средняя (≥672 px, 8 колонок): «Входы» | «Режим звука», затем «Меню» (два ряда) | «Быстрый выбор» над «Звуком»;
+  //   «Тонкая» — на всю ширину; узкая — одна колонка по порядку.
   const dim = cn('transition-opacity', disabled && 'pointer-events-none opacity-50')
   const card = 'h-full gap-3 py-4'
   const body = 'flex flex-1 flex-col gap-3'
-  const allBlocks: Block[] = [
+  const blocks: Block[] = [
     {
       id: 'inputs',
       title: 'Входы',
-      className: '@5xl:row-span-2',
       node: (
         <Card className={cn(card, dim)} aria-disabled={disabled} aria-label='Входы'>
           <CardContent className={body}>
@@ -142,7 +142,6 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
     {
       id: 'nav',
       title: 'Меню',
-      className: '@2xl:row-span-2',
       node: (
         <Card className={card}>
           <CardContent className={body}>
@@ -297,7 +296,6 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
     {
       id: 'fine',
       title: 'Тонкая настройка звука',
-      className: 'col-span-full @5xl:col-span-2',
       node: (
         <Card className={cn(card, dim)} aria-disabled={disabled}>
           <CardContent className={body}>
@@ -307,24 +305,20 @@ export function ReceiverSection({ links: withLinks = true }: { links?: boolean }
         </Card>
       ),
     },
-    {
-      id: 'links',
-      title: 'Настройки ресивера (ссылки)',
-      className: 'col-span-full',
-      node: (
-        <Card>
-          <CardContent>
-            <ReceiverSettingsLinks />
-          </CardContent>
-        </Card>
-      ),
-    },
   ]
-  const blocks = withLinks ? allBlocks : allBlocks.filter((b) => b.id !== 'links')
+  // Ссылки на веб-настройки ресивера — не блок сетки, а строка под ней (на вкладке Marantz выключены: там свой раздел)
+  const links = (
+    <Card>
+      <CardContent>
+        <ReceiverSettingsLinks />
+      </CardContent>
+    </Card>
+  )
 
   return (
-    <div className='@container pb-[env(safe-area-inset-bottom)]' style={touch}>
-      <SortableBlocks grid stable blocks={blocks} className='grid grid-flow-row-dense grid-cols-1 gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3' />
+    <div className='space-y-4 pb-[env(safe-area-inset-bottom)]' style={touch}>
+      <BlockGrid page={RECEIVER_LAYOUT_PAGE} blocks={blocks} sizes={RECEIVER_GRID_SIZES} />
+      {withLinks && links}
     </div>
   )
 }

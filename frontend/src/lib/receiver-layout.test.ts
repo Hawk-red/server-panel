@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { applyOrder } from './layout-order.ts'
-import { RECEIVER_BLOCKS, RECEIVER_GRID_BLOCKS, RECEIVER_LAYOUT_PAGE } from './receiver-layout.ts'
+import { RECEIVER_BLOCKS, RECEIVER_GRID_BLOCKS, RECEIVER_GRID_SIZES, RECEIVER_LAYOUT_PAGE } from './receiver-layout.ts'
 import { sidebarData } from '../components/layout/data/sidebar-data.ts'
 
 const here = (p: string) => new URL(p, import.meta.url)
@@ -27,10 +27,11 @@ describe('вкладка «Marantz»: блоки', () => {
     assert.equal(RECEIVER_LAYOUT_PAGE, 'marantz')
     assert.match(RECEIVER_LAYOUT_PAGE, /^[a-z0-9-]{1,30}$/)
   })
-  it('код блоков с теми же id на месте; вкладка Marantz включает «Изменить порядок» со своим ключом', () => {
+  it('код блоков с теми же id на месте, на сетке BlockGrid со своим ключом и размерами; вкладка Marantz включает «Изменить»', () => {
     const src = readFileSync(here('../features/receiver/index.tsx'), 'utf8')
-    assert.match(src, /SortableBlocks/)
-    for (const b of RECEIVER_BLOCKS) assert.ok(src.includes(`id: '${b.id}'`), b.id)
+    assert.match(src, /<BlockGrid page=\{RECEIVER_LAYOUT_PAGE\} blocks=\{blocks\} sizes=\{RECEIVER_GRID_SIZES\} \/>/)
+    for (const b of RECEIVER_GRID_BLOCKS) assert.ok(src.includes(`id: '${b.id}'`), b.id)
+    assert.deepEqual(Object.keys(RECEIVER_GRID_SIZES).sort(), RECEIVER_GRID_BLOCKS.map((b) => b.id).sort())
     assert.ok(!src.includes("id: 'volume'"))
     const hub = readFileSync(here('../features/media-hub/index.tsx'), 'utf8')
     assert.match(hub, /universal: 'media-hub', marantz: RECEIVER_LAYOUT_PAGE/)
