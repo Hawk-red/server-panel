@@ -285,3 +285,24 @@ html[data-view='phone'] .bot-links > * {
   flex: 1 1 100%;
   justify-content: center;
 }
+
+/* Боковое меню «как экран Домой» (components/layout/home-nav.tsx). Подключаются только через motion-safe:
+   при «уменьшить движение» значки не качаются и не «дышат». */
+@keyframes nav-wiggle {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(2deg);
+  }
+}
+/* Мягкое «дыхание» свечения активного раздела: цвет — --glow (тёмный тон подложки значка) */
+@keyframes nav-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px var(--sidebar), 0 0 0 4px var(--glow), 0 0 10px 2px color-mix(in oklab, var(--glow) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 2px var(--sidebar), 0 0 0 4px var(--glow), 0 0 18px 5px color-mix(in oklab, var(--glow) 70%, transparent);
+  }
+}

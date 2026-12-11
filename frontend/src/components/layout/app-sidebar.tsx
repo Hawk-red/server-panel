@@ -1,4 +1,5 @@
 import { PanelLeftIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { useLayout } from '@/context/layout-provider'
 import { ConfigDrawer } from '@/components/config-drawer'
 import {
@@ -16,48 +17,63 @@ import {
 import { PanelRestartButton, RebootButton } from '@/features/system/reboot'
 import { RevertLastButton } from '@/features/git/revert-last'
 import { AppTitle } from './app-title'
-import { sidebarData } from './data/sidebar-data'
-import { NavGroup } from './nav-group'
+import { HomeNav, HomeNavEditButton, HomeNavProvider, PAGE_TOOLS_SLOT } from './home-nav'
 import { NavUser } from './nav-user'
+
+// Свёрнутое меню (рейка 4.5rem): пункты по центру
+const CENTER_IN_RAIL = 'group-data-[collapsible=icon]:[&_[data-sidebar=menu-item]]:flex group-data-[collapsible=icon]:[&_[data-sidebar=menu-item]]:justify-center'
+// Значок пункта — в серой скруглённой подложке; на рейке кнопка 40 px
+const CALM = cn(
+  'gap-1 [&_[data-sidebar=menu-button]>svg]:box-content [&_[data-sidebar=menu-button]>svg]:size-4 [&_[data-sidebar=menu-button]>svg]:rounded-[9px] [&_[data-sidebar=menu-button]>svg]:bg-muted [&_[data-sidebar=menu-button]>svg]:p-1.5',
+  'group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:size-10! group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:p-0! group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:justify-center group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:rounded-xl'
+)
 
 export function AppSidebar() {
   const { collapsible, variant } = useLayout()
   return (
     <Sidebar collapsible={collapsible} variant={variant}>
-      <SidebarHeader>
+      <HomeNavProvider>
+      <SidebarHeader className={CENTER_IN_RAIL}>
         <AppTitle />
         {/* В свёрнутом виде (только значки) строка с названием и кнопкой ☰ обрезается до логотипа — отдельная кнопка
             «Развернуть меню» в самом верху. Шапки на «Пульте» больше нет, поэтому разворачивать меню надо из него самого */}
         <ExpandWhenCollapsed />
       </SidebarHeader>
-      <SidebarContent>
-        {sidebarData.navGroups.map((props) => (
-          <NavGroup key={props.title} {...props} />
-        ))}
+      {/* Разделы — значками «как экран Домой» (home-nav.tsx); пункты внизу — в той же прокрутке: на iPad рейка
+          с подписями выше экрана, а отдельно закреплённый низ отнимал бы место у разделов */}
+      <SidebarContent className='[scrollbar-width:none] group-data-[collapsible=icon]:overflow-y-auto'>
+        <HomeNav />
+        {/* Пользователь, оформление, «Изменить меню», перезапуск — спокойнее разделов: серые подложки под значками */}
+        <SidebarFooter className={cn('mt-auto', CALM, CENTER_IN_RAIL)}>
+          <SidebarMenu>
+            {/* «Изменить порядок» блоков страницы без шапки (Пульт) — переносится сюда порталом из Page */}
+            <SidebarMenuItem id={PAGE_TOOLS_SLOT} className='empty:hidden' />
+          </SidebarMenu>
+          <NavUser />
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <ConfigDrawer sidebar />
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <HomeNavEditButton />
+            </SidebarMenuItem>
+          </SidebarMenu>
+          {/* Опасные действия — ниже, отделены линией: перезапуск панели, перезагрузка сервера (красная), откат */}
+          <SidebarSeparator />
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <PanelRestartButton />
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <RebootButton />
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <RevertLastButton />
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
       </SidebarContent>
-      <SidebarFooter>
-        <NavUser />
-        {/* Оформление (тема, вид меню) — редко нужно, поэтому внизу, под пользователем; на «Пульте» шапки с шестерёнкой нет */}
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <ConfigDrawer sidebar />
-          </SidebarMenuItem>
-        </SidebarMenu>
-        {/* Опасное действие — отдельным пунктом в самом низу, отделено линией и красным цветом */}
-        <SidebarSeparator />
-        {/* Сверху — лёгкий перезапуск панели (нейтральный), ниже — опасная перезагрузка сервера (красная) */}
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <PanelRestartButton />
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <RebootButton />
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <RevertLastButton />
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
+      </HomeNavProvider>
       <SidebarRail />
     </Sidebar>
   )

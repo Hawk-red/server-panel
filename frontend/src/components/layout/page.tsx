@@ -12,7 +12,7 @@ import { LayoutEditContext } from './layout-edit'
 import { sidebarData } from './data/sidebar-data'
 import { Header } from './header'
 import { Main } from './main'
-import { PAGE_TOOLS_SLOT } from './nav-group'
+import { PAGE_TOOLS_SLOT } from './home-nav'
 
 type PageProps = {
   title?: string
