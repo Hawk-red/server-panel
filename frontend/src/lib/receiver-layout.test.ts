@@ -69,8 +69,8 @@ describe('главное меню: группа «Пульт» и «Медиа-�
     assert.equal(g.orderKey, 'media-tabs')
     assert.deepEqual(g.items.map((i) => [i.url, 'search' in i ? i.search?.tab : null, i.title]), [
       ['/media-control', 'universal', 'UNIVERSAL'],
-      ['/media-control', 'samsung', 'TV'],
       ['/media-control', 'marantz', 'MARANTZ'],
+      ['/media-control', 'samsung', 'TV'],
       ['/media-control', 'ugoos', 'UGOOS'],
       ['/media-control', 'volume', 'VOLUME'],
     ])

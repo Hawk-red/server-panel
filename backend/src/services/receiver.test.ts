@@ -585,3 +585,47 @@ describe('пульт RC042SR: новые команды', () => {
     assert.equal((await r.sendCommand('MSSMART1')).accepted, true)
   })
 })
+
+describe('MARANTZ: все режимы звука и «★» быстрого выбора', () => {
+  it('режимы из протокола NR16xx — в белом списке; соседние строки и Atmos/Neo:X (нет у NR1604) — нет', async () => {
+    for (const c of ['MSVIRTUAL', 'MSDOLBY DIGITAL', 'MSDOLBY PL2 C', 'MSDOLBY PL2 M', 'MSDOLBY PL2 G', 'MSDOLBY PL2X C', 'MSDOLBY PL2X M', 'MSDOLBY PL2X G', 'MSDOLBY PL2Z H', 'MSDTS SURROUND', 'MSDTS NEO:6 C', 'MSDTS NEO:6 M', 'MSMULTI CH IN', 'MSLEFT', 'MSRIGHT'])
+      assert.equal(r.classify(c), 'mode', c)
+    for (const c of ['MSDOLBY ATMOS', 'MSDTS NEO:X C', 'MSVIRTUAL ', 'msvirtual', 'MSDOLBY', 'MSLEFT\rMV99', 'MSAUDYSSEY DSX', 'MSNEURAL'])
+      await assert.rejects(() => r.sendCommand(c), (e: r.ReceiverError) => e.code === 'bad', JSON.stringify(c))
+    assert.equal(dev.socks.length, 0)
+  })
+  it('Virtual: подтверждается чтением MS?, в состоянии новый режим', async () => {
+    const res = await r.sendCommand('MSVIRTUAL')
+    assert.equal(res.accepted, true)
+    assert.equal(res.state?.mode, 'VIRTUAL')
+  })
+  it('слот «★»: только MSQUICK1…5 / MSSMART1…5', () => {
+    assert.equal(r.quickSlot('MSQUICK2'), 2)
+    assert.equal(r.quickSlot('MSSMART3'), 3)
+    for (const c of ['MSQUICK', 'MSQUICK6', 'MSMOVIE', 'MSQUICK1 MEMORY']) assert.equal(r.quickSlot(c), null, c)
+  })
+  it('снимок после «★»: через паузу сервер сам перечитывает состояние; басы/высокие — только при включённом тембре', async () => {
+    Object.assign(r.quickTiming, { snapMs: 5 })
+    dev.ms = 'MCH STEREO'
+    dev.cvc = '56'
+    dev.cvsw = '445'
+    const saved: [number, r.QuickSnap][] = []
+    r.scheduleQuickSnap(2, (n, s) => saved.push([n, s]))
+    await new Promise((res) => setTimeout(res, 120))
+    assert.equal(saved.length, 1)
+    const [n, s] = saved[0]
+    assert.equal(n, 2)
+    assert.deepEqual({ mode: s.mode, dialog: s.dialog, sub: s.sub, bass: s.bass, treble: s.treble, tone: s.tone }, { mode: 'MCH STEREO', dialog: 6, sub: -5.5, bass: null, treble: null, tone: 'OFF' })
+    dev.tone = 'ON'
+    dev.bas = '53'
+    assert.equal(r.snapOf({ ...(await r.getState(true)) }).bass, 3)
+  })
+  it('снимок: ресивер выключен — ничего не сохраняется', async () => {
+    Object.assign(r.quickTiming, { snapMs: 5 })
+    dev.pw = 'STANDBY'
+    const saved: unknown[] = []
+    r.scheduleQuickSnap(1, (n, s) => saved.push([n, s]))
+    await new Promise((res) => setTimeout(res, 80))
+    assert.equal(saved.length, 0)
+  })
+})

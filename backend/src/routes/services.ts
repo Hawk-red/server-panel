@@ -153,7 +153,7 @@ export async function serviceRoutes(app: FastifyInstance) {
   }
   app.get('/api/receiver', async (_req, reply) => {
     try {
-      return { ...(await receiver.getState()), stats: receiver.getStats() }
+      return { ...(await receiver.getState()), stats: receiver.getStats(), quick: getSetting<Record<string, receiver.QuickSnap>>(receiver.QUICK_SNAP_KEY, {}) }
     } catch (e) {
       return receiverFail(e, reply)
     }
@@ -171,6 +171,9 @@ export async function serviceRoutes(app: FastifyInstance) {
     }
     try {
       const r = await receiver.sendCommand(command)
+      const slot = receiver.quickSlot(command)
+      if (slot !== null && r.accepted)
+        receiver.scheduleQuickSnap(slot, (n, snap) => setSetting(receiver.QUICK_SNAP_KEY, { ...getSetting<Record<string, receiver.QuickSnap>>(receiver.QUICK_SNAP_KEY, {}), [n]: snap }))
       if (AUDITED.has(cls)) audit({ ...who(req), action: `receiver.${cls}`, target: command, result: r.accepted ? 'ok' : 'error', details: { from: r.before, to: r.after } })
       return r
     } catch (e) {

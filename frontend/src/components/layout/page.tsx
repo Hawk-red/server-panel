@@ -31,7 +31,7 @@ type PageProps = {
 }
 
 function EditButton({ editing, setEditing, sidebar }: { editing: boolean; setEditing: (v: boolean) => void; sidebar: boolean }) {
-  const label = editing ? 'Готово' : 'Изменить порядок'
+  const label = editing ? 'Готово' : 'Изменить раскладку'
   if (sidebar)
     return (
       <SidebarMenuButton tooltip={label} isActive={editing} aria-pressed={editing} onClick={() => setEditing(!editing)}>
@@ -120,7 +120,7 @@ export function Page({ title, description, actions, children, layoutPage, header
         <div className={cn('flex shrink-0 items-center gap-0', !headerCenter && 'ml-auto')}>
           <ViewModeBar tvLink={tvLink} media={media} />
           {layoutPage && (
-            <HeaderIconButton active={editing} aria-pressed={editing} aria-label={editing ? 'Готово' : 'Изменить порядок'} onClick={() => setEditing(!editing)}>
+            <HeaderIconButton active={editing} aria-pressed={editing} aria-label={editing ? 'Готово' : 'Изменить раскладку'} onClick={() => setEditing(!editing)}>
               {editing ? <Check className='size-5' /> : <ArrowUpDown className='size-5' />}
             </HeaderIconButton>
           )}

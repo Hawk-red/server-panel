@@ -4,8 +4,8 @@ import { isMediaTab, legacyReceiverTab, MEDIA_TABS, MEDIA_TAB_TITLES, parseMedia
 
 describe('вкладки страницы «Медиа»', () => {
   it('ровно пять вкладок в заданном порядке с названиями', () => {
-    assert.deepEqual([...MEDIA_TABS], ['universal', 'samsung', 'marantz', 'ugoos', 'volume'])
-    assert.deepEqual(MEDIA_TABS.map((t) => MEDIA_TAB_TITLES[t]), ['UNIVERSAL', 'TV', 'MARANTZ', 'UGOOS', 'VOLUME'])
+    assert.deepEqual([...MEDIA_TABS], ['universal', 'marantz', 'samsung', 'ugoos', 'volume'])
+    assert.deepEqual(MEDIA_TABS.map((t) => MEDIA_TAB_TITLES[t]), ['UNIVERSAL', 'MARANTZ', 'TV', 'UGOOS', 'VOLUME'])
   })
   it('?tab= разбирается; неизвестное и мусор → «Универсальный»', () => {
     for (const t of MEDIA_TABS) assert.equal(parseMediaTab(t), t)
@@ -30,7 +30,7 @@ import { readFileSync } from 'node:fs'
 describe('страница «Медиа»: состав вкладок', () => {
   const hub = readFileSync(new URL('../features/media-hub/index.tsx', import.meta.url), 'utf8')
   it('каждая вкладка показывает своё содержимое; вкладки — группой «Пульт» в меню, шапки нет (Page bare)', () => {
-    for (const v of ['universal', 'samsung', 'marantz', 'ugoos', 'volume']) assert.match(hub, new RegExp(`\\b${v}: \\(\\) =>`), v)
+    for (const v of ['universal', 'marantz', 'samsung', 'ugoos', 'volume']) assert.match(hub, new RegExp(`\\b${v}: \\(\\) =>`), v)
     assert.match(hub, /<Page bare /)
     assert.ok(!hub.includes('headerCenter'))
     assert.ok(hub.includes('<UniversalTab />'))

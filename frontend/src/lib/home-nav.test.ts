@@ -33,7 +33,7 @@ describe('меню: что на рейке', () => {
     const r = resolveNav(all, [])
     assert.deepEqual(r.visible, DEFAULT_VISIBLE)
     assert.ok(r.visible.length <= Math.ceil(all.length / 2), `${r.visible.length} из ${all.length}`)
-    assert.deepEqual(r.visible.slice(0, 5), ['tab-universal', 'tab-samsung', 'tab-marantz', 'tab-ugoos', 'tab-volume'])
+    assert.deepEqual(r.visible.slice(0, 5), ['tab-universal', 'tab-marantz', 'tab-samsung', 'tab-ugoos', 'tab-volume'])
     assert.deepEqual([...r.visible, ...r.more].sort(), [...all].sort())
     assert.deepEqual(r.more, all.filter((id) => !DEFAULT_VISIBLE.includes(id)))
   })

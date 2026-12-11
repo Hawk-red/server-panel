@@ -11,7 +11,7 @@ export const MORE = 'more'
 export const navId = (item: { id?: string; url: string }) => (item.id ? `tab-${item.id}` : item.url === '/' ? 'overview' : item.url.slice(1).replace(/[^a-z0-9-]/g, '-'))
 
 // На рейке по умолчанию — «Пульт» и самые частые разделы (примерно половина); остальное в «Ещё»
-export const DEFAULT_VISIBLE = ['tab-universal', 'tab-samsung', 'tab-marantz', 'tab-ugoos', 'tab-volume', 'overview', 'smarthome', 'media', 'torrents', 'system', 'docker', 'notifications']
+export const DEFAULT_VISIBLE = ['tab-universal', 'tab-marantz', 'tab-samsung', 'tab-ugoos', 'tab-volume', 'overview', 'smarthome', 'media', 'torrents', 'system', 'docker', 'notifications']
 
 // Подложка значка — градиент [светлый, тёмный] (тёмный же — цвет свечения активного раздела), подпись под значком
 export const NAV_STYLE: Record<string, { from: string; to: string; short: string }> = {

@@ -132,6 +132,24 @@ export const FIXED: Record<string, CmdClass> = {
   MSSTEREO: 'mode',
   'MSMCH STEREO': 'mode',
   MSAUTO: 'mode', // Auto: ресивер сам выбирает режим по входному сигналу; MS? затем отвечает реальным режимом (DOLBY DIGITAL, STEREO…)
+  // Полный список режимов вкладки MARANTZ («все режимы» мелким шрифтом): Marantz AVR Control Protocol (FY13/FY14, NR16xx) и
+  // мануал NR1604. Какие из них ресивер примет — зависит от входного сигнала (Dolby/DTS-декодеры — только для своего
+  // потока, PLII/Neo:6 — для стерео/PCM); неподходящую команду ресивер не выполняет, и пульт честно пишет «не принял».
+  MSVIRTUAL: 'mode',
+  'MSDOLBY DIGITAL': 'mode',
+  'MSDOLBY PL2 C': 'mode',
+  'MSDOLBY PL2 M': 'mode',
+  'MSDOLBY PL2 G': 'mode',
+  'MSDOLBY PL2X C': 'mode',
+  'MSDOLBY PL2X M': 'mode',
+  'MSDOLBY PL2X G': 'mode',
+  'MSDOLBY PL2Z H': 'mode',
+  'MSDTS SURROUND': 'mode',
+  'MSDTS NEO:6 C': 'mode',
+  'MSDTS NEO:6 M': 'mode',
+  'MSMULTI CH IN': 'mode',
+  MSLEFT: 'mode', // предыдущий режим (как поворот ручки SURROUND MODE влево)
+  MSRIGHT: 'mode', // следующий режим
 }
 // Коды входов (SI<код>); реально доступны только те, что есть в списке самого ресивера (loadInputs)
 export const INPUT_CODES = ['SAT/CBL', 'DVD', 'BD', 'GAME', 'AUX1', 'AUX2', 'MPLAY', 'CD', 'TV', 'TUNER', 'IRADIO'] as const
@@ -671,6 +689,38 @@ export async function sendCommand(command: string): Promise<CmdResult> {
     stats.notAccepted++
   } else stats.ok++
   return r
+}
+
+// ---------- «★» быстрого выбора: что изменилось ----------
+// После MSQUICK<n> ресивер ещё секунду-две переключает режим и уровни; через quickSnapMs сервер сам перечитывает
+// состояние и запоминает, что увидел, — вкладка показывает это мелко под звёздочкой (последнее увиденное для каждой).
+export const QUICK_SNAP_KEY = 'receiver.quickSnap'
+export const quickTiming = { snapMs: 1500 }
+export type QuickSnap = { mode: string | null; dialog: number | null; sub: number | null; tone: string | null; bass: number | null; treble: number | null; dynEq: string | null; at: number }
+export const quickSlot = (command: string): number | null => {
+  const m = /^MS(?:QUICK|SMART)([1-5])$/.exec(command)
+  return m ? Number(m[1]) : null
+}
+export const snapOf = (st: ReceiverState): QuickSnap => ({
+  mode: st.mode,
+  dialog: st.dialog,
+  sub: st.sub,
+  tone: st.tone,
+  bass: st.tone === 'ON' ? st.bass : null,
+  treble: st.tone === 'ON' ? st.treble : null,
+  dynEq: st.dynEq,
+  at: Date.now(),
+})
+/** Перечитать состояние после «★n» и запомнить (ошибки молча: снимок — подсказка, не команда) */
+export function scheduleQuickSnap(n: number, save: (n: number, snap: QuickSnap) => void): void {
+  const t = setTimeout(() => {
+    getState(true)
+      .then((st) => {
+        if (st.power === 'ON') save(n, snapOf(st))
+      })
+      .catch(() => undefined)
+  }, quickTiming.snapMs)
+  t.unref?.()
 }
 
 // ---------- абсолютная громкость (регулятор-протяжка) ----------

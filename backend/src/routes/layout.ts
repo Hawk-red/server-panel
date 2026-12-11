@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { audit } from '../audit.js'
 import { requireAuth } from '../auth.js'
 import { getSetting, setSetting } from '../settings.js'
+import { SCENE_COLORS } from '../services/smarthomeScenes.js'
 
 // Порядок блоков страниц (перетаскивание в интерфейсе). Общий для всех устройств: хранится в настройках панели
 // ключом layout.<страница> как список id блоков. Неизвестные id при отображении игнорируются, новые блоки встают в конец.
@@ -50,6 +51,86 @@ export function gridProblem(g: GridLayout): string | null {
 }
 
 export const isEmptyGrid = (g: GridLayout) => !g.wide?.length && !g.mid?.length && !g.narrow?.length
+
+// Раскладка вкладок «Пульта» (/api/pad/:page, ключ pad.<страница>): блоки с элементами, лоток «Скрытые», вид элементов
+// (подпись, цвет, размер) и место блоков на трёх вариантах ширины. Ряд — настоящей высоты (PAD_ROW во фронтенде),
+// поэтому рядов больше, чем у grid.<страница>. Интерфейс шлёт всё целиком по отпусканию; { v: 1 } — сброс страницы.
+// Команды элементов здесь не хранятся: только раскладка и вид (команды — в своих настройках, например universal.remote.*).
+export const PAD_COLS = { wide: 12, mid: 8 } as const
+export const PAD_MAX_H = 40
+const PAD_ID = { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,59}$' }
+const PAD_PLACE = {
+  type: 'object',
+  required: ['id', 'x', 'y', 'w', 'h'],
+  additionalProperties: false,
+  properties: {
+    id: ID,
+    x: { type: 'integer', minimum: 0, maximum: 11 },
+    y: { type: 'integer', minimum: 0, maximum: GRID_MAX_ROWS - 1 },
+    w: { type: 'integer', minimum: 1, maximum: 12 },
+    h: { type: 'integer', minimum: 1, maximum: PAD_MAX_H },
+  },
+}
+const PAD_PLACES = { type: 'array', maxItems: 40, items: PAD_PLACE }
+const PAD_BLOCK = {
+  type: 'object',
+  required: ['id', 'title', 'items', 'cols', 'cell'],
+  additionalProperties: false,
+  properties: {
+    id: ID,
+    title: { type: 'string', minLength: 1, maxLength: 40 },
+    items: { type: 'array', maxItems: 80, items: PAD_ID },
+    cols: { type: 'integer', minimum: 1, maximum: 8 },
+    cell: { type: 'integer', minimum: 28, maximum: 160 },
+  },
+}
+const PAD_LOOK = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    label: { type: 'string', minLength: 1, maxLength: 40 },
+    color: { type: 'string', enum: [...SCENE_COLORS] },
+    size: {
+      type: 'object',
+      required: ['w', 'h'],
+      additionalProperties: false,
+      properties: { w: { type: 'integer', minimum: 0, maximum: 8 }, h: { type: 'integer', minimum: 1, maximum: 6 } },
+    },
+  },
+}
+export type PadPlace = GridItem
+export type PadState = {
+  v: 1
+  blocks?: { id: string; title: string; items: string[]; cols: number; cell: number }[]
+  gone?: string[]
+  hidden?: string[]
+  look?: Record<string, { label?: string; color?: string; size?: { w: number; h: number } }>
+  wide?: PadPlace[]
+  mid?: PadPlace[]
+  narrow?: string[]
+}
+
+/** Проверки сверх схемы: блоки в пределах сетки и без перекрытий, блок и элемент встречаются один раз */
+export function padProblem(p: PadState): string | null {
+  for (const bp of ['wide', 'mid'] as const) {
+    const items = p[bp]
+    if (!items) continue
+    if (new Set(items.map((i) => i.id)).size !== items.length) return `${bp}: повтор блока`
+    for (const i of items) if (i.x + i.w > PAD_COLS[bp]) return `${bp}: блок ${i.id} шире сетки`
+    for (let a = 0; a < items.length; a++)
+      for (let b = a + 1; b < items.length; b++) {
+        const x = items[a], y = items[b]
+        if (x.x < y.x + y.w && y.x < x.x + x.w && x.y < y.y + y.h && y.y < x.y + x.h) return `${bp}: блоки ${x.id} и ${y.id} перекрываются`
+      }
+  }
+  if (p.blocks && new Set(p.blocks.map((b) => b.id)).size !== p.blocks.length) return 'повтор блока'
+  const all = [...(p.blocks ?? []).flatMap((b) => b.items), ...(p.hidden ?? [])]
+  if (new Set(all).size !== all.length) return 'элемент встречается дважды'
+  if (Object.keys(p.look ?? {}).length > 200) return 'слишком много элементов'
+  if (p.narrow && new Set(p.narrow).size !== p.narrow.length) return 'narrow: повтор блока'
+  return null
+}
+export const isEmptyPad = (p: PadState) => !p.blocks && !p.hidden?.length && !Object.keys(p.look ?? {}).length && !p.wide?.length && !p.mid?.length && !p.narrow?.length && !p.gone?.length
 
 export async function layoutRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAuth)
@@ -117,6 +198,55 @@ export async function layoutRoutes(app: FastifyInstance) {
         result: 'ok',
       })
       return { grid }
+    }
+  )
+
+  app.get<{ Params: { page: string } }>('/api/pad/:page', async (req, reply) => {
+    if (!PAGE_RE.test(req.params.page)) return reply.code(400).send({ message: 'некорректное имя страницы' })
+    return { pad: getSetting<PadState | null>(`pad.${req.params.page}`, null) }
+  })
+
+  app.put<{ Params: { page: string }; Body: PadState }>(
+    '/api/pad/:page',
+    {
+      bodyLimit: 128 * 1024,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['v'],
+          additionalProperties: false,
+          properties: {
+            v: { const: 1 },
+            blocks: { type: 'array', maxItems: 40, items: PAD_BLOCK },
+            gone: { type: 'array', maxItems: 40, items: ID },
+            hidden: { type: 'array', maxItems: 200, items: PAD_ID },
+            look: { type: 'object', propertyNames: PAD_ID, additionalProperties: PAD_LOOK },
+            wide: PAD_PLACES,
+            mid: PAD_PLACES,
+            narrow: { type: 'array', maxItems: 40, items: ID },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const page = req.params.page
+      if (!PAGE_RE.test(page)) return reply.code(400).send({ message: 'некорректное имя страницы' })
+      const problem = padProblem(req.body)
+      if (problem) {
+        audit({ ip: req.clientIp, user: 'admin', action: 'settings.pad', target: page, details: { problem }, result: 'error' })
+        return reply.code(400).send({ message: `Раскладка не сохранена: ${problem}` })
+      }
+      const pad: PadState | null = isEmptyPad(req.body) ? null : req.body
+      setSetting(`pad.${page}`, pad)
+      audit({
+        ip: req.clientIp,
+        user: 'admin',
+        action: 'settings.pad',
+        target: page,
+        details: pad ? { blocks: pad.blocks?.length ?? 0, hidden: pad.hidden?.length ?? 0 } : { reset: true },
+        result: 'ok',
+      })
+      return { pad }
     }
   )
 }

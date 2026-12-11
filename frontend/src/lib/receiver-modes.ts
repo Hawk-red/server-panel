@@ -1,0 +1,100 @@
+// Режимы звука Marantz NR1604 для вкладки MARANTZ: крупные кнопки (выбор владельца) и полный список мелким шрифтом.
+// Команды — те же, что в белом списке сервера (backend/src/services/receiver.ts, FIXED, класс 'mode'). Источник списка —
+// Marantz AVR Control Protocol (NR16xx) и мануал NR1604; что из этого ресивер примет, зависит от входного сигнала.
+import { modeName } from './receiver-remote'
+
+export type ModeButton = { cmd: string; label: string; color: 'blue' | 'violet' | 'orange' | 'magenta' | 'cyan' | 'slate' | 'emerald' | 'brown' }
+/** Крупные кнопки «Режима звука»: Direct не нужен (решение владельца), Pure Direct — нужен */
+export const BIG_MODES: ModeButton[] = [
+  { cmd: 'MSMOVIE', label: 'Movie', color: 'blue' },
+  { cmd: 'MSMUSIC', label: 'Music', color: 'violet' },
+  { cmd: 'MSGAME', label: 'Game', color: 'orange' },
+  { cmd: 'MSSTEREO', label: 'Stereo', color: 'magenta' },
+  { cmd: 'MSMCH STEREO', label: 'Multi Ch Stereo', color: 'cyan' },
+  { cmd: 'MSVIRTUAL', label: 'Virtual', color: 'slate' },
+  { cmd: 'MSAUTO', label: 'Auto', color: 'emerald' },
+  { cmd: 'MSPURE DIRECT', label: 'Pure Direct', color: 'brown' },
+]
+
+export type ModeEntry = { cmd: string; label: string; hint?: string }
+/** Полный список (мелким шрифтом): группы как в меню ресивера */
+export const ALL_MODES: { group: string; modes: ModeEntry[] }[] = [
+  {
+    group: 'Основные',
+    modes: [
+      { cmd: 'MSDIRECT', label: 'Direct' },
+      { cmd: 'MSPURE DIRECT', label: 'Pure Direct' },
+      { cmd: 'MSSTEREO', label: 'Stereo' },
+      { cmd: 'MSMCH STEREO', label: 'Multi Ch Stereo' },
+      { cmd: 'MSVIRTUAL', label: 'Virtual' },
+      { cmd: 'MSAUTO', label: 'Auto', hint: 'ресивер выбирает режим по сигналу' },
+      { cmd: 'MSMOVIE', label: 'Movie' },
+      { cmd: 'MSMUSIC', label: 'Music' },
+      { cmd: 'MSGAME', label: 'Game' },
+    ],
+  },
+  {
+    group: 'Dolby',
+    modes: [
+      { cmd: 'MSDOLBY DIGITAL', label: 'Dolby', hint: 'декодер Dolby (Digital / TrueHD / Digital Plus — по сигналу)' },
+      { cmd: 'MSDOLBY PL2 C', label: 'PLII Cinema' },
+      { cmd: 'MSDOLBY PL2 M', label: 'PLII Music' },
+      { cmd: 'MSDOLBY PL2 G', label: 'PLII Game' },
+      { cmd: 'MSDOLBY PL2X C', label: 'PLIIx Cinema' },
+      { cmd: 'MSDOLBY PL2X M', label: 'PLIIx Music' },
+      { cmd: 'MSDOLBY PL2X G', label: 'PLIIx Game' },
+      { cmd: 'MSDOLBY PL2Z H', label: 'PLIIz Height' },
+    ],
+  },
+  {
+    group: 'DTS',
+    modes: [
+      { cmd: 'MSDTS SURROUND', label: 'DTS', hint: 'декодер DTS (DTS / DTS-HD — по сигналу)' },
+      { cmd: 'MSDTS NEO:6 C', label: 'Neo:6 Cinema' },
+      { cmd: 'MSDTS NEO:6 M', label: 'Neo:6 Music' },
+    ],
+  },
+  { group: 'Многоканальный вход', modes: [{ cmd: 'MSMULTI CH IN', label: 'Multi Ch In' }] },
+]
+
+const norm = (s: string) => s.trim().toUpperCase().replace(/\s+/g, ' ')
+// Ответ MS? у части режимов не совпадает с командой: «MULTI CH STEREO» вместо «MCH STEREO», «DOLBY PLII C»…
+const ALIAS: Record<string, string> = { 'MULTI CH STEREO': 'MCH STEREO', 'DOLBY PLII C': 'DOLBY PL2 C', 'DOLBY PLII M': 'DOLBY PL2 M', 'DOLBY PLII G': 'DOLBY PL2 G' }
+const canon = (mode: string) => ALIAS[norm(mode)] ?? norm(mode)
+
+/** Горит ли кнопка/строка cmd при ответе ресивера mode (точное совпадение; Dolby и DTS — весь декодер семейства) */
+export function isModeActive(mode: string | null | undefined, cmd: string): boolean {
+  if (!mode) return false
+  const m = canon(mode)
+  const c = norm(cmd.replace(/^MS/, ''))
+  if (m === c) return true
+  if (c === 'DOLBY DIGITAL') return /^DOLBY (DIGITAL|D\+|D EX|HD|TRUEHD|SURROUND)/.test(m) && !/\+(PL|NEO|DS)/.test(m)
+  if (c === 'DTS SURROUND') return /^DTS( SURROUND| HD| ES|96| EXPRESS)/.test(m) && !/\+(PL|NEO|DS)/.test(m)
+  return false
+}
+
+/** Заголовок блока: «Режим звука: Dolby Digital» (то, что реально играет, по ответу MS?) */
+export function modeTitle(mode: string | null | undefined, power: string | null | undefined): string {
+  if (power === 'STANDBY') return 'Режим звука · ресивер выключен'
+  if (!mode) return 'Режим звука'
+  return `Режим звука: ${prettyMode(mode)}`
+}
+
+/** «DOLBY D+PL2X C» → «Dolby D + PLIIx Cinema», «DTS NEO:6 M» → «DTS Neo:6 Music», остальное — modeName */
+export function prettyMode(mode: string): string {
+  const m = canon(mode)
+  const entry = ALL_MODES.flatMap((g) => g.modes).find((e) => norm(e.cmd.slice(2)) === m)
+  if (entry && !['MSDOLBY DIGITAL', 'MSDTS SURROUND'].includes(entry.cmd)) return entry.label.startsWith('PL') ? `Dolby ${entry.label}` : entry.label.startsWith('Neo') ? `DTS ${entry.label}` : entry.label
+  return modeName(
+    m
+      .replace(/\bPL2X\b/g, 'PLIIX')
+      .replace(/\bPL2Z\b/g, 'PLIIZ')
+      .replace(/\bPL2\b/g, 'PLII')
+      .replace(/\+/g, ' + ')
+      .replace(/\s+/g, ' '),
+  )
+    .replace(/PLIIX/g, 'PLIIx')
+    .replace(/PLIIZ/g, 'PLIIz')
+    .replace(/ \+ /g, ' + ')
+    .replace(/\b(C|M|G|H)$/, (x) => ({ C: 'Cinema', M: 'Music', G: 'Game', H: 'Height' })[x] ?? x)
+}
