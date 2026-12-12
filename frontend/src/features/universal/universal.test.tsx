@@ -25,9 +25,9 @@ const tileBlock = (h: string, id: string) => {
 const sw = (id: string): UniButtonView => UNI_TV.find((b) => b.id === id)!
 
 describe('универсальный пульт: два столбца', () => {
-  it('столбцы называются TV и MARANTZ, слева ТВ, справа ресивер', () => {
-    assert.deepEqual([...UNI_COLUMNS], ['tv', 'receiver'])
-    assert.deepEqual(UNI_COLUMNS.map((c) => UNI_COLUMN_TITLE[c]), ['TV', 'MARANTZ'])
+  it('столбцы называются TV, MARANTZ и Выключатели', () => {
+    assert.deepEqual([...UNI_COLUMNS], ['tv', 'receiver', 'switches'])
+    assert.deepEqual(UNI_COLUMNS.map((c) => UNI_COLUMN_TITLE[c]), ['TV', 'MARANTZ', 'Выключатели'])
     assert.deepEqual([...new Set(UNI_RECEIVER.map((b) => b.source))], ['receiver'])
     assert.deepEqual([...new Set(UNI_TV.map((b) => b.source))], ['tv', 'scene', 'switch'])
   })
@@ -41,9 +41,9 @@ describe('универсальный пульт: два столбца', () => {
     const h = html({ buttons: UNI_RECEIVER })
     for (const id of ['av-power', 'av-vol-up', 'av-vol-down', 'av-mute']) assert.ok(h.includes(`data-tile="${id}"`), id)
     assert.equal((h.match(/data-tile="av-in-/g) ?? []).length, 3)
-    assert.equal((h.match(/data-tile="av-sm-/g) ?? []).length, 4)
+    assert.equal((h.match(/data-tile="av-sm-/g) ?? []).length, 5)
     assert.equal((h.match(/data-tile="av-ss-/g) ?? []).length, 4)
-    assert.ok(h.includes('Pure Direct') && h.includes('Movie') && h.includes('Music') && h.includes('Game'))
+    assert.ok(h.includes('Pure Direct') && h.includes('Movie') && h.includes('Music') && h.includes('Game') && h.includes('MCH Stereo'))
   })
   it('команда плитки видна в разметке, подписи — свои', () => {
     assert.match(html({ buttons: UNI_RECEIVER }), /data-tile="av-vol-up" data-command="MVUP"/)
@@ -90,18 +90,22 @@ describe('универсальный пульт: плитки-выключате
     assert.equal(state(h, 'sw-balcon'), 'on') // нажимается: «выключен» — это состояние реле, а не плитки
     assert.ok(tile(h, 'sw-tv-socket').includes('bg-fuchsia-600'))
     assert.ok(tile(h, 'sw-balcon').includes('bg-muted')) // приглушённая
-    // текстовую строку статуса убрали — теперь это цветной бейдж-точка в углу плитки
-    assert.match(tileBlock(h, 'sw-tv-socket'), /bg-emerald-400/)
-    assert.match(tileBlock(h, 'sw-balcon'), /bg-white\/50/)
+    // единый бейдж статуса (StatusText) и для «вкл», и для «выкл» — без различия по значку/типу устройства
+    assert.match(tileBlock(h, 'sw-tv-socket'), />ON</)
+    assert.ok(tileBlock(h, 'sw-tv-socket').includes('text-emerald-500'))
+    assert.match(tileBlock(h, 'sw-balcon'), />OFF</)
+    assert.ok(tileBlock(h, 'sw-balcon').includes('text-red-500'))
+    assert.ok(!tileBlock(h, 'sw-balcon').includes('bg-background/90')) // без плашки-фона под текстом
     assert.match(tile(h, 'sw-tv-socket'), /aria-pressed="true"/)
     assert.match(tile(h, 'sw-balcon'), /aria-pressed="false"/)
   })
-  it('недоступный выключатель — кнопка всё равно нажимаема (gating снят), бейдж статуса — отдельно', () => {
+  it('недоступный выключатель — кнопка всё равно нажимаема (gating снят), тот же бейдж «OFF», что и у просто выключенного', () => {
     const h = html({ buttons: [sw('sw-lamp')] })
     assert.equal(state(h, 'sw-lamp'), 'on')
     assert.match(tile(h, 'sw-lamp'), /aria-disabled="false"/)
     assert.deepEqual(uniStatus(sw('sw-lamp'), st), { enabled: true, reason: null })
     assert.equal(uniSwitchState(sw('sw-lamp'), st), 'unavailable') // статус для бейджа считается отдельно от нажимаемости
+    assert.match(tileBlock(h, 'sw-lamp'), />OFF</)
   })
   it('пока состояний нет — берётся доступность с сервера', () => {
     const bare = { receiver: RECEIVER_ON, tv: TV_ON }
@@ -117,7 +121,7 @@ describe('универсальный пульт: плитки-выключате
   it('в режиме «Изменить» состояние не показывается, плитка открывает правку', () => {
     const h = html({ buttons: [sw('sw-tv-socket')], editing: true })
     assert.equal(state(h, 'sw-tv-socket'), 'edit')
-    assert.ok(!tileBlock(h, 'sw-tv-socket').includes('ring-2 ring-background')) // бейдж статуса скрыт в режиме правки
+    assert.ok(!tileBlock(h, 'sw-tv-socket').includes('>ON<')) // бейдж статуса скрыт в режиме правки
     assert.match(h, /Действия с кнопкой/)
   })
 })
@@ -213,27 +217,21 @@ describe('универсальный пульт: правка состава', (
     assert.equal(socket.source, 'switch')
     assert.equal(draftButton('switch', { command: 'light.lamp', title: 'Лампа' }, []).icon, 'lightbulb')
   })
-  it('столбцы правятся независимо: свой переключатель, своё добавление и свой сброс', () => {
+  it('столбцы правятся независимо: своё добавление (меню блока «Изменить раскладку»), сохранение и сброс по столбцу', () => {
     const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')
     assert.match(src, /api\.put<UniData>\(`\/universal\/remote\/\$\{v\.column\}`, \{ buttons: v\.buttons \}\)/)
     assert.match(src, /api\.post<UniData>\(`\/universal\/remote\/\$\{column\}\/reset`\)/)
-    assert.match(src, /const \[editing, setEditing\] = useState/) // своё переключение, не общее с шапкой (сортировкой вкладок)
-    assert.match(src, /defaultSource=\{column\}/) // диалог предлагает кнопки своего устройства
-    assert.match(src, /<Column column='tv'/)
-    assert.match(src, /<Column column='receiver'/)
-    // все кнопки карточки — один общий UniversalPad на весь список, без деления на независимые половины-под-гриды
-    assert.match(src, /<UniversalPad[\s\S]*?buttons=\{buttons\}/)
-    assert.ok(!/buttons\.slice\(0, half\)/.test(src))
+    assert.match(src, /defaultSource=\{adding\.column === 'switches' \? 'switch' : adding\.column\}/) // диалог предлагает кнопки своего устройства
+    assert.match(src, /label: `Добавить кнопку «\$\{UNI_COLUMN_TITLE\[c\]\}»`, onSelect: \(\) => setAdding\(\{ column: c \}\)/)
+    assert.match(src, /upsertButton\(data\.columns\[editTile\.column\]\.buttons\.map\(stripView\), v\)/)
   })
-  it('TV и Marantz — перетаскиваемый список слева; Громкость — одна sticky-карточка справа, без общего списка', () => {
+  it('страница — движок раскладки (PadPage): TV, MARANTZ, Выключатели, Deye — блоки; Громкость — блок-виджет с масштабом (FitBox)', () => {
     const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')
-    assert.match(src, /import \{ type Block, SortableBlocks \} from '@\/components\/sortable-blocks'/)
-    assert.match(src, /<SortableBlocks pageKey='media-hub-left' blocks=\{left\} className=/)
-    // справа больше нет SortableBlocks/второго списка — одна карточка в своей sticky-обёртке
-    assert.ok(!/pageKey='media-hub-right'/.test(src))
-    for (const id of ['tv', 'marantz']) assert.match(src, new RegExp(`id: '${id}'`))
-    assert.ok(!/id: 'volume'/.test(src))
-    assert.match(src, /<div className='md:sticky md:top-4'>\s*<VolumeControl sticky \/>/) // шапки на «Пульте» нет — прилипает к верху
+    assert.match(src, /<PadPage/)
+    assert.ok(!/SortableBlocks/.test(src), 'старого списка блоков нет')
+    assert.match(src, /<FitBox design=\{300\}>\s*<VolumeControl \/>/)
+    const lay = readFileSync(new URL('./universal-layout.tsx', import.meta.url), 'utf8')
+    for (const id of ['tv', 'rx', 'sw', 'volume', 'deye']) assert.match(lay, new RegExp(`id: '${id}'`), id)
   })
   it('вкладка сохраняет только модель кнопки и шлёт команды прежними маршрутами', () => {
     const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')

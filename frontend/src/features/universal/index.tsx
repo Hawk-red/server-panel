@@ -1,24 +1,24 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { closestCenter, DndContext, type DragEndEvent, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core'
-import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 import { AxiosError } from 'axios'
+import { Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { moveItem } from '@/lib/layout-order'
 import { bumpVolume } from '@/lib/receiver-remote'
 import { controlStateOf, performToggle, runScene, type ControlState, type SmartHomeData, type ToggleResult } from '@/lib/smarthome'
-import { removeButton, stripView, uniRepeatable, UNI_COLUMNS, UNI_COLUMN_TITLE, upsertButton, type DeviceState, type UniButton, type UniButtonView, type UniColumn, type UniData } from '@/lib/universal-pad'
-import { type Block, SortableBlocks } from '@/components/sortable-blocks'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
+import { stripView, uniRepeatable, uniStatus, uniSwitchState, UNI_COLUMNS, UNI_COLUMN_TITLE, upsertButton, type DeviceState, type UniButton, type UniButtonView, type UniColumn, type UniData } from '@/lib/universal-pad'
+import { FitBox } from '@/components/pad/fit-box'
+import { PadPage, type PadRender } from '@/components/pad/pad-page'
+import { PadTile } from '@/components/pad/pad-tile'
+import { SCENE_ICON } from '@/features/smarthome/scene-style'
 import { useReceiver } from '@/features/receiver/use-receiver'
 import { VolumeControl } from '@/features/receiver/volume-control'
 import { useTvPress, useTvStatus } from '@/features/tv-remote/use-tv'
 import { AddDialog, TileDialog } from './dialogs'
 import { DeyeCard } from './deye-card'
-import { UniversalPad } from './universal-pad'
+import { useLedPad } from './led-pad'
+import { useTowerPad } from './tower-pad'
+import { findUniButton, UNI_EXTRA, universalDef } from './universal-layout'
 
 const errText = (e: unknown, fallback: string) => ((e instanceof AxiosError ? (e.response?.data as { message?: string } | undefined)?.message : null) ?? fallback)
 
@@ -84,103 +84,10 @@ function useSwitches(entityIds: string[]) {
   return { states, busy, toggle }
 }
 
-function SortableTile({ id, children }: { id: string; children: React.ReactNode }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
-  return (
-    <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={isDragging ? 'z-30 opacity-80' : undefined} {...attributes} {...listeners}>
-      {children}
-    </div>
-  )
-}
+const COLUMN_OF_BLOCK: Record<string, UniColumn> = { tv: 'tv', rx: 'receiver', sw: 'switches' }
 
-type ColumnProps = {
-  column: UniColumn
-  data: UniData | undefined
-  st: DeviceState
-  busy: ReadonlySet<string>
-  pending: boolean
-  onPress: (b: UniButtonView) => void
-  onSave: (column: UniColumn, buttons: UniButton[]) => void
-}
-
-function Column({ column, data, st, busy, pending, onPress, onSave }: ColumnProps) {
-  // Своё, независимое от шапки, переключение режима изменения: тумблер «Изменить» ниже отвечает только за кнопки
-  // этой карточки (порядок самих вкладок UNIVERSAL/TV/MARANTZ/VOLUME — отдельная сортировка в шапке страницы)
-  const [editing, setEditing] = useState(false)
-  const [adding, setAdding] = useState(false)
-  const [editTile, setEditTile] = useState<{ b: UniButton; isNew: boolean } | null>(null)
-  const col = data?.columns?.[column]
-  const buttons = col?.buttons ?? []
-  const list = () => buttons.map(stripView)
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  )
-  const onDragEnd = (e: DragEndEvent) => {
-    if (!e.over || e.active.id === e.over.id) return
-    const ids = buttons.map((b) => b.id)
-    onSave(column, moveItem(list(), ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id))))
-  }
-  const saveTile = (v: UniButton) => {
-    onSave(column, upsertButton(list(), v))
-    setEditTile(null)
-  }
-
-  // Одна общая сетка на всю карточку (UniversalPad сам распределяет колонки по своей ширине через @container) —
-  // раньше кнопки делились на две независимые половины со своими отступами, из-за чего последняя (например, MUTE)
-  // могла оказаться одна в своём под-гриде и визуально «съезжать» относительно остальных
-  const grid = (
-    <UniversalPad
-      buttons={buttons}
-      st={st}
-      editing={editing}
-      busy={busy}
-      onPress={onPress}
-      onEdit={(b: UniButtonView) => setEditTile({ b: stripView(b), isNew: false })}
-      onRemove={(b: UniButtonView) => onSave(column, removeButton(list(), b.id))}
-      wrap={editing ? (b, node) => <SortableTile id={b.id}>{node}</SortableTile> : undefined}
-    />
-  )
-
-  return (
-    <section className='space-y-3 rounded-xl border p-3' aria-label={`UNIVERSAL: ${UNI_COLUMN_TITLE[column]}`} data-column={column}>
-      {editing ? (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext items={buttons.map((b) => b.id)} strategy={rectSortingStrategy}>
-            {grid}
-          </SortableContext>
-        </DndContext>
-      ) : (
-        grid
-      )}
-
-      {adding && data && (
-        <AddDialog
-          catalog={data.catalog}
-          defaultSource={column}
-          taken={buttons}
-          onClose={() => setAdding(false)}
-          onPick={(b) => {
-            setAdding(false)
-            setEditTile({ b, isNew: true })
-          }}
-        />
-      )}
-      {editTile && (
-        <TileDialog b={editTile.b} title={editTile.isNew ? 'Новая кнопка' : `Кнопка «${editTile.b.label}»`} pending={pending} onSave={saveTile} onClose={() => setEditTile(null)} />
-      )}
-
-      <div className='flex items-center justify-end gap-2 pt-2'>
-        <Label htmlFor={`${column}-edit`} className='text-sm'>Изменить</Label>
-        <Switch id={`${column}-edit`} checked={editing} onCheckedChange={setEditing} disabled={!data} />
-      </div>
-    </section>
-  )
-}
-
-/** Вкладка «Универсальный»: два столбца частых кнопок — слева телевизор, сцены и выключатели, справа ресивер */
+/** Вкладка «Универсальный»: блоки TV, MARANTZ, Выключатели, LED, капсула громкости, Deye, TOWER — на движке раскладки «Пульта»
+ *  (components/pad): владелец сам переставляет блоки и плитки, меняет подписи, цвета, размеры, прячет лишнее */
 export function UniversalTab() {
   const { data, save, pending } = useUniversal()
   const { q: receiver, send, patch } = useReceiver()
@@ -191,6 +98,10 @@ export function UniversalTab() {
     .map((b) => b.resolved as string)
   const sw = useSwitches(switchIds)
   const st: DeviceState = { receiver: receiver.data, tv: tv.data, switches: sw.states }
+  const led = useLedPad()
+  const tower = useTowerPad()
+  const [adding, setAdding] = useState<{ column: UniColumn } | null>(null)
+  const [editTile, setEditTile] = useState<{ column: UniColumn; b: UniButton } | null>(null)
 
   const press = (b: UniButtonView) => {
     if (!b.resolved) return
@@ -206,25 +117,91 @@ export function UniversalTab() {
     )
   }
 
-  const onSave = (column: UniColumn, buttons: UniButton[]) => save({ column, buttons })
-  // Левый столбец — все карточки-«пульты» одним независимым перетаскиваемым списком (/layout/media-hub-left,
-  // как карточки внутри группы «Умного дома», см. SortableBlocks.pageKey). Справа — только «Громкость», своей
-  // sticky-карточкой без общего списка (её нечего переставлять в одиночку). items-start на внешней сетке —
-  // колонки не растягиваются друг под друга по высоте. md:grid-cols-[2fr_1fr] (не равные половины) — у
-  // «Громкости» своя капсула с фиксированной пропорцией (узкая, см. CapsuleSkin в skins.tsx), и на половине
-  // экрана вокруг неё оставался пустой фон; 2fr/1fr отдаёт эту лишнюю ширину пультам слева, а карточка
-  // «Громкость» занимает свою колонку целиком (w-full внутри) — её правый край совпадает с правым краем страницы
-  const left: Block[] = [
-    { id: 'tv', title: 'TV — кнопки', node: <Column column='tv' data={data} st={st} busy={sw.busy} pending={pending} onPress={press} onSave={onSave} /> },
-    { id: 'marantz', title: 'Marantz — кнопки', node: <Column column='receiver' data={data} st={st} busy={sw.busy} pending={pending} onPress={press} onSave={onSave} /> },
-    { id: 'deye', title: 'Deye Sun 6K', node: <DeyeCard /> },
-  ]
+  const def = useMemo(() => universalDef(data, [led.ext, tower.ext]), [data, led.ext, tower.ext])
+  const rx = receiver.data
+  const render: PadRender = (item, ctx) => {
+    const own = led.render(item, ctx) ?? tower.render(item, ctx)
+    if (own !== undefined) return own
+    if (item.id === 'volume') return ctx.narrow ? <VolumeControl /> : <FitBox design={300}><VolumeControl /></FitBox>
+    if (item.id === 'deye') return <div className='h-full overflow-auto'><DeyeCard /></div>
+    const extra = UNI_EXTRA.find((x) => x.id === item.id)
+    if (extra)
+      return (
+        <PadTile
+          dataId={item.id}
+          label={ctx.label ?? extra.title}
+          icon={Sparkles}
+          color={ctx.color ?? 'cyan'}
+          span={ctx.span}
+          active={rx?.mode === extra.command.slice(2)}
+          title={`${extra.title} — режим звука ресивера (${extra.command})`}
+          onPress={() => void send(extra.command)}
+        />
+      )
+    const found = findUniButton(data, item.id)
+    if (!found) return null
+    const { b } = found
+    const status = uniStatus(b, st)
+    const swState = b.source === 'switch' ? uniSwitchState(b, st) : null
+    const active = b.source === 'receiver' && Boolean(b.resolved) && rx?.power === 'ON' && (b.resolved === `SI${rx?.input?.code}` || b.resolved === `MS${rx?.mode}`)
+    return (
+      <PadTile
+        dataId={item.id}
+        label={ctx.label ?? b.label}
+        icon={SCENE_ICON[b.icon]}
+        color={ctx.color ?? b.color}
+        span={ctx.span}
+        on={swState ? swState === 'on' : undefined}
+        active={active}
+        busy={Boolean(b.resolved && sw.busy.has(b.resolved))}
+        disabled={!status.enabled}
+        repeat={uniRepeatable(b)}
+        title={status.enabled ? `${b.label} — ${b.title}` : `${b.label} — ${status.reason}`}
+        onPress={() => press(b)}
+      />
+    )
+  }
+
+  const column = (blockId: string) => COLUMN_OF_BLOCK[blockId]
   return (
-    <div className='grid items-start gap-x-6 md:grid-cols-[2fr_1fr]'>
-      <SortableBlocks pageKey='media-hub-left' blocks={left} className='space-y-2' />
-      <div className='md:sticky md:top-4'>
-        <VolumeControl sticky />
-      </div>
-    </div>
+    <>
+      <PadPage
+        def={def}
+        render={render}
+        bareBlocks={['volume', 'deye', ...led.bare, ...tower.bare]}
+        blockActions={(blk) => {
+          const c = column(blk.id)
+          if (!c || !data) return []
+          return [
+            { label: `Добавить кнопку «${UNI_COLUMN_TITLE[c]}»`, onSelect: () => setAdding({ column: c }) },
+          ]
+        }}
+      />
+      {adding && data && (
+        <AddDialog
+          catalog={data.catalog}
+          defaultSource={adding.column === 'switches' ? 'switch' : adding.column}
+          taken={data.columns[adding.column].buttons}
+          onClose={() => setAdding(null)}
+          onPick={(b) => {
+            setEditTile({ column: adding.column, b })
+            setAdding(null)
+          }}
+        />
+      )}
+      {editTile && data && (
+        <TileDialog
+          b={editTile.b}
+          title='Новая кнопка'
+          pending={pending}
+          onSave={(v) => {
+            save({ column: editTile.column, buttons: upsertButton(data.columns[editTile.column].buttons.map(stripView), v) })
+            setEditTile(null)
+            toast.success(`Кнопка «${v.label}» добавлена в блок «${UNI_COLUMN_TITLE[editTile.column]}»`)
+          }}
+          onClose={() => setEditTile(null)}
+        />
+      )}
+    </>
   )
 }
