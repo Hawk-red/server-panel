@@ -62,7 +62,7 @@ describe('главное меню: группа «Пульт» и «Медиа-�
   it('отдельного пункта «Ресивер» нет', () => {
     assert.ok(!all.some((x) => x.i.url === '/receiver' || x.i.title === 'Ресивер'))
   })
-  it('группа «Пульт» сразу за «Главное»: пять вкладок /media-control?tab=… со значками, порядок — /layout/media-tabs', () => {
+  it('группа «Пульт» сразу за «Главное»: семь вкладок /media-control?tab=… со значками, порядок — /layout/media-tabs', () => {
     const groups = sidebarData.navGroups.map((g) => g.title)
     assert.deepEqual(groups.slice(0, 3), ['Главное', 'Пульт', 'Сервисы'])
     const g = sidebarData.navGroups.find((x) => x.title === 'Пульт')!
@@ -73,6 +73,8 @@ describe('главное меню: группа «Пульт» и «Медиа-�
       ['/media-control', 'samsung', 'TV'],
       ['/media-control', 'ugoos', 'UGOOS'],
       ['/media-control', 'volume', 'VOLUME'],
+      ['/media-control', 'deye', 'Deye'],
+      ['/media-control', 'tower', 'TOWER'],
     ])
     for (const i of g.items) assert.ok(i.icon, i.title)
   })

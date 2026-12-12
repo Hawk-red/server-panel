@@ -25,7 +25,9 @@ const CENTER_IN_RAIL = 'group-data-[collapsible=icon]:[&_[data-sidebar=menu-item
 // Значок пункта — в серой скруглённой подложке; на рейке кнопка 40 px
 const CALM = cn(
   'gap-1 [&_[data-sidebar=menu-button]>svg]:box-content [&_[data-sidebar=menu-button]>svg]:size-4 [&_[data-sidebar=menu-button]>svg]:rounded-[9px] [&_[data-sidebar=menu-button]>svg]:bg-muted [&_[data-sidebar=menu-button]>svg]:p-1.5',
-  'group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:size-10! group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:p-0! group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:justify-center group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:rounded-xl'
+  'group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:size-10! group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:p-0! group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:justify-center group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:rounded-xl',
+  // на рейке — только значок: подписи и стрелка пользователя иначе торчали обрывками справа от значка
+  'group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]]:overflow-hidden group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]>span]:hidden group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]>div:not(:first-child)]:hidden group-data-[collapsible=icon]:[&_[data-sidebar=menu-button]>svg:not(:first-child)]:hidden'
 )
 
 export function AppSidebar() {

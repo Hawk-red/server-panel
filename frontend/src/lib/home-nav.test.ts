@@ -81,7 +81,7 @@ describe('меню: компонент', () => {
   })
   it('анимации только при разрешённом движении (prefers-reduced-motion), нажатие — проседание с пружиной и вибрация', () => {
     assert.match(src, /motion-safe:animate-\[nav-wiggle/)
-    assert.match(src, /group-active\/tile:scale-\[0\.92\]/)
+    assert.match(src, /group-active\/tile:scale-\[0\.9\]/)
     assert.match(src, /buzz\(\)/)
     assert.match(css, /@keyframes nav-wiggle/)
     assert.match(css, /@keyframes nav-glow/)

@@ -4,12 +4,14 @@ import { VolumeTab } from '@/features/receiver/volume-tab'
 import { SamsungTab } from '@/features/tv-remote/samsung-tab'
 import { UgoosTab } from '@/features/ugoos'
 import { UniversalTab } from '@/features/universal'
+import { DeyeTab } from '@/features/universal/deye-tab'
+import { TowerTab } from '@/features/universal/tower-tab'
 import { MEDIA_TAB_TITLES, parseMediaTab, type MediaTab } from '@/lib/media-tabs'
 import { RECEIVER_LAYOUT_PAGE } from '@/lib/receiver-layout'
 
 // Порядок блоков, который меняется кнопкой «Изменить порядок» (она в группе «Пульт» бокового меню): у UNIVERSAL — карточки
 // пультов (их список хранится под media-hub-left, см. universal/index.tsx), у MARANTZ — блоки ресивера (/layout/marantz)
-const LAYOUT_PAGE: Partial<Record<MediaTab, string>> = { universal: 'media-hub', marantz: RECEIVER_LAYOUT_PAGE }
+const LAYOUT_PAGE: Partial<Record<MediaTab, string>> = { universal: 'media-hub', marantz: RECEIVER_LAYOUT_PAGE, deye: 'deye', tower: 'tower' }
 
 const TABS: Record<MediaTab, () => React.ReactNode> = {
   universal: () => <UniversalTab />,
@@ -17,6 +19,8 @@ const TABS: Record<MediaTab, () => React.ReactNode> = {
   marantz: () => <MarantzTab />,
   ugoos: () => <UgoosTab />,
   volume: () => <VolumeTab />,
+  deye: () => <DeyeTab />,
+  tower: () => <TowerTab />,
 }
 
 /** Страница «Пульт»: универсальный пульт, пульт ТВ, ресивер, UGOOS, регулятор громкости. Шапки нет — вкладки

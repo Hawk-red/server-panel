@@ -98,7 +98,7 @@ const SPARKLINE_COLOR = '#0ea5e9'
  *  сетки/осей/тултипа, просто форма тренда (как Sparkline в deye-card.tsx). id — суффикс для <linearGradient>:
  *  в карточке одновременно может быть два графика (температура и влажность), id у SVG-примитивов обязан быть
  *  уникальным на странице. Меньше 2 точек — рисовать нечего (история ещё не накопилась/HA недоступен) */
-function Sparkline({ data, id }: { data: number[]; id: string }) {
+function Sparkline({ data, id, tall }: { data: number[]; id: string; tall?: boolean }) {
   if (data.length < 2) return null
   const smooth = movingAverage(data, 3)
   const min = Math.min(...smooth)
@@ -107,7 +107,7 @@ function Sparkline({ data, id }: { data: number[]; id: string }) {
   const pts = smooth.map((v, i) => ({ x: (i / (smooth.length - 1)) * 100, y: 100 - ((v - min) / span) * 80 - 10 }))
   const gid = `tower-spark-${id}`
   return (
-    <svg viewBox='0 0 100 100' preserveAspectRatio='none' className='h-6 w-full overflow-visible' aria-hidden>
+    <svg viewBox='0 0 100 100' preserveAspectRatio='none' className={cn('w-full overflow-visible', tall ? 'h-10' : 'h-6')} aria-hidden>
       <defs>
         <linearGradient id={gid} x1='0' y1='0' x2='0' y2='1'>
           <stop offset='0%' stopColor={SPARKLINE_COLOR} stopOpacity='0.3' />
@@ -127,6 +127,7 @@ function SensorCell({
   description,
   history,
   sparkId,
+  fill,
 }: {
   label: string
   field: TowerField | null
@@ -135,38 +136,45 @@ function SensorCell({
   description: string
   history?: number[]
   sparkId?: string
+  /** вкладка «TOWER»: ячейка на всю высоту своей строки сетки, число крупнее */
+  fill?: boolean
 }) {
+  const dot = <span className={cn('size-2.5 shrink-0 rounded-full', DOT_CLASS[tone], DOT_GLOW_CLASS[tone])} aria-hidden />
+  const number = (big: boolean) => (
+    <div className='flex items-baseline gap-1'>
+      <span className={cn('leading-none font-extrabold tabular-nums', big ? 'text-6xl' : 'text-3xl')}>{fmt(field?.value ?? null)}</span>
+      {field?.unit && <span className={cn('font-medium text-muted-foreground', big ? 'text-base' : 'text-xs')}>{field.unit}</span>}
+    </div>
+  )
+  const spark = history && history.length >= 2 && sparkId && <Sparkline data={history} id={sparkId} tall={fill} />
+  // Вкладка «TOWER»: ячейка высокая — подпись сверху, число крупно по центру, пояснение и мини-график снизу
+  if (fill)
+    return (
+      <div className='flex min-h-0 flex-col gap-1 rounded-xl border bg-muted/30 p-3'>
+        <div className='flex items-center gap-1.5 text-sm font-semibold text-muted-foreground'>
+          {dot}
+          {label}
+        </div>
+        <div className='flex min-h-0 flex-1 items-center justify-center'>{number(true)}</div>
+        <p className='text-center text-xs leading-snug text-muted-foreground/70'>{description}</p>
+        {spark}
+      </div>
+    )
   return (
     <div className='flex flex-col gap-1 rounded-xl border bg-muted/30 p-2.5'>
-      {/* Две половины по горизontали (flex, не grid — число реально центруется в своей половине, а не стоит
-          слева с пустотой справа, жалоба владельца по скриншоту): слева — точка+подпись+описание (как было,
-          просто сузили до flex-1), справа — крупное число, по центру своей половины, доминирующий элемент
-          ячейки (было text-2xl — мало использовало освободившееся место, теперь text-3xl). min-w-0 — ОБЯЗАТЕЛЕН
-          на обеих половинах: без него flex-item не сжимается уже своего содержимого (min-width:auto по
-          умолчанию), и крупное число при 3 колонках на узкой карточке распирало строку, наезжая на текст
-          описания слева (поймано именно этим харнессом на 360px — без min-w-0 было видно визуально) */}
+      {/* Две половины по горизонтали: слева — точка+подпись+описание, справа — крупное число по центру своей
+          половины. min-w-0 на обеих — иначе крупное число на узкой карточке распирало строку */}
       <div className='flex items-center gap-2'>
         <div className='flex min-w-0 flex-1 flex-col gap-1'>
           <div className='flex items-center gap-1.5 text-xs font-semibold text-muted-foreground'>
-            <span className={cn('size-2.5 shrink-0 rounded-full', DOT_CLASS[tone], DOT_GLOW_CLASS[tone])} aria-hidden />
+            {dot}
             {label}
           </div>
-          {/* Короткое пояснение показателя — ячейка раньше была заполнена контентом только на 20-30% (жалоба
-              владельца), пустое место занимала фактическая справка, а не декоративный отступ */}
           <p className='text-[10px] leading-snug text-muted-foreground/70'>{description}</p>
         </div>
-        <div className='flex min-w-0 flex-1 items-center justify-center'>
-          <div className='flex items-baseline gap-1'>
-            <span className='text-3xl leading-none font-extrabold tabular-nums'>{fmt(field?.value ?? null)}</span>
-            {field?.unit && <span className='text-xs font-medium text-muted-foreground'>{field.unit}</span>}
-          </div>
-        </div>
+        <div className='flex min-w-0 flex-1 items-center justify-center'>{number(false)}</div>
       </div>
-      {history && history.length >= 2 && sparkId && (
-        <div className='-mb-1'>
-          <Sparkline data={history} id={sparkId} />
-        </div>
-      )}
+      {spark && <div className='-mb-1'>{spark}</div>}
     </div>
   )
 }
@@ -221,14 +229,14 @@ function ControlButton({
  *  содержимого. Иконка Fan переехала в подпись-заголовок над рядом (значение и так видно в самом кружке —
  *  отдельный мини-лейбл с числом слева от ряда больше не нужен). px-2 на ряду — крайние кружки (1 и 9) не
  *  прижаты вплотную к границе карточки. Доступны только в Manual (в Smart приглушены и некликабельны) */
-function SpeedDots({ value, max, disabled, onPick }: { value: number | null; max: number; disabled: boolean; onPick: (v: number) => void }) {
+function SpeedDots({ value, max, disabled, onPick, grid }: { value: number | null; max: number; disabled: boolean; onPick: (v: number) => void; grid?: boolean }) {
   return (
-    <div className='flex flex-col gap-1.5'>
+    <div className={cn('flex flex-col gap-1.5', grid && 'min-h-0 flex-1')}>
       <div className='flex items-center gap-1.5 px-2 text-xs text-muted-foreground'>
         <Fan className='size-3.5' aria-hidden />
         Скорость вентилятора
       </div>
-      <div className='flex items-center justify-between gap-1 px-2' role='group' aria-label='Скорость вентилятора'>
+      <div className={grid ? 'grid min-h-0 flex-1 grid-cols-3 place-items-center gap-2 px-2' : 'flex items-center justify-between gap-1 px-2'} role='group' aria-label='Скорость вентилятора'>
         {Array.from({ length: max }, (_, i) => i + 1).map((n) => {
           const active = value === n
           return (
@@ -241,7 +249,8 @@ function SpeedDots({ value, max, disabled, onPick }: { value: number | null; max
               onClick={() => onPick(n)}
               className={cn(
                 'flex shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums transition-all duration-150 select-none',
-                active ? 'size-10 bg-sky-500 text-white shadow-sm ring-2 ring-sky-500 ring-offset-2 ring-offset-background' : 'size-8 bg-muted text-muted-foreground',
+                grid && 'size-[min(4rem,100%)] text-xl',
+                active ? cn(!grid && 'size-10', 'bg-sky-500 text-white shadow-sm ring-2 ring-sky-500 ring-offset-2 ring-offset-background') : cn(!grid && 'size-8', 'bg-muted text-muted-foreground'),
                 disabled && 'cursor-not-allowed opacity-50',
               )}
             >
@@ -267,7 +276,8 @@ function SpeedDots({ value, max, disabled, onPick }: { value: number | null; max
  *  текстом, у сенсорных ячеек — короткое фактическое описание показателя + мини-график истории (sparkline,
  *  стиль IoChart в disks.tsx) у Температуры/Влажности, Smart/Power/Manual — три равные кнопки в один ряд
  *  вместо тумблера+отдельной широкой кнопки «Выключить», скорость — 9 кружков вместо слайдера. */
-export function TowerCard() {
+/** Части карточки: целиком (TowerCard) или блоками вкладки «TOWER» (tower-tab.tsx: воздух и управление отдельно) */
+export function useTowerParts() {
   const { data, isError, busy, send } = useTower()
   const history = useTowerHistory()
   const available = data?.available ?? false
@@ -297,48 +307,50 @@ export function TowerCard() {
     }
   }
 
-  return (
-    <section className='space-y-2 rounded-xl border p-2' aria-label='UNIVERSAL: TOWER'>
-      <div className='flex items-center justify-between gap-2 px-1'>
-        <h2 className='text-xl font-extrabold text-info'>TOWER</h2>
-        {!available ? (
-          <NoData reason={isError ? 'ошибка запроса' : 'Home Assistant недоступен'} />
-        ) : (
-          <div className='flex flex-col items-end leading-none'>
-            <span className='text-[10px] font-semibold tracking-wide text-muted-foreground uppercase'>Воздух</span>
-            <span className={cn('text-3xl font-extrabold', STATUS_CLASS[tone])}>{STATUS_TEXT[tone]}</span>
-          </div>
-        )}
-      </div>
-
-      <div className='grid grid-cols-3 gap-2'>
-        <SensorCell label='PM1' field={data?.pm1 ?? null} tone={pmTone(data?.pm1.value ?? null)} description='твёрдые частицы ≤1 мкм — дым, сажа' />
-        <SensorCell label='PM2.5' field={data?.pm25 ?? null} tone={pmTone(data?.pm25.value ?? null)} description='частицы ≤2.5 мкм — смог, выхлопные газы' />
-        <SensorCell label='PM10' field={data?.pm10 ?? null} tone={pmTone(data?.pm10.value ?? null)} description='частицы ≤10 мкм — пыль, пыльца' />
-        <SensorCell
-          label='Влажность'
-          field={data?.humidity ?? null}
-          tone={humidityTone(data?.humidity.value ?? null)}
-          description='относительная влажность воздуха'
-          history={humidityHistory}
-          sparkId='humidity'
-        />
-        <SensorCell
-          label='Температура'
-          field={data?.temperature ?? null}
-          tone={tempTone(data?.temperature.value ?? null)}
-          description='температура воздуха в комнате'
-          history={temperatureHistory}
-          sparkId='temperature'
-        />
-        <SensorCell label='TVOC' field={data?.tvoc ?? null} tone={tvocTone(data?.tvoc.value ?? null)} description='летучие органические соединения (краски, химия)' />
-      </div>
-
+  const header = (
+    <div className='flex items-center justify-between gap-2 px-1'>
+      <h2 className='text-xl font-extrabold text-info'>TOWER</h2>
+      {!available ? (
+        <NoData reason={isError ? 'ошибка запроса' : 'Home Assistant недоступен'} />
+      ) : (
+        <div className='flex flex-col items-end leading-none'>
+          <span className='text-[10px] font-semibold tracking-wide text-muted-foreground uppercase'>Воздух</span>
+          <span className={cn('text-3xl font-extrabold', STATUS_CLASS[tone])}>{STATUS_TEXT[tone]}</span>
+        </div>
+      )}
+    </div>
+  )
+  const sensors = (fill = false) => (
+    <div className={fill ? 'grid h-full min-h-0 grid-cols-2 grid-rows-3 gap-2 @[36rem]:grid-cols-3 @[36rem]:grid-rows-2' : 'grid grid-cols-3 gap-2'}>
+      <SensorCell fill={fill} label='PM1' field={data?.pm1 ?? null} tone={pmTone(data?.pm1.value ?? null)} description='твёрдые частицы ≤1 мкм — дым, сажа' />
+      <SensorCell fill={fill} label='PM2.5' field={data?.pm25 ?? null} tone={pmTone(data?.pm25.value ?? null)} description='частицы ≤2.5 мкм — смог, выхлопные газы' />
+      <SensorCell fill={fill} label='PM10' field={data?.pm10 ?? null} tone={pmTone(data?.pm10.value ?? null)} description='частицы ≤10 мкм — пыль, пыльца' />
+      <SensorCell fill={fill}
+        label='Влажность'
+        field={data?.humidity ?? null}
+        tone={humidityTone(data?.humidity.value ?? null)}
+        description='относительная влажность воздуха'
+        history={humidityHistory}
+        sparkId='humidity'
+      />
+      <SensorCell fill={fill}
+        label='Температура'
+        field={data?.temperature ?? null}
+        tone={tempTone(data?.temperature.value ?? null)}
+        description='температура воздуха в комнате'
+        history={temperatureHistory}
+        sparkId='temperature'
+      />
+      <SensorCell fill={fill} label='TVOC' field={data?.tvoc ?? null} tone={tvocTone(data?.tvoc.value ?? null)} description='летучие органические соединения (краски, химия)' />
+    </div>
+  )
+  const controls = (tall = false) => (
+    <>
       {/* Smart / Power / Manual — три равные кнопки в один ряд (порядок слева направо, как на разметке
           владельца). Power — та же команда, что раньше была отдельной широкой кнопкой «Выключить» внизу,
           просто переехала в середину этого ряда и стала переключателем-индикатором состояния (зелёный —
           включено, красный — выключено), а не статичной подписью «Выключить» */}
-      <div className='flex items-center gap-2'>
+      <div className={tall ? 'flex flex-col gap-2 [&>button]:min-h-16 [&>button]:text-base' : 'flex items-center gap-2'}>
         <ControlButton
           filled={data?.mode === 'auto'}
           fillClass='bg-sky-500'
@@ -386,7 +398,20 @@ export function TowerCard() {
         max={data?.speedSteps ?? 9}
         disabled={!available || data?.mode !== 'manual' || busy.has('speed')}
         onPick={(v) => send({ action: 'speed', value: v }, 'Скорость')}
+        grid={tall}
       />
+    </>
+  )
+  return { header, sensors, controls }
+}
+
+export function TowerCard() {
+  const p = useTowerParts()
+  return (
+    <section className='space-y-2 rounded-xl border p-2' aria-label='UNIVERSAL: TOWER'>
+      {p.header}
+      {p.sensors()}
+      {p.controls()}
     </section>
   )
 }

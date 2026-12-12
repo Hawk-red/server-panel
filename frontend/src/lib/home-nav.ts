@@ -10,16 +10,19 @@ export const MORE = 'more'
 /** id раздела: вкладки «Пульта» — tab-<вкладка>, «Обзор» — overview, остальные — адрес без «/» */
 export const navId = (item: { id?: string; url: string }) => (item.id ? `tab-${item.id}` : item.url === '/' ? 'overview' : item.url.slice(1).replace(/[^a-z0-9-]/g, '-'))
 
-// На рейке по умолчанию — «Пульт» и самые частые разделы (примерно половина); остальное в «Ещё»
-export const DEFAULT_VISIBLE = ['tab-universal', 'tab-marantz', 'tab-samsung', 'tab-ugoos', 'tab-volume', 'overview', 'smarthome', 'media', 'torrents', 'system', 'docker', 'notifications']
+// На рейке по умолчанию — «Пульт» и самые частые разделы; остальное в «Ещё». Без подписей значок с шагом 50 px:
+// на iPad 11″ (окно 1194×810…834, рейка с 104 px) без прокрутки помещается 14 значков — 13 разделов и «Ещё»
+export const DEFAULT_VISIBLE = ['tab-universal', 'tab-marantz', 'tab-samsung', 'tab-ugoos', 'tab-volume', 'tab-deye', 'tab-tower', 'overview', 'smarthome', 'media', 'torrents', 'system', 'docker']
 
-// Подложка значка — градиент [светлый, тёмный] (тёмный же — цвет свечения активного раздела), подпись под значком
+// Цвет контурного значка: from — в тёмной теме (светлее), to — в светлой (темнее, контраст на белом); подпись — во всплывающей подсказке
 export const NAV_STYLE: Record<string, { from: string; to: string; short: string }> = {
   'tab-universal': { from: '#ff9f0a', to: '#ff2d55', short: 'Universal' },
   'tab-samsung': { from: '#409cff', to: '#0040dd', short: 'TV' },
   'tab-marantz': { from: '#d9a86c', to: '#8a5a2b', short: 'Marantz' },
   'tab-ugoos': { from: '#3ddc84', to: '#0b7a3e', short: 'Ugoos' },
   'tab-volume': { from: '#c77dff', to: '#6a1fd1', short: 'Volume' },
+  'tab-deye': { from: '#ffd60a', to: '#c77700', short: 'Deye' },
+  'tab-tower': { from: '#5ee0d0', to: '#0f8a7e', short: 'TOWER' },
   overview: { from: '#7d7aff', to: '#3634a3', short: 'Обзор' },
   system: { from: '#64d2ff', to: '#0a6cff', short: 'Система' },
   disks: { from: '#ffd60a', to: '#ff8a00', short: 'Диски' },

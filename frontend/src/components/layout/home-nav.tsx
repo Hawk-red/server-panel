@@ -1,6 +1,6 @@
-// Боковое меню «как экран Домой» iPhone: значки-«приложения» (скруглённый квадрат с градиентом, белый значок),
-// часть разделов на виду, остальные — в папке «Ещё». Рейка (свёрнутое меню) — один столбец 44 px с подписью;
-// развёрнутое меню и выезжающее на телефоне — сетка по 4 в ряд.
+// Боковое меню: крупные тонкие цветные контурные значки (как было до значков-«приложений»), без подписей — полное
+// название во всплывающей подсказке; так на рейку помещается больше разделов. Часть разделов на виду, остальные — в
+// папке «Ещё». Рейка (свёрнутое меню) — один столбец; развёрнутое меню и выезжающее на телефоне — сетка по 4 в ряд.
 // Правка как на iPhone: долгое нажатие на значок или «Изменить» внизу меню → значки покачиваются, их можно
 // перетаскивать (dnd-kit), убирать в «Ещё» (−) и возвращать (+); «Готово» сохраняет (/api/layout/sidebar, общее для всех
 // устройств), «Сбросить» — вид по умолчанию. Логика и цвета — lib/home-nav.ts, анимации — styles/index.css (motion-safe).
@@ -84,30 +84,29 @@ export function HomeNavProvider({ children }: { children: React.ReactNode }) {
 
 /* ---------- значок ---------- */
 
-function Squircle({ t, rail, active }: { t: Tile; rail: boolean; active?: boolean }) {
+/** Значок раздела: контур цветом раздела; открытый раздел — лёгкая подложка и свечение того же цвета */
+function Glyph({ t, rail, active }: { t: Tile; rail: boolean; active?: boolean }) {
   const Icon = t.icon
   return (
     <span
       className={cn(
-        'relative grid shrink-0 place-items-center rounded-[24%] text-white',
-        rail ? 'size-11' : 'size-12',
-        'shadow-[0_1px_2px_rgb(0_0_0/0.35),inset_0_1px_0_rgb(255_255_255/0.28)]',
+        'relative grid shrink-0 place-items-center rounded-2xl text-[var(--ink-l)] dark:text-[var(--ink-d)]',
+        rail ? 'size-12' : 'size-13',
         // нажатие: проседает и пружинит обратно (кривая с перелётом)
-        'transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-active/tile:scale-[0.92] group-active/tile:duration-75',
+        'transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-active/tile:scale-[0.9] group-active/tile:duration-75',
         active
-          ? 'shadow-[0_0_0_2px_var(--sidebar),0_0_0_4px_var(--glow),0_0_10px_2px_color-mix(in_oklab,var(--glow)_55%,transparent)] motion-safe:animate-[nav-glow_3.2s_ease-in-out_infinite]'
-          : 'group-hover/tile:shadow-[0_4px_14px_color-mix(in_oklab,var(--glow)_65%,transparent)]'
+          ? 'bg-[color-mix(in_oklab,currentColor_15%,transparent)] shadow-[inset_0_0_0_1px_color-mix(in_oklab,currentColor_35%,transparent),0_0_14px_color-mix(in_oklab,currentColor_30%,transparent)]'
+          : 'group-hover/tile:bg-[color-mix(in_oklab,currentColor_9%,transparent)]'
       )}
-      style={{ backgroundImage: `linear-gradient(150deg, ${t.from}, ${t.to})`, '--glow': t.to } as React.CSSProperties}
+      style={{ '--ink-l': t.to, '--ink-d': t.from } as React.CSSProperties}
     >
-      <Icon className='size-6 drop-shadow-[0_1px_1px_rgb(0_0_0/0.3)] transition-transform duration-300 motion-safe:group-hover/tile:-translate-y-0.5' aria-hidden />
+      <Icon className='size-7 transition-transform duration-300 motion-safe:group-hover/tile:-translate-y-0.5' strokeWidth={1.6} aria-hidden />
     </span>
   )
 }
 
-function Label({ children, rail, active }: { children: React.ReactNode; rail: boolean; active?: boolean }) {
-  // в развёрнутом меню на десктопе ячейка ~58 px — мельче и плотнее, на телефоне (ячейка шире) — 11 px
-  return <span className={cn('block max-w-full truncate text-center leading-tight', rail ? 'px-0.5 text-[10px]' : 'text-[10px] tracking-tight max-md:text-[11px] max-md:tracking-normal', active ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{children}</span>
+function Label({ children, active }: { children: React.ReactNode; active?: boolean }) {
+  return <span className={cn('block max-w-full truncate text-center text-[11px] leading-tight', active ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{children}</span>
 }
 
 /** Долгое нажатие (палец или мышь), отмена при сдвиге; после срабатывания следующий click гасится */
@@ -147,7 +146,7 @@ function useLongPress(cb: () => void) {
   }
 }
 
-function TileLink({ t, rail, href, onDone }: { t: Tile; rail: boolean; href: string; onDone?: () => void }) {
+function TileLink({ t, rail, href, onDone, label = false }: { t: Tile; rail: boolean; href: string; onDone?: () => void; label?: boolean }) {
   const { start } = useNav()
   const { isMobile, setOpenMobile } = useSidebar()
   const lp = useLongPress(() => {
@@ -162,7 +161,7 @@ function TileLink({ t, rail, href, onDone }: { t: Tile; rail: boolean; href: str
       aria-label={t.title}
       aria-current={active ? 'page' : undefined}
       data-nav-tile={t.id}
-      className='group/tile flex w-full flex-col items-center gap-1 rounded-xl py-1 outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring'
+      className='group/tile flex w-full flex-col items-center gap-1 rounded-xl py-0 outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring'
       onClick={(e) => {
         if (lp.consume()) return e.preventDefault()
         buzz()
@@ -171,17 +170,15 @@ function TileLink({ t, rail, href, onDone }: { t: Tile; rail: boolean; href: str
       }}
       {...lp.handlers}
     >
-      <Squircle t={t} rail={rail} active={active} />
-      <Label rail={rail} active={active}>
-        {t.short}
-      </Label>
+      <Glyph t={t} rail={rail} active={active} />
+      {label && <Label active={active}>{t.short}</Label>}
     </Link>
   )
-  if (!rail) return link
+  if (label) return link
   return (
     <Tooltip>
       <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent side='right'>{t.title}</TooltipContent>
+      <TooltipContent side={rail ? 'right' : 'bottom'}>{t.title}</TooltipContent>
     </Tooltip>
   )
 }
@@ -204,7 +201,8 @@ function MoreFolder({ ids, rail, href }: { ids: string[]; rail: boolean; href: s
           type='button'
           aria-label={`Ещё: ${tiles.length} разделов${current ? `, открыт «${current.title}»` : ''}`}
           data-nav-more
-          className='group/tile flex w-full flex-col items-center gap-1 rounded-xl py-1 outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring'
+          title='Ещё'
+          className='group/tile flex w-full flex-col items-center gap-1 rounded-xl py-0 outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring'
           onClick={(e) => {
             if (lp.consume()) return e.preventDefault()
             buzz()
@@ -213,20 +211,16 @@ function MoreFolder({ ids, rail, href }: { ids: string[]; rail: boolean; href: s
         >
           <span
             className={cn(
-              'grid shrink-0 grid-cols-3 content-start gap-[2px] rounded-[24%] bg-muted/90 p-[6px] ring-1 ring-border',
-              rail ? 'size-11' : 'size-12',
-              'transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-active/tile:scale-[0.92] group-active/tile:duration-75',
-              current && 'shadow-[0_0_0_2px_var(--sidebar),0_0_0_4px_var(--glow),0_0_10px_2px_color-mix(in_oklab,var(--glow)_55%,transparent)] motion-safe:animate-[nav-glow_3.2s_ease-in-out_infinite]'
+              'grid shrink-0 grid-cols-2 place-content-center gap-1 rounded-2xl border border-dashed border-border',
+              rail ? 'size-12' : 'size-13',
+              'transition-[transform,background-color] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-active/tile:scale-[0.9] group-active/tile:duration-75',
+              current && 'border-solid bg-muted'
             )}
-            style={{ '--glow': current?.to ?? 'transparent' } as React.CSSProperties}
           >
-            {tiles.slice(0, 9).map((t) => (
-              <span key={t.id} className='aspect-square rounded-[3px]' style={{ backgroundImage: `linear-gradient(150deg, ${t.from}, ${t.to})` }} />
+            {tiles.slice(0, 4).map((t) => (
+              <t.icon key={t.id} className='size-4 text-[var(--ink-l)] dark:text-[var(--ink-d)]' strokeWidth={2} style={{ '--ink-l': t.to, '--ink-d': t.from } as React.CSSProperties} aria-hidden />
             ))}
           </span>
-          <Label rail={rail} active={Boolean(current)}>
-            Ещё
-          </Label>
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -238,7 +232,7 @@ function MoreFolder({ ids, rail, href }: { ids: string[]; rail: boolean; href: s
         <div className='mb-2 px-1 text-sm font-semibold'>Ещё</div>
         <div className='grid grid-cols-4 gap-x-1 gap-y-2'>
           {tiles.map((t) => (
-            <TileLink key={t.id} t={t} rail={false} href={href} onDone={() => setOpen(false)} />
+            <TileLink key={t.id} t={t} rail={false} href={href} onDone={() => setOpen(false)} label />
           ))}
         </div>
       </PopoverContent>
@@ -255,14 +249,14 @@ function EditTile({ t, rail, index, badge, onBadge, dragged }: { t: Tile; rail: 
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn('relative flex cursor-grab touch-none flex-col items-center gap-1 py-1 select-none [-webkit-touch-callout:none] active:cursor-grabbing', isDragging && 'z-20 opacity-90')}
+      className={cn('relative flex cursor-grab touch-none flex-col items-center gap-1 py-0 select-none [-webkit-touch-callout:none] active:cursor-grabbing', isDragging && 'z-20 opacity-90')}
       data-nav-edit={t.id}
       {...attributes}
       {...listeners}
       aria-label={`«${t.title}»: перетащите, чтобы переставить`}
     >
       <span className='relative motion-safe:animate-[nav-wiggle_0.26s_ease-in-out_infinite_alternate]' style={{ animationDelay: `${-((index % 5) * 0.05)}s` }}>
-        <Squircle t={t} rail={rail} />
+        <Glyph t={t} rail={rail} />
         <button
           type='button'
           // Перетаскивать можно и за «−/+» (касание не останавливается). Само действие — только если касание началось
@@ -285,7 +279,6 @@ function EditTile({ t, rail, index, badge, onBadge, dragged }: { t: Tile; rail: 
           {badge === 'remove' ? <Minus className='size-3.5' strokeWidth={3} /> : <Plus className='size-3.5' strokeWidth={3} />}
         </button>
       </span>
-      <Label rail={rail}>{t.short}</Label>
     </div>
   )
 }
@@ -313,7 +306,7 @@ function EditList({ ids, rail, badge, onChange, onBadge }: { ids: string[]; rail
   )
 }
 
-const listClass = (rail: boolean) => (rail ? 'flex flex-col items-stretch gap-0.5 px-1' : 'grid grid-cols-4 gap-x-0.5 gap-y-2 px-1')
+const listClass = (rail: boolean) => (rail ? 'flex flex-col items-stretch gap-0.5 px-1' : 'grid grid-cols-4 gap-x-0.5 gap-y-1 px-1')
 
 /* ---------- меню ---------- */
 

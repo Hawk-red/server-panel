@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { isMediaTab, legacyReceiverTab, MEDIA_TABS, MEDIA_TAB_TITLES, parseMediaTab } from './media-tabs.ts'
 
 describe('вкладки страницы «Медиа»', () => {
-  it('ровно пять вкладок в заданном порядке с названиями', () => {
-    assert.deepEqual([...MEDIA_TABS], ['universal', 'marantz', 'samsung', 'ugoos', 'volume'])
-    assert.deepEqual(MEDIA_TABS.map((t) => MEDIA_TAB_TITLES[t]), ['UNIVERSAL', 'MARANTZ', 'TV', 'UGOOS', 'VOLUME'])
+  it('семь вкладок в заданном порядке с названиями (Deye и TOWER — свои вкладки)', () => {
+    assert.deepEqual([...MEDIA_TABS], ['universal', 'marantz', 'samsung', 'ugoos', 'volume', 'deye', 'tower'])
+    assert.deepEqual(MEDIA_TABS.map((t) => MEDIA_TAB_TITLES[t]), ['UNIVERSAL', 'MARANTZ', 'TV', 'UGOOS', 'VOLUME', 'Deye', 'TOWER'])
   })
   it('?tab= разбирается; неизвестное и мусор → «Универсальный»', () => {
     for (const t of MEDIA_TABS) assert.equal(parseMediaTab(t), t)

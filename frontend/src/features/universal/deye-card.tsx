@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { closestCenter, DndContext, type DragEndEvent, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
@@ -557,6 +557,9 @@ function AxisRow({ left, right, muted }: { left?: React.ReactNode; right?: React
  *  двойной шкалой: каждая серия нормализуется в свой min…max и подписана своим цветом (слева a, справа b).
  *  Значения приходят уже «показательные» (заряд — плюс), подписи и тултип — через aFormat/bFormat, со словами.
  *  Если серия a пересекает ноль (ток: заряд/разряд), её ноль отмечен тонкой линией — видно, где «вверх = заряд» */
+/** Вкладка «Deye» (deye-tab.tsx): группы растягиваются на высоту своего блока, графики занимают остаток */
+export const DeyeFill = createContext(false)
+
 function GridFrequencyChart({
   a,
   b,
@@ -579,6 +582,7 @@ function GridFrequencyChart({
   showB?: boolean
 }) {
   const [hover, setHover] = useState<number | null>(null)
+  const fill = useContext(DeyeFill)
   if (a.length < 2 || b.length < 2) return null
 
   const n = Math.min(a.length, b.length, ts.length || a.length)
@@ -597,9 +601,9 @@ function GridFrequencyChart({
   const hoverX = hover != null ? (showA ? pa.pts : pb.pts)[hover]?.x : null
 
   return (
-    <div className='w-full space-y-1'>
+    <div className={fill ? 'flex min-h-0 w-full flex-1 flex-col gap-1' : 'w-full space-y-1'}>
       <AxisRow left={showA && <span style={{ color: aColor }}>{aFormat(pa.max)}</span>} right={showB && <span style={{ color: bColor }}>{bFormat(pb.max)}</span>} />
-      <div className='relative h-21 w-full cursor-crosshair' onPointerMove={(e) => setHover(hoverIndex(e.currentTarget, e.clientX, n))} onPointerLeave={() => setHover(null)}>
+      <div className={cn('relative w-full cursor-crosshair', fill ? 'min-h-16 flex-1' : 'h-21')} onPointerMove={(e) => setHover(hoverIndex(e.currentTarget, e.clientX, n))} onPointerLeave={() => setHover(null)}>
         <svg viewBox='0 0 100 100' preserveAspectRatio='none' className='h-full w-full overflow-visible' aria-hidden>
           <defs>
             <linearGradient id={gid} x1='0' y1='0' x2='0' y2='1'>
@@ -661,6 +665,7 @@ function SharedScaleChart({
   showB?: boolean
 }) {
   const [hover, setHover] = useState<number | null>(null)
+  const fill = useContext(DeyeFill)
   const hasB = b.length > 0
   const showB = showBProp && hasB
   if (a.length < 2 || (hasB && b.length < 2)) return null
@@ -684,9 +689,9 @@ function SharedScaleChart({
   const hoverX = hover != null ? ptsA[hover]?.x : null
 
   return (
-    <div className='w-full space-y-1'>
+    <div className={fill ? 'flex min-h-0 w-full flex-1 flex-col gap-1' : 'w-full space-y-1'}>
       <AxisRow left={<span className='text-muted-foreground'>{axisFormat(max)}</span>} />
-      <div className='relative h-21 w-full cursor-crosshair' onPointerMove={(e) => setHover(hoverIndex(e.currentTarget, e.clientX, n))} onPointerLeave={() => setHover(null)}>
+      <div className={cn('relative w-full cursor-crosshair', fill ? 'min-h-16 flex-1' : 'h-21')} onPointerMove={(e) => setHover(hoverIndex(e.currentTarget, e.clientX, n))} onPointerLeave={() => setHover(null)}>
         <svg viewBox='0 0 100 100' preserveAspectRatio='none' className='h-full w-full overflow-visible' aria-hidden>
           <defs>
             <linearGradient id={gidA} x1='0' y1='0' x2='0' y2='1'>
@@ -728,9 +733,10 @@ function SharedScaleChart({
 /** Рамка группы: внешняя плитка + внутренняя подложка как «Активность» в disks.tsx. @container — чтобы пара
  *  заголовков на узкой ширине (телефон) встала друг под другом, а не сжималась в две колонки по ~165 px */
 function GroupFrame({ children }: { children: React.ReactNode }) {
+  const fill = useContext(DeyeFill)
   return (
-    <div className='w-full rounded-xl border bg-card p-2.5'>
-      <div className='@container space-y-2 rounded-lg bg-muted/25 p-2.5'>{children}</div>
+    <div className={cn('w-full rounded-xl border bg-card p-2.5', fill && 'flex h-full flex-col')}>
+      <div className={cn('@container rounded-lg bg-muted/25 p-2.5', fill ? 'flex min-h-0 flex-1 flex-col gap-2' : 'space-y-2')}>{children}</div>
     </div>
   )
 }
@@ -893,7 +899,8 @@ function NetGroup({ available, editing, onEdit, history, data, viewOf }: GroupPr
  *  ними 4 мелкие плитки. Главный принцип (четвёртый раунд): понятно человеку без знаний электрики — никаких
  *  голых минусов, направление энергии словами и стрелками (↓ пришла, ↑ ушла). Солнечных панелей нет —
  *  pvPower в DeyeStatus есть, но не показывается. Группы фиксированы; перетаскиваются только мелкие плитки */
-export function DeyeCard() {
+/** Части карточки по отдельности: одна карточка на UNIVERSAL раньше, блоки на вкладке «Deye» (deye-tab.tsx) теперь */
+export function useDeyeParts() {
   const { data, isError } = useDeye()
   const period = useDeyePeriod()
   const { data: history, stale } = useDeyeHistory(period.hours, period.settled)
@@ -962,49 +969,45 @@ export function DeyeCard() {
     </div>
   )
 
-  return (
-    <section className='space-y-2 rounded-xl border p-2' aria-label='UNIVERSAL: Deye Sun 6K'>
-      <div className='flex items-center justify-between gap-2 px-1'>
-        <h2 className='text-sm font-extrabold text-info'>Deye Sun 6K</h2>
-        {/* Переключатель периода — здесь, в строке заголовка карточки, а не в шапках групп: настройка одна на
-            всю карточку (три графика, спарклайны, макс./мин.), а в шапках групп и так плотно (две половины,
-            на телефоне строка уже на пределе). Здесь он в одну строку помещается и на 390 px */}
-        <div className='flex flex-wrap items-center justify-end gap-2'>
-          {!available && <NoData reason={isError ? 'ошибка запроса' : 'Home Assistant недоступен'} />}
-          <PeriodSwitch hours={period.hours} onChange={period.set} />
-          <Button
-            type='button'
-            size='icon'
-            variant='ghost'
-            className='size-6 rounded-full border border-border/70 text-muted-foreground hover:bg-muted/50'
-            disabled={!data}
-            onClick={() => setEditing((v) => !v)}
-            aria-pressed={editing}
-            aria-label={editing ? 'Готово — Deye Sun 6K' : 'Изменить вид плиток «Deye Sun 6K»'}
-          >
-            {editing ? <Check className='size-3.5' /> : <LayoutGrid className='size-3.5' />}
-          </Button>
-        </div>
+  const header = (
+    <div className='flex items-center justify-between gap-2 px-1'>
+      <h2 className='text-sm font-extrabold text-info'>Deye Sun 6K</h2>
+      {/* Переключатель периода — здесь, в строке заголовка карточки, а не в шапках групп: настройка одна на
+          всю карточку (три графика, спарклайны, макс./мин.), а в шапках групп и так плотно (две половины,
+          на телефоне строка уже на пределе). Здесь он в одну строку помещается и на 390 px */}
+      <div className='flex flex-wrap items-center justify-end gap-2'>
+        {!available && <NoData reason={isError ? 'ошибка запроса' : 'Home Assistant недоступен'} />}
+        <PeriodSwitch hours={period.hours} onChange={period.set} />
+        <Button
+          type='button'
+          size='icon'
+          variant='ghost'
+          className='size-6 rounded-full border border-border/70 text-muted-foreground hover:bg-muted/50'
+          disabled={!data}
+          onClick={() => setEditing((v) => !v)}
+          aria-pressed={editing}
+          aria-label={editing ? 'Готово — Deye Sun 6K' : 'Изменить вид плиток «Deye Sun 6K»'}
+        >
+          {editing ? <Check className='size-3.5' /> : <LayoutGrid className='size-3.5' />}
+        </Button>
       </div>
-
-      <div className={cn('space-y-2 transition-opacity', stale && 'opacity-60')} aria-busy={stale}>
-        <BatteryGroup {...groupProps} />
-        <LoadGroup {...groupProps} />
-        <NetGroup {...groupProps} />
-
-        <div className='@container'>
-          {editing ? (
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-              <SortableContext items={order} strategy={rectSortingStrategy}>
-                {smallTileGrid}
-              </SortableContext>
-            </DndContext>
-          ) : (
-            smallTileGrid
-          )}
-        </div>
-      </div>
-
+    </div>
+  )
+  const tiles = (
+    <div className='@container'>
+      {editing ? (
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+          <SortableContext items={order} strategy={rectSortingStrategy}>
+            {smallTileGrid}
+          </SortableContext>
+        </DndContext>
+      ) : (
+        smallTileGrid
+      )}
+    </div>
+  )
+  const dialog = (
+    <>
       {editTile && (
         <TileDialog
           b={editTile.b}
@@ -1018,6 +1021,31 @@ export function DeyeCard() {
           onClose={() => setEditTile(null)}
         />
       )}
+    </>
+  )
+  return {
+    header,
+    battery: <BatteryGroup {...groupProps} />,
+    load: <LoadGroup {...groupProps} />,
+    net: <NetGroup {...groupProps} />,
+    tiles,
+    dialog,
+    stale,
+  }
+}
+
+export function DeyeCard() {
+  const p = useDeyeParts()
+  return (
+    <section className='space-y-2 rounded-xl border p-2' aria-label='UNIVERSAL: Deye Sun 6K'>
+      {p.header}
+      <div className={cn('space-y-2 transition-opacity', p.stale && 'opacity-60')} aria-busy={p.stale}>
+        {p.battery}
+        {p.load}
+        {p.net}
+        {p.tiles}
+      </div>
+      {p.dialog}
     </section>
   )
 }

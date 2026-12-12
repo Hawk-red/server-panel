@@ -1,18 +1,15 @@
 import {
-  Cast,
+  Fan,
   Gamepad2,
-  RadioReceiver,
-  Volume2,
+  Speaker,
   Bluetooth,
   BellRing,
   Bot,
-  Container,
   HardDrive,
   House,
   PackageCheck,
   Cpu,
   DatabaseBackup,
-  Download,
   Globe,
   GitBranch,
   KeyRound,
@@ -29,10 +26,19 @@ import {
 } from 'lucide-react'
 import { MEDIA_TABS, MEDIA_TAB_TITLES, type MediaTab } from '@/lib/media-tabs'
 import { type NavLink, type SidebarData } from '../types'
+import { DeyeIcon, DockerIcon, QbittorrentIcon, SetTopBoxIcon, VolumeKnobIcon } from '../nav-icons'
 
 // Вкладки «Пульта» (/media-control?tab=…): UNIVERSAL — геймпад (несколько устройств кнопками), TV (Samsung) — телевизор,
-// MARANTZ — ресивер, UGOOS — Cast (Android TV), VOLUME — громкость. Раньше это были иконки в шапке страницы
-export const MEDIA_TAB_ICONS: Record<MediaTab, React.ElementType> = { universal: Gamepad2, samsung: Tv, marantz: RadioReceiver, ugoos: Cast, volume: Volume2 }
+// MARANTZ — колонка, UGOOS — ТВ-приставка, VOLUME — ручка громкости, Deye — солнце и батарея, TOWER — вентилятор
+export const MEDIA_TAB_ICONS: Record<MediaTab, React.ElementType> = {
+  universal: Gamepad2,
+  samsung: Tv,
+  marantz: Speaker,
+  ugoos: SetTopBoxIcon,
+  volume: VolumeKnobIcon,
+  deye: DeyeIcon,
+  tower: Fan,
+}
 const mediaTabItems: NavLink[] = MEDIA_TABS.map((t) => ({ id: t, title: MEDIA_TAB_TITLES[t], url: '/media-control', search: { tab: t }, icon: MEDIA_TAB_ICONS[t], color: 'text-volume' }))
 
 export const sidebarData: SidebarData = {
@@ -57,9 +63,9 @@ export const sidebarData: SidebarData = {
         { title: 'Медиа-серверы', url: '/media', icon: Music, color: 'text-volume' },
         { title: 'Умный дом', url: '/smarthome', icon: Lightbulb, color: 'text-brand', subtitle: 'SmartHome' },
         { title: 'Home Assistant', url: '/homeassistant', icon: House, color: 'text-brand' },
-        { title: 'Торренты', url: '/torrents', icon: Download, color: 'text-ok' },
+        { title: 'Торренты', url: '/torrents', icon: QbittorrentIcon, color: 'text-ok' },
         { title: 'AdGuard Home', url: '/adguard', icon: ShieldCheck, color: 'text-ok' },
-        { title: 'Docker', url: '/docker', icon: Container, color: 'text-info' },
+        { title: 'Docker', url: '/docker', icon: DockerIcon, color: 'text-info' },
         { title: 'Локальный AI', url: '/ai', icon: Sparkles, color: 'text-brand' },
         { title: 'Сайты и API', url: '/sites', icon: Globe, color: 'text-indigo' },
         { title: 'Telegram-боты', url: '/telegram', icon: Bot, color: 'text-volume' },
