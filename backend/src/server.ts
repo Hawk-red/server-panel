@@ -23,6 +23,7 @@ import { ugoosRoutes } from './routes/ugoos.js'
 import { universalRoutes } from './routes/universal.js'
 import { ledRoutes } from './routes/led.js'
 import { deyeRoutes } from './routes/deye.js'
+import { towerRoutes } from './routes/tower.js'
 import { startLive, stopLive } from './services/smarthome.js'
 import { accessRoutes } from './routes/access.js'
 import { auditRoutes } from './routes/audit.js'
@@ -130,6 +131,7 @@ await app.register(ugoosRoutes)
 await app.register(universalRoutes)
 await app.register(ledRoutes)
 await app.register(deyeRoutes)
+await app.register(towerRoutes)
 // Манифест PWA (без входа) — до статики: перекрывает одноимённый файл из сборки фронта
 await app.register(manifestRoutes)
 

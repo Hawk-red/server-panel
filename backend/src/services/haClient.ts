@@ -569,3 +569,102 @@ export async function readDeyeStates(opts: { url: string; token: string }): Prom
     throw kindOf(e)
   }
 }
+
+// ---------- очиститель воздуха TOWER / Electrolux Pure A9 через Home Assistant («Универсальный» → карточка «TOWER») ----------
+// Интеграция electrolux (появилась в HA Core 2026.12, quality scale Bronze) заводит только эти 5 сущностей —
+// нет ни влажности, ни температуры, ни отдельного статуса качества воздуха (см. docs/universal-tab.md).
+// Как у LED-ленты: разрешены ровно эти entity_id, а не весь домен fan/sensor целиком.
+// sensor.wellbeing_tower_humidity/_temp — из ОТДЕЛЬНОЙ неофициальной интеграции wellbeing (custom_component
+// JohNan/homeassistant-wellbeing, тот же физический прибор TOWER/Pure A9, но другая платформа в HA, см.
+// docs/universal-tab.md) — официальная electrolux эти два показания не отдаёт вообще (Bronze quality scale).
+// Только чтение, управление по-прежнему только через fan.tower_fan (официальная интеграция)
+export const TOWER_ENTITIES = [
+  'fan.tower_fan',
+  'sensor.tower_pm1',
+  'sensor.tower_pm2_5',
+  'sensor.tower_pm10',
+  'sensor.tower_volatile_organic_compounds_parts',
+  'sensor.wellbeing_tower_humidity',
+  'sensor.wellbeing_tower_temp',
+] as const
+export const TOWER_SERVICES: Record<string, readonly string[]> = {
+  fan: ['turn_on', 'turn_off', 'set_percentage', 'set_preset_mode'],
+}
+const TOWER_SERVICE_PARAMS: Record<string, readonly string[]> = {
+  'fan.set_percentage': ['percentage'],
+  'fan.set_preset_mode': ['preset_mode'],
+}
+
+export type TowerState = { entityId: string; state: string; attributes: Record<string, unknown> }
+
+/** Текущее состояние вентилятора и трёх сенсоров TOWER — одно чтение /api/states, отфильтрованное до этих 5 id */
+export async function readTowerStates(opts: { url: string; token: string }): Promise<TowerState[]> {
+  if (!opts.token) throw new HaError('no-token', 'Токен Home Assistant не задан')
+  try {
+    const list = await getJson(parseBase(opts.url), '/api/states', opts.token)
+    const wanted = new Set<string>(TOWER_ENTITIES)
+    return (Array.isArray(list) ? list : [])
+      .map(rec)
+      .filter((r) => typeof r.entity_id === 'string' && wanted.has(r.entity_id))
+      .map((r) => ({ entityId: r.entity_id as string, state: typeof r.state === 'string' ? r.state : 'unknown', attributes: rec(r.attributes) }))
+  } catch (e) {
+    throw kindOf(e)
+  }
+}
+
+export type TowerHistoryPoint = { ts: number; value: number }
+export type TowerHistorySeries = { entityId: string; points: TowerHistoryPoint[] }
+
+/** История показаний через HA REST /api/history/period — то же, что сам HA рисует на графике сущности.
+ *  Recorder на этом сервере работает в режиме по умолчанию (в configuration.yaml нет секции recorder: с
+ *  исключениями — проверено напрямую по home-assistant_v2.db, см. docs/universal-tab.md), поэтому история
+ *  TOWER-сенсоров уже пишется без дополнительной настройки HA. Используется только для мини-графика
+ *  (Sparkline) в карточке TOWER — текущие значения по-прежнему из readTowerStates/api/states, это отдельный
+ *  запрос. minimal_response — у HA экономии ради entity_id/attributes есть только у ПЕРВОЙ точки каждого
+ *  ряда, у остальных — только state+last_changed, поэтому entityId ряда берём из первой записи (с запасным
+ *  вариантом — по порядковому номеру в entityIds, если HA вдруг вернёт ряд пустым). */
+export async function readTowerHistory(opts: { url: string; token: string; entityIds: readonly string[]; hours: number }): Promise<TowerHistorySeries[]> {
+  if (!opts.token) throw new HaError('no-token', 'Токен Home Assistant не задан')
+  if (opts.entityIds.length === 0) return []
+  try {
+    const since = new Date(Date.now() - opts.hours * 3600_000).toISOString()
+    const path = `/api/history/period/${encodeURIComponent(since)}?filter_entity_id=${opts.entityIds.map(encodeURIComponent).join(',')}&minimal_response&no_attributes`
+    const list = await getJson(parseBase(opts.url), path, opts.token)
+    if (!Array.isArray(list)) return []
+    return list.map((seriesRaw, i) => {
+      const entries = (Array.isArray(seriesRaw) ? seriesRaw : []).map(rec)
+      const entityId = typeof entries[0]?.entity_id === 'string' ? (entries[0].entity_id as string) : (opts.entityIds[i] ?? '')
+      const points: TowerHistoryPoint[] = []
+      for (const e of entries) {
+        const value = Number(e.state)
+        const ts = typeof e.last_changed === 'string' ? Date.parse(e.last_changed) : NaN
+        if (Number.isFinite(value) && Number.isFinite(ts)) points.push({ ts, value })
+      }
+      return { entityId, points }
+    })
+  } catch (e) {
+    throw kindOf(e)
+  }
+}
+
+export type TowerServiceApi = (opts: { url: string; token: string; domain: string; service: string; entityId: string; data?: Record<string, unknown> }) => Promise<void>
+
+/** Вызов сервиса для fan.tower_fan. Разрешены только сервисы из TOWER_SERVICES и ровно эта сущность (тот же приём, что у liveLedService) */
+export const liveTowerService: TowerServiceApi = async ({ url, token, domain, service, entityId, data }) => {
+  if (!token) throw new HaError('no-token', 'Токен Home Assistant не задан')
+  const allowed = (TOWER_SERVICES as Record<string, readonly string[] | undefined>)[domain]
+  if (!allowed?.includes(service) || entityId !== 'fan.tower_fan' || domainOf(entityId) !== domain) {
+    throw new HaError('error', 'Это действие нельзя выполнить из панели')
+  }
+  if (data) {
+    const allowedParams = TOWER_SERVICE_PARAMS[`${domain}.${service}`] ?? []
+    if (Object.keys(data).some((k) => !allowedParams.includes(k))) {
+      throw new HaError('error', 'Это действие нельзя выполнить из панели')
+    }
+  }
+  try {
+    await getJson(parseBase(url), `/api/services/${domain}/${service}`, token, { method: 'POST', body: { entity_id: entityId, ...data }, timeout: CONTROL_TIMEOUT_MS })
+  } catch (e) {
+    throw kindOf(e)
+  }
+}
