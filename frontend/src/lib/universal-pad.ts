@@ -16,10 +16,10 @@ export type UniCatalog = {
   scenes: { command: string; title: string; color: SceneColor; icon: SceneIcon; available: boolean }[]
   switches: { command: string; title: string; group: string; available: boolean }[]
 }
-/** Столбцы пульта: слева Samsung (телевизор и сцены), справа Marantz (ресивер); каждый правится отдельно */
-export const UNI_COLUMNS = ['tv', 'receiver'] as const
+/** Столбцы пульта: TV (телевизор), MARANTZ (ресивер), Выключатели (свет и розетки «Умного дома»); каждый правится отдельно */
+export const UNI_COLUMNS = ['tv', 'receiver', 'switches'] as const
 export type UniColumn = (typeof UNI_COLUMNS)[number]
-export const UNI_COLUMN_TITLE: Record<UniColumn, string> = { tv: 'TV', receiver: 'MARANTZ' }
+export const UNI_COLUMN_TITLE: Record<UniColumn, string> = { tv: 'TV', receiver: 'MARANTZ', switches: 'Выключатели' }
 export type UniColumnData = { buttons: UniButtonView[]; defaults: UniButton[]; isDefault: boolean }
 export type UniData = { columns: Record<UniColumn, UniColumnData>; catalog: UniCatalog; max: number }
 

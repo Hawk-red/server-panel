@@ -50,7 +50,7 @@ before(async () => {
   db.db.prepare("UPDATE smart_devices SET hidden = 1 WHERE ha_device_id = 'd-hidden'").run()
 })
 beforeEach(() => {
-  for (const k of [uni.SETTING_KEY, uni.MIGRATED_KEY, uni.SWITCHES_KEY, uni.COLUMN_KEY.tv, uni.COLUMN_KEY.receiver]) st.setSetting(k, null)
+  for (const k of [uni.SETTING_KEY, uni.MIGRATED_KEY, uni.SWITCHES_KEY, uni.SWITCHES_MOVED_KEY, uni.COLUMN_KEY.tv, uni.COLUMN_KEY.receiver, uni.COLUMN_KEY.switches]) st.setSetting(k, null)
   st.setSetting(rr.SETTING_KEY, {})
   st.setSetting(tr.SETTING_KEY, {})
   uni.setInputsSource(() => null)
@@ -66,7 +66,7 @@ describe('наборы по умолчанию', () => {
     const d = uni.getButtons('tv')
     assert.equal(uni.isDefault('tv'), true)
     assert.deepEqual(d, uni.defaults('tv'))
-    assert.deepEqual([...new Set(d.map((b) => b.source))], ['tv', 'switch'])
+    assert.deepEqual([...new Set(d.map((b) => b.source))], ['tv'])
     const cmds = d.map((b) => b.command)
     for (const c of ['power', 'vol-up', 'vol-down', 'mute', 'source', 'p-up', 'p-down', 'nav-up', 'nav-down', 'nav-left', 'nav-right', 'enter', 'return', 'exit', 'menu', 'info', 'play', 'pause']) {
       assert.ok(cmds.includes(c), `ТВ ${c}`)
@@ -116,13 +116,14 @@ describe('перенос прежнего общего списка', () => {
     btn({ id: 'sc-1', source: 'scene', command: SCENE, label: 'Кино', icon: 'sparkles', color: 'green' }),
     btn({ id: 'av-vol', source: 'receiver', command: 'vol-up', label: 'Громче', icon: 'volume', color: 'green' }),
   ]
-  it('ТВ и сцены уходят влево, ресивер — вправо, порядок и вид сохраняются', () => {
+  it('ТВ и сцены уходят влево, ресивер — вправо, порядок и вид сохраняются; дописанные выключатели — в switches', () => {
     st.setSetting(uni.SETTING_KEY, old)
-    assert.deepEqual(uni.getButtons('tv').map((b) => b.id), withSwitches('tv-power', 'sc-1'))
+    assert.deepEqual(uni.getButtons('tv').map((b) => b.id), ['tv-power', 'sc-1'])
+    assert.deepEqual(uni.getButtons('switches').map((b) => b.id), ['sw-tv-socket', 'sw-balcon', 'sw-lamp'])
     assert.deepEqual(uni.getButtons('receiver').map((b) => b.id), ['av-mute', 'av-vol'])
     assert.deepEqual(uni.getButtons('tv')[1], old[2])
-    // ничего не потеряли: все прежние плитки на месте (плюс три дописанных выключателя)
-    assert.equal(uni.getButtons('tv').filter((b) => b.source !== 'switch').length + uni.getButtons('receiver').length, old.length)
+    // ничего не потеряли: все прежние плитки на месте
+    assert.equal(uni.getButtons('tv').length + uni.getButtons('receiver').length, old.length)
     assert.equal(uni.isDefault('tv'), false)
     assert.equal(uni.isDefault('receiver'), false)
   })
@@ -139,7 +140,8 @@ describe('перенос прежнего общего списка', () => {
   })
   it('в прежнем списке мусор — переносится только годное', () => {
     st.setSetting(uni.SETTING_KEY, [old[0], 'мусор', { id: 'bad' }, old[1]])
-    assert.deepEqual(uni.getButtons('tv').map((b) => b.id), withSwitches('tv-power'))
+    assert.deepEqual(uni.getButtons('tv').map((b) => b.id), ['tv-power'])
+    assert.deepEqual(uni.getButtons('switches').map((b) => b.id), ['sw-tv-socket', 'sw-balcon', 'sw-lamp'])
     assert.deepEqual(uni.getButtons('receiver').map((b) => b.id), ['av-mute'])
   })
 })
@@ -216,10 +218,21 @@ describe('проверка списка при сохранении', () => {
     assert.equal(uni.setButtons('tv', []).ok, true)
     assert.deepEqual(uni.getButtons('tv'), [])
   })
-  it('испорченная настройка не ломает страницу: негодные записи просто выпадают', () => {
+  it('испорченная настройка не ломает страницу: записи неправильной формы выпадают', () => {
     st.setSetting(uni.MIGRATED_KEY, true)
     st.setSetting(uni.COLUMN_KEY.tv, [btn({ id: 'ok-1' }), { id: 'bad' }, 'мусор', btn({ id: 'ok-2', source: 'scene', command: 'scene.нет' })])
-    assert.deepEqual(uni.getButtons('tv').map((b) => b.id), withSwitches('ok-1'))
+    assert.deepEqual(uni.getButtons('tv').map((b) => b.id), ['ok-1', 'ok-2'])
+    assert.deepEqual(uni.getButtons('switches').map((b) => b.id), ['sw-tv-socket', 'sw-balcon', 'sw-lamp'])
+  })
+  it('сцена/выключатель, временно пропавшие из HA, остаются неактивной плиткой, а не исчезают (выключатель — уже в switches)', () => {
+    st.setSetting(uni.MIGRATED_KEY, true)
+    st.setSetting(uni.COLUMN_KEY.tv, [btn({ id: 'sc-missing', source: 'scene', command: 'scene.нет' }), btn({ id: 'sw-missing', source: 'switch', command: 'switch.нет' })])
+    assert.deepEqual(uni.getButtons('tv').map((b) => b.id), ['sc-missing'])
+    assert.deepEqual(uni.getButtons('switches').map((b) => b.id), withSwitches('sw-missing'))
+    const tvView = uni.view('tv')
+    assert.deepEqual(tvView.find((b) => b.id === 'sc-missing'), { ...btn({ id: 'sc-missing', source: 'scene', command: 'scene.нет' }), resolved: null, title: 'scene.нет', available: false })
+    const swView = uni.view('switches')
+    assert.equal(swView.find((b) => b.id === 'sw-missing')?.resolved, null)
   })
 })
 
@@ -256,36 +269,41 @@ describe('выключатели «Умного дома» на пульте', (
     assert.ok(!list.some((x) => x.command === HIDDEN_SW))
     for (const x of list) assert.equal(uni.isButton('switch', x.command), true, x.command)
   })
-  it('три плитки есть в наборе по умолчанию левого столбца, в конце и с рабочими сущностями', () => {
-    const d = uni.defaults('tv')
-    assert.deepEqual(d.slice(-3).map((b) => b.id), ['sw-tv-socket', 'sw-balcon', 'sw-lamp'])
-    assert.deepEqual(d.slice(-3).map((b) => b.command), [SOCKET, BALCON, LAMP])
-    assert.deepEqual(d.slice(-3).map((b) => b.label), ['Розетка ТВ', 'Балкон', 'Лампа'])
-    for (const b of d.slice(-3)) assert.equal(uni.isButton('switch', b.command), true, b.command)
+  it('три плитки есть в наборе по умолчанию столбца switches, с рабочими сущностями', () => {
+    const d = uni.defaults('switches')
+    assert.deepEqual(d.map((b) => b.id), ['sw-tv-socket', 'sw-balcon', 'sw-lamp'])
+    assert.deepEqual(d.map((b) => b.command), [SOCKET, BALCON, LAMP])
+    assert.deepEqual(d.map((b) => b.label), ['Розетка ТВ', 'Балкон', 'Лампа'])
+    for (const b of d) assert.equal(uni.isButton('switch', b.command), true, b.command)
     assert.equal(d.filter((b) => b.source === 'switch').length, 3)
+    assert.equal(uni.defaults('tv').some((b) => b.source === 'switch'), false) // в tv их больше нет
   })
-  it('разовое дополнение: три плитки дописываются в конец сохранённого набора, остальное не трогается', () => {
+  it('разовое дополнение + перенос: три плитки в итоге оказываются в столбце switches, «tv» не растёт', () => {
     const mine = [btn({ id: 'my-1' }), btn({ id: 'my-2', source: 'receiver', command: 'mute', label: 'Тихо', icon: 'volume', color: 'slate' })]
     st.setSetting(uni.MIGRATED_KEY, true)
     st.setSetting(uni.COLUMN_KEY.tv, mine)
-    assert.deepEqual(uni.getButtons('tv').map((b) => b.id), ['my-1', 'my-2', 'sw-tv-socket', 'sw-balcon', 'sw-lamp'])
-    assert.deepEqual(uni.getButtons('tv').slice(0, 2), mine) // прежние плитки и порядок на месте
+    assert.deepEqual(uni.getButtons('tv'), mine) // addSwitches() дописывает их в tv, moveSwitchesOut() сразу переносит в switches
+    assert.deepEqual(uni.getButtons('switches').map((b) => b.id), ['sw-tv-socket', 'sw-balcon', 'sw-lamp'])
     assert.equal(st.getSetting(uni.SWITCHES_KEY, false), true)
+    assert.equal(st.getSetting(uni.SWITCHES_MOVED_KEY, false), true)
   })
-  it('дополнение одноразовое: повтор ничего не меняет, удалённую плитку не возвращает', () => {
+  it('перенос одноразовый: повтор ничего не меняет, удалённую из switches плитку не возвращает', () => {
     st.setSetting(uni.MIGRATED_KEY, true)
     st.setSetting(uni.COLUMN_KEY.tv, [btn({ id: 'my-1' })])
     const first = uni.getButtons('tv').map((b) => b.id)
     assert.deepEqual(uni.getButtons('tv').map((b) => b.id), first) // идемпотентно
-    uni.setButtons('tv', uni.getButtons('tv').filter((b) => b.id !== 'sw-lamp'))
-    assert.deepEqual(uni.getButtons('tv').map((b) => b.id), ['my-1', 'sw-tv-socket', 'sw-balcon'])
+    assert.deepEqual(uni.getButtons('switches').map((b) => b.id), ['sw-tv-socket', 'sw-balcon', 'sw-lamp'])
+    uni.setButtons('switches', uni.getButtons('switches').filter((b) => b.id !== 'sw-lamp'))
+    assert.deepEqual(uni.getButtons('switches').map((b) => b.id), ['sw-tv-socket', 'sw-balcon'])
+    assert.deepEqual(uni.getButtons('tv').map((b) => b.id), ['my-1']) // tv не пострадал
   })
-  it('уже стоящие плитки не дублируются', () => {
+  it('уже стоящие плитки не дублируются и переезжают в switches как есть', () => {
     st.setSetting(uni.MIGRATED_KEY, true)
     st.setSetting(uni.COLUMN_KEY.tv, [sw({ id: 'sw-balcon', command: BALCON, label: 'Балкон' })])
-    const ids = uni.getButtons('tv').map((b) => b.id)
+    const ids = uni.getButtons('switches').map((b) => b.id)
     assert.deepEqual(ids, ['sw-balcon', 'sw-tv-socket', 'sw-lamp'])
     assert.equal(new Set(ids).size, ids.length)
+    assert.deepEqual(uni.getButtons('tv'), []) // в tv был только этот выключатель — теперь пусто, не default
   })
   it('столбец, которого владелец не трогал, остаётся набором по умолчанию', () => {
     assert.equal(uni.isDefault('tv'), true)

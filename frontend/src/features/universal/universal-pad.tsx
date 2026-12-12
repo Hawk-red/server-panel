@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import { uniRepeatable, uniStatus, uniSwitchState, type DeviceState, type UniButtonView } from '@/lib/universal-pad'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { StatusText } from '@/components/status-text'
 import { SCENE_BG, SCENE_ICON } from '@/features/smarthome/scene-style'
 import { buzz, useHoldButton } from '@/features/receiver/use-hold'
 
@@ -22,10 +23,10 @@ export function UniTile({ b, st, editing, busy = false, onPress, onEdit, onRemov
   const Icon = SCENE_ICON[b.icon] ?? SCENE_ICON.sparkles
   const repeat = !editing && status.enabled && uniRepeatable(b)
   const hold = useHoldButton(() => onPress(b))
-  // Выключатель: включён — плитка залита цветом, выключен — приглушена, недоступен — серая (как у остальных неактивных)
+  // Выключатель: включён — плитка залита цветом, выключен/недоступен — приглушена (как у остальных неактивных)
   const sw = b.source === 'switch' ? uniSwitchState(b, st) : null
   const swOn = sw === 'on'
-  const swOff = sw === 'off' || sw === 'unknown'
+  const swOff = sw === 'off' || sw === 'unknown' || sw === 'unavailable'
   const pressable = status.enabled && !busy
   const title = editing
     ? `${b.label}: ${b.title}`
@@ -48,7 +49,7 @@ export function UniTile({ b, st, editing, busy = false, onPress, onEdit, onRemov
         title={title}
         style={{ touchAction: 'manipulation' }}
         className={cn(
-          'flex h-full min-h-24 w-full flex-col justify-between gap-2 rounded-2xl p-3 text-left text-white shadow-sm transition-transform duration-100 select-none',
+          'flex h-full min-h-20 w-full flex-col justify-between gap-1.5 rounded-2xl p-2 text-left text-white shadow-sm transition-transform duration-100 select-none',
           'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none',
           status.enabled || editing ? SCENE_BG[b.color] : 'bg-muted text-muted-foreground',
           // выключенный выключатель — приглушённая плитка (контраст текста сохраняется: тёмный на светлом)
@@ -68,19 +69,16 @@ export function UniTile({ b, st, editing, busy = false, onPress, onEdit, onRemov
               }
         }
       >
-        <span className={cn('flex size-8 items-center justify-center rounded-full', (status.enabled || editing) && !swOff ? 'bg-white/20' : 'bg-foreground/10')}>
+        <span className={cn('flex size-7 items-center justify-center rounded-full', (status.enabled || editing) && !swOff ? 'bg-white/20' : 'bg-foreground/10')}>
           {busy ? <Loader2 className='size-4 animate-spin' aria-hidden /> : <Icon className='size-4' aria-hidden />}
         </span>
         <span className='flex min-w-0 flex-col gap-0.5'>
           <span className='line-clamp-2 text-base leading-tight font-semibold break-words'>{b.label}</span>
         </span>
       </button>
-      {sw && !editing && (
-        <span
-          className={cn('absolute end-1.5 top-1.5 size-2.5 rounded-full ring-2 ring-background', !status.enabled ? 'bg-red-500' : swOn ? 'bg-emerald-400' : 'bg-white/50')}
-          aria-hidden
-        />
-      )}
+      {/* Статус выключателя: тот же общий бейдж ON/OFF, что и у статуса связи капсулы громкости
+          (StatusText) — единый вид по всей странице «Медиа», без своей плашки-фона */}
+      {sw && !editing && <StatusText on={swOn} className='absolute end-1.5 top-1.5' />}
       {editing && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -120,7 +118,7 @@ export function UniversalPad({ buttons, st, editing, busy, onPress, onEdit, onRe
   // Число столбцов — по ширине самого блока, а не экрана: половина пульта уже, чем весь столбец
   return (
     <div className='@container'>
-      <div className='grid grid-cols-2 gap-3 @[26rem]:grid-cols-3 @[42rem]:grid-cols-4'>
+      <div className='grid grid-cols-2 gap-2 @[26rem]:grid-cols-3 @[42rem]:grid-cols-4'>
         {buttons.map((b) => {
           const node = <UniTile key={b.id} b={b} st={st} editing={editing} busy={Boolean(b.resolved && busy?.has(b.resolved))} onPress={onPress} onEdit={onEdit} onRemove={onRemove} />
           return wrap ? <div key={b.id}>{wrap(b, node)}</div> : node

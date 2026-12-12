@@ -2,9 +2,10 @@ import type { FastifyInstance } from 'fastify'
 import { audit } from '../audit.js'
 import { requireAuth } from '../auth.js'
 import { loadInputs } from '../services/receiver.js'
+import { maybeSyncHa } from '../services/smarthome.js'
 import * as uni from '../services/universalRemote.js'
 
-// Универсальный пульт: только состав и порядок плиток двух столбцов. Сами команды уходят прежними маршрутами
+// Универсальный пульт: только состав и порядок плиток трёх столбцов (tv/receiver/switches). Сами команды уходят прежними маршрутами
 // (/api/receiver/command, /api/tv/key, /api/smarthome/ha/scene) со своими белыми списками и лимитами.
 export async function universalRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAuth)
@@ -12,11 +13,16 @@ export async function universalRoutes(app: FastifyInstance) {
   const columnParams = { type: 'object', required: ['column'], properties: { column: { type: 'string', enum: [...uni.COLUMNS] } } } as const
 
   const column = (c: uni.UniColumn) => ({ buttons: uni.view(c), defaults: uni.defaults(c), isDefault: uni.isDefault(c) })
-  const payload = () => ({ columns: { tv: column('tv'), receiver: column('receiver') }, catalog: uni.catalog(), max: uni.MAX_BUTTONS })
+  const payload = () => ({ columns: { tv: column('tv'), receiver: column('receiver'), switches: column('switches') }, catalog: uni.catalog(), max: uni.MAX_BUTTONS })
 
   app.get('/api/universal/remote', async () => {
     // Набор по умолчанию правого столбца — живые входы ресивера; чтение кэшируется на минуту, ошибку глушим
     await loadInputs().catch(() => [])
+    // Актуализировать реестр «Умного дома» (как на /smarthome/devices) — без этого плитки-выключатели,
+    // помеченные ha_missing после сбоя/перезапуска HA, зависали серыми навсегда: страница «Умный дом»
+    // сама себя подлечивает при каждом опросе, а здесь ничего её не дёргало, если выключателей на пульте
+    // не осталось доступных (useSwitches на фронте выключен при пустом списке resolved-сущностей)
+    maybeSyncHa()
     return payload()
   })
 

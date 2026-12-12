@@ -9,7 +9,7 @@ const RESOLVED: Record<string, string> = {
   'tv-down': 'KEY_DOWN', 'tv-return': 'KEY_RETURN', 'tv-exit': 'KEY_EXIT', 'tv-menu': 'KEY_MENU', 'tv-info': 'KEY_INFO', 'tv-play': 'KEY_PLAY', 'tv-pause': 'KEY_PAUSE',
   'av-power': 'PWTOGGLE', 'av-vol-up': 'MVUP', 'av-vol-down': 'MVDOWN', 'av-mute': 'MUTOGGLE',
   'av-in-tv': 'SITV', 'av-in-satcbl': 'SISAT/CBL', 'av-in-mplay': 'SIMPLAY',
-  'av-sm-movie': 'MSMOVIE', 'av-sm-music': 'MSMUSIC', 'av-sm-game': 'MSGAME', 'av-sm-pure': 'MSPURE DIRECT',
+  'av-sm-movie': 'MSMOVIE', 'av-sm-music': 'MSMUSIC', 'av-sm-game': 'MSGAME', 'av-sm-pure': 'MSPURE DIRECT', 'av-sm-mch': 'MSMCH STEREO',
   'av-ss-1': 'MSQUICK1', 'av-ss-2': 'MSQUICK2', 'av-ss-3': 'MSQUICK3', 'av-ss-4': 'MSQUICK4',
   'uni-1': 'scene.tv_on',
   'sw-tv-socket': 'switch.tv_marantz_sonoff_1000d31d6d',
@@ -67,6 +67,7 @@ export const UNI_RECEIVER: UniButtonView[] = [
   b('av-sm-music', 'receiver', 'sm-music', 'Music', 'radio', 'violet'),
   b('av-sm-game', 'receiver', 'sm-game', 'Game', 'gamepad', 'orange'),
   b('av-sm-pure', 'receiver', 'sm-pure', 'Pure Direct', 'sparkles', 'emerald'),
+  b('av-sm-mch', 'receiver', 'sm-mch', 'MCH Stereo', 'sparkles', 'magenta'),
   b('av-ss-1', 'receiver', 'ss-1', 'Быстрый 1', 'sparkles', 'cyan'),
   b('av-ss-2', 'receiver', 'ss-2', 'Быстрый 2', 'sparkles', 'cyan'),
   b('av-ss-3', 'receiver', 'ss-3', 'Быстрый 3', 'sparkles', 'cyan'),
@@ -75,10 +76,14 @@ export const UNI_RECEIVER: UniButtonView[] = [
 
 const strip = (list: UniButtonView[]): UniButton[] => list.map(({ id, source, command, label, icon, color }) => ({ id, source, command, label, icon, color }))
 
+/** Столбец «Выключатели»: те же три плитки, что раньше были дописаны в конец TV */
+export const UNI_SWITCHES: UniButtonView[] = UNI_TV.filter((x) => x.source === 'switch')
+
 export const UNI_DATA: UniData = {
   columns: {
     tv: { buttons: UNI_TV, defaults: strip(UNI_TV.slice(0, 18)), isDefault: false },
     receiver: { buttons: UNI_RECEIVER, defaults: strip(UNI_RECEIVER), isDefault: true },
+    switches: { buttons: UNI_SWITCHES, defaults: strip(UNI_SWITCHES), isDefault: true },
   },
   max: 48,
   catalog: {

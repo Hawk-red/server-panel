@@ -1,8 +1,9 @@
-// Универсальный пульт («Медиа» → вкладка «Универсальный»): два столбца крупных плиток — Samsung (телевизор, сцены
-// и выключатели) и Marantz (ресивер). Каждый столбец хранится отдельно (universal.remote.tv и universal.remote.receiver) и правится
-// независимо. Новых способов управления нет: кнопка ссылается на кнопку уже существующего экранного пульта (её команду
-// решают привязки receiver.remote / tv.remote), на сцену панели либо на выключатель «Умного дома» (switch/light из его
-// белого списка), а исполняют их прежние маршруты со своими белыми списками, лимитами и журналом.
+// Универсальный пульт («Медиа» → вкладка «Универсальный»): три столбца крупных плиток — Samsung (телевизор и сцены),
+// Marantz (ресивер) и Выключатели («Умный дом», раньше были внутри Samsung). Каждый столбец хранится отдельно
+// (universal.remote.tv / .receiver / .switches) и правится независимо. Новых способов управления нет: кнопка
+// ссылается на кнопку уже существующего экранного пульта (её команду решают привязки receiver.remote / tv.remote),
+// на сцену панели либо на выключатель «Умного дома» (switch/light из его белого списка), а исполняют их прежние
+// маршруты со своими белыми списками, лимитами и журналом.
 import { getSetting, setSetting } from '../settings.js'
 import { SCENE_COLORS, SCENE_ICONS, type SceneColor, type SceneIcon } from './smarthomeScenes.js'
 import * as receiverRemote from './receiverRemote.js'
@@ -18,10 +19,10 @@ export const MIGRATED_KEY = 'universal.remote.migrated'
 export const SWITCHES_KEY = 'universal.remote.switches-added'
 export const MAX_BUTTONS = 48
 
-export const COLUMNS = ['tv', 'receiver'] as const
+export const COLUMNS = ['tv', 'receiver', 'switches'] as const
 export type UniColumn = (typeof COLUMNS)[number]
-export const COLUMN_KEY: Record<UniColumn, string> = { tv: 'universal.remote.tv', receiver: 'universal.remote.receiver' }
-export const COLUMN_TITLE: Record<UniColumn, string> = { tv: 'Samsung', receiver: 'Marantz' }
+export const COLUMN_KEY: Record<UniColumn, string> = { tv: 'universal.remote.tv', receiver: 'universal.remote.receiver', switches: 'universal.remote.switches' }
+export const COLUMN_TITLE: Record<UniColumn, string> = { tv: 'Samsung', receiver: 'Marantz', switches: 'Выключатели' }
 export const isColumn = (v: unknown): v is UniColumn => typeof v === 'string' && (COLUMNS as readonly string[]).includes(v)
 
 export type UniSource = 'receiver' | 'tv' | 'scene' | 'switch'
@@ -70,6 +71,7 @@ const AV_TAIL: UniButton[] = [
   b('av-sm-music', 'receiver', 'sm-music', 'Music', 'radio', 'violet'),
   b('av-sm-game', 'receiver', 'sm-game', 'Game', 'gamepad', 'orange'),
   b('av-sm-pure', 'receiver', 'sm-pure', 'Pure Direct', 'sparkles', 'emerald'),
+  b('av-sm-mch', 'receiver', 'sm-mch', 'MCH Stereo', 'sparkles', 'magenta'),
   b('av-ss-1', 'receiver', 'ss-1', 'Быстрый 1', 'sparkles', 'cyan'),
   b('av-ss-2', 'receiver', 'ss-2', 'Быстрый 2', 'sparkles', 'cyan'),
   b('av-ss-3', 'receiver', 'ss-3', 'Быстрый 3', 'sparkles', 'cyan'),
@@ -118,7 +120,8 @@ export const SWITCH_TILES: UniButton[] = [
   b('sw-lamp', 'switch', 'switch.sonoff_sonoff_100094626b_2', 'Лампа', 'lightbulb', 'brown'),
 ]
 
-export const defaults = (column: UniColumn): UniButton[] => (column === 'tv' ? [...TV_DEFAULTS, ...SWITCH_TILES] : [...AV_HEAD, ...inputDefaults(), ...AV_TAIL])
+export const defaults = (column: UniColumn): UniButton[] =>
+  column === 'tv' ? [...TV_DEFAULTS] : column === 'switches' ? [...SWITCH_TILES] : [...AV_HEAD, ...inputDefaults(), ...AV_TAIL]
 
 // ---------- справочник: что вообще можно положить на пульт ----------
 const bindings = (source: 'receiver' | 'tv') => (source === 'receiver' ? receiverRemote.getBindings() : tvRemote.getBindings())
@@ -198,6 +201,18 @@ const clean = (v: unknown): UniButton[] => {
   return out
 }
 
+/** То же самое, но без живой проверки isButton — см. комментарий у parseButton. Для обычного чтения
+ *  (getButtons/view), а не для разбора данных, которые пользователь только что сам выбрал (setButtons). */
+const cleanStored = (v: unknown): UniButton[] => {
+  const raw = Array.isArray(v) ? v : []
+  const out: UniButton[] = []
+  for (const item of raw) {
+    const r = parseButton(item, out, false)
+    if (r.ok) out.push(r.value)
+  }
+  return out
+}
+
 /** Перенос прежнего общего списка в два столбца: телевизор и сцены — налево, ресивер — направо. Делается один раз */
 export function migrate(): void {
   if (getSetting<boolean>(MIGRATED_KEY, false)) return
@@ -223,28 +238,57 @@ export function addSwitches(): void {
   setSetting(SWITCHES_KEY, true)
 }
 
+/** Разовый перенос: плитки-выключатели (source === 'switch'), уже стоящие в столбце tv (своей
+ *  рукой владельца или прежней addSwitches()), переезжают в отдельный столбец switches —
+ *  ровно как есть, с текущими подписями/цветами/значками/entity_id, без каких-либо изменений. */
+export const SWITCHES_MOVED_KEY = 'universal.remote.switches-moved'
+export function moveSwitchesOut(): void {
+  if (getSetting<boolean>(SWITCHES_MOVED_KEY, false)) return
+  const tvRaw = getSetting<unknown>(COLUMN_KEY.tv, null)
+  if (Array.isArray(tvRaw)) {
+    const list = cleanStored(tvRaw)
+    const moving = list.filter((x) => x.source === 'switch')
+    if (moving.length > 0) {
+      setSetting(COLUMN_KEY.tv, list.filter((x) => x.source !== 'switch'))
+      const existingRaw = getSetting<unknown>(COLUMN_KEY.switches, null)
+      const existing = Array.isArray(existingRaw) ? cleanStored(existingRaw) : []
+      const known = new Set(existing.map((x) => x.id))
+      setSetting(COLUMN_KEY.switches, [...existing, ...moving.filter((x) => !known.has(x.id))])
+    }
+  }
+  setSetting(SWITCHES_MOVED_KEY, true)
+}
+
 export function getButtons(column: UniColumn): UniButton[] {
   migrate()
   addSwitches()
+  moveSwitchesOut()
   const stored = getSetting<unknown>(COLUMN_KEY[column], null)
-  return stored === null ? defaults(column) : clean(stored)
+  return stored === null ? defaults(column) : cleanStored(stored)
 }
 export const view = (column: UniColumn): UniButtonView[] => getButtons(column).map((x) => ({ ...x, ...resolve(x) }))
 export function isDefault(column: UniColumn): boolean {
   migrate()
   addSwitches()
+  moveSwitchesOut()
   return getSetting<unknown>(COLUMN_KEY[column], null) === null
 }
 
 export function resetButtons(column: UniColumn): UniButton[] {
   migrate()
   addSwitches()
+  moveSwitchesOut()
   setSetting(COLUMN_KEY[column], null)
   return defaults(column)
 }
 
 type Parsed = { ok: true; value: UniButton } | { ok: false; message: string }
-export function parseButton(v: unknown, taken: { id: string }[] = []): Parsed {
+/** liveCheck=false — без проверки «сцена/выключатель существует и виден в HA прямо сейчас» (isButton).
+ *  Нужно для getButtons(): сцена/выключатель могут на миг пропасть из живого реестра HA (после правок
+ *  устройства, при недоступности HA) — raw-кнопка в настройке при этом остаётся валидной записью, и её
+ *  дальше решает resolve() (серая неактивная плитка), как и у источников tv/receiver, где такой живой
+ *  проверки нет вовсе. Без этого при каждом чтении кнопка могла молча выпадать из списка насовсем. */
+export function parseButton(v: unknown, taken: { id: string }[] = [], liveCheck = true): Parsed {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
   const id = typeof o.id === 'string' ? o.id : ''
   if (!ID_RE.test(id)) return { ok: false, message: 'Идентификатор кнопки: латинские буквы, цифры и дефис, до 40 символов' }
@@ -252,7 +296,8 @@ export function parseButton(v: unknown, taken: { id: string }[] = []): Parsed {
   const source = o.source as UniSource
   if (!SOURCES.includes(source)) return { ok: false, message: 'Источник: ресивер, телевизор или сцена' }
   const command = typeof o.command === 'string' ? o.command : ''
-  if (!isButton(source, command))
+  if (!command) return { ok: false, message: 'Нужна команда' }
+  if (liveCheck && !isButton(source, command))
     return { ok: false, message: source === 'scene' ? 'Такой сцены у панели нет' : source === 'switch' ? 'Такого выключателя нет среди устройств панели' : 'Такой кнопки нет на этом пульте' }
   const label = typeof o.label === 'string' ? o.label.trim() : ''
   if (label.length < 1 || label.length > 40) return { ok: false, message: 'Подпись: от 1 до 40 символов' }
@@ -274,6 +319,7 @@ export function setButtons(column: UniColumn, v: unknown): { ok: true; value: Un
   }
   migrate()
   addSwitches()
+  moveSwitchesOut()
   setSetting(COLUMN_KEY[column], out)
   return { ok: true, value: out }
 }
