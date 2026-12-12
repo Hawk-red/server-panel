@@ -44,9 +44,11 @@ export function Header({ className, fixed, children, ...props }: HeaderProps) {
           // всего ряда, а не проваливается в один промежуток — на странице без headerCenter ml-auto
           // у правой группы (page.tsx) всё равно выталкивает её к правому краю (auto-margin потребляет
           // всё свободное место ДО того как сработает justify-content), так что здесь ничего не меняет.
+          // sm:gap-2 — та же точка, где кнопки становятся крупнее (header-icon-button.tsx): на телефоне
+          // (<640px) запас по ширине нулевой (см. выше), поэтому gap-0 там остаётся без изменений.
           // Вертикальный отступ (py-4) не трогаем, он ни на что не влияет: кнопка уже выше отступа и
           // просто центрируется по всей высоте полосы (items-center)
-          'relative flex h-full items-center justify-center gap-0 py-4 px-0',
+          'relative flex h-full items-center justify-center gap-0 py-4 px-0 sm:gap-2',
           offset > 10 &&
             fixed &&
             'after:absolute after:inset-0 after:-z-10 after:bg-background/20 after:backdrop-blur-lg'
@@ -55,7 +57,7 @@ export function Header({ className, fixed, children, ...props }: HeaderProps) {
         {/* не <SidebarTrigger> (он сам рендерит <Button>, чей базовый size-9 конфликтует с классами
             HeaderIconButton при слиянии) — тот же toggleSidebar(), но без второго источника размера */}
         <HeaderIconButton aria-label='Переключить боковую панель' onClick={toggleSidebar}>
-          <PanelLeftIcon className='size-5' aria-hidden />
+          <PanelLeftIcon className='size-5 sm:size-6' aria-hidden />
         </HeaderIconButton>
         {children}
       </div>

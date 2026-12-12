@@ -52,7 +52,7 @@ export function ConfigDrawer({ sidebar = false }: { sidebar?: boolean } = {}) {
           </SidebarMenuButton>
         ) : (
           <HeaderIconButton aria-label='Настройки оформления'>
-            <Settings className='size-5' aria-hidden='true' />
+            <Settings className='size-5 sm:size-6' aria-hidden='true' />
           </HeaderIconButton>
         )}
       </SheetTrigger>

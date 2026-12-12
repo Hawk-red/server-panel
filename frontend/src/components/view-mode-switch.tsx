@@ -43,13 +43,13 @@ export function ViewModeBar({ tvLink, media }: { tvLink: { to: string; params?: 
     <>
       {opts.map((o) => (
         <HeaderIconButton key={o.mode} active={mode === o.mode} aria-label={o.label} aria-pressed={mode === o.mode} onClick={() => setMode(o.mode)}>
-          <o.icon className='size-5' />
+          <o.icon className='size-5 sm:size-6' />
         </HeaderIconButton>
       ))}
       {!media && (
         <Link to={tvLink.to} params={tvLink.params}>
           <HeaderIconButton aria-label='Режим ТВ'>
-            <Tv className='size-5' />
+            <Tv className='size-5 sm:size-6' />
           </HeaderIconButton>
         </Link>
       )}

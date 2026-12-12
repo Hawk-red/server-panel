@@ -112,16 +112,19 @@ export function Page({ title, description, actions, children, layoutPage, header
     <>
       <Header fixed>
         {/* overflow-x-auto — подстраховка на телефоне; gap здесь дела не меняет (один ребёнок — сам Tabs/TabsList,
-            у него тот же gap-0, что и у шапки в целом и у правой группы, см. media-hub/index.tsx) */}
+            у него тот же gap-0 sm:gap-2, что и у шапки в целом и у правой группы, см. media-hub/index.tsx) */}
         {headerCenter && <div className='flex min-w-0 shrink items-center overflow-x-auto'>{headerCenter}</div>}
-        {/* без ml-auto: если headerCenter есть (Медиа), группа идёт сразу за вкладками тем же gap-0 —
+        {/* без ml-auto: если headerCenter есть (Медиа), группа идёт сразу за вкладками тем же gap-0/sm:gap-2 —
             единый плотный ряд без разрыва по центру. Если headerCenter нет (остальные страницы) —
             ml-auto нужен, иначе группа осталась бы у левого края рядом с кнопкой меню */}
-        <div className={cn('flex shrink-0 items-center gap-0', !headerCenter && 'ml-auto')}>
-          <ViewModeBar tvLink={tvLink} media={media} />
+        <div className={cn('flex shrink-0 items-center gap-0 sm:gap-2', !headerCenter && 'ml-auto')}>
+          {/* На «Медиа» (media=true) ViewModeBar и так рисовал только «Телефон»/«Планшет» (без «Авто»/«ТВ»,
+              см. MEDIA_OPTIONS в view-mode-switch.tsx) — по просьбе убрать эти два переключателя из шапки
+              здесь просто не рендерим компонент для этой страницы; сам view-mode.ts не трогаем */}
+          {!media && <ViewModeBar tvLink={tvLink} media={media} />}
           {layoutPage && (
             <HeaderIconButton active={editing} aria-pressed={editing} aria-label={editing ? 'Готово' : 'Изменить раскладку'} onClick={() => setEditing(!editing)}>
-              {editing ? <Check className='size-5' /> : <ArrowUpDown className='size-5' />}
+              {editing ? <Check className='size-5 sm:size-6' /> : <ArrowUpDown className='size-5 sm:size-6' />}
             </HeaderIconButton>
           )}
         </div>

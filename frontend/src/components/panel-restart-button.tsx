@@ -26,6 +26,14 @@ function clearMediaStorage() {
 // Эндпоинт сам выжидает 1,5 с и запускает `systemctl restart server-panel.service` в фоне (см. backend/src/routes/system.ts);
 // здесь ждём дольше — пока служба реально остановится, пересоздастся и снова примет соединения, — и только потом перегружаем страницу
 const RELOAD_DELAY_MS = 4000
+// Запрос на /panel/restart иногда обрывается (соединение рвётся прямо во время самого рестарта службы — это
+// норма, не ошибка) раньше, чем успевает прийти обычный ответ 202 — тогда catch ниже стреляет почти сразу, хотя
+// на деле рестарт просто идёт (занимает ~5 с, укладывается в RELOAD_DELAY_MS). Показываем тост об ошибке не
+// сразу, а с запасом в ERROR_DELAY_MS — за это время страница уже успевает перезагрузиться (reload ниже не
+// ждёт результата этого запроса, он безусловный), так что при обычном рестарте отложенный тост попросту не
+// успевает всплыть на старой странице (её уже нет). Если же обрыв не из-за рестарта (тост всё-таки всплывёт —
+// страница почему-то не перезагрузилась) — это честный сигнал о реальной проблеме, а не ложное срабатывание
+const ERROR_DELAY_MS = RELOAD_DELAY_MS + 6000
 
 /** Кнопка в шапке раздела «Медиа»: настоящий перезапуск службы server-panel (POST /api/system/panel/restart), затем reload.
  * compact — вписать в общий ряд кнопок шапки (HeaderIconButton) вместо отдельного крупного кружка (сайдбар) */
@@ -36,7 +44,9 @@ export function PanelRestartButton({ compact = false }: { compact?: boolean } = 
     if (restarting) return
     setRestarting(true)
     toast.loading('Перезапуск панели…', { id: 'panel-restart' })
-    void api.post('/api/system/panel/restart').catch(() => toast.error('Не удалось запустить перезапуск', { id: 'panel-restart' }))
+    void api.post('/api/system/panel/restart').catch(() => {
+      setTimeout(() => toast.error('Не удалось запустить перезапуск', { id: 'panel-restart' }), ERROR_DELAY_MS)
+    })
     setTimeout(() => {
       clearMediaStorage()
       if ('serviceWorker' in navigator) {
@@ -46,7 +56,7 @@ export function PanelRestartButton({ compact = false }: { compact?: boolean } = 
     }, RELOAD_DELAY_MS)
   }
 
-  const icon = <RefreshCw className={cn(compact ? 'size-5 text-red-500' : 'size-[1.1rem]', restarting && 'animate-spin')} aria-hidden='true' />
+  const icon = <RefreshCw className={cn(compact ? 'size-5 text-red-500 sm:size-6' : 'size-[1.1rem]', restarting && 'animate-spin')} aria-hidden='true' />
 
   return (
     <Tooltip>

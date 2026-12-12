@@ -8,7 +8,6 @@ export type View = 'phone' | 'tablet' | 'desktop'
 const KEY = 'panel.viewMode'
 const PHONE_MAX = 640 // < 640 px — телефон
 const TABLET_MAX = 1100 // 640–1100 px — планшет, шире — десктоп
-const SHEET_MAX = 834 // меню выезжающее до этой ширины (планшет в портрете)
 
 function readMode(): ViewMode {
   try {
@@ -25,7 +24,10 @@ const emit = () => listeners.forEach((l) => l())
 
 export function resolveView(m: ViewMode, width: number): { view: View; sheet: boolean } {
   const view: View = m === 'phone' ? 'phone' : m === 'tablet' ? 'tablet' : width < PHONE_MAX ? 'phone' : width < TABLET_MAX ? 'tablet' : 'desktop'
-  return { view, sheet: view === 'phone' || (view === 'tablet' && width <= SHEET_MAX) }
+  // Раньше портретный планшет (≤834px) тоже уходил в выезжающее меню — владелец попросил обратное: на iPad
+  // (768-1024px, любая ориентация, включая split-screen не уже 640px) левое меню должно быть видно постоянно,
+  // как на десктопе. Теперь шторка — только у настоящего телефона (<640px), весь planshet ведёт себя как desktop
+  return { view, sheet: view === 'phone' }
 }
 
 // Снимок — строка «вид|меню-шторкой|режим», чтобы подписчики перерисовывались только при смене вида, а не на каждый пиксель ресайза
