@@ -4,7 +4,7 @@
 // сразу), касание — окно элемента (подпись, цвет, размер, перенос, «Скрыть»). Спрятанные — в лотке «Скрытые», возвращаются
 // одним касанием. Меню блока: колонки и высота ряда его сетки, объединение с другим, «Сбросить блок», «Убрать блок».
 // Всё сохраняется по отпусканию (onSave получает уже изменённую раскладку). Элементы покачиваются, как в правке меню.
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import ReactGridLayout, { type Layout, verticalCompactor } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
@@ -38,6 +38,7 @@ import {
   mergeBlocks,
   moveTo,
   PAD_BP_TITLE,
+  fitRow,
   PAD_COLS,
   PAD_GAP,
   PAD_MAX_H,
@@ -58,6 +59,7 @@ import {
   unhide,
   whereIs,
 } from '@/lib/pad'
+import { useFitHeight } from '@/lib/use-fit-height'
 import { SCENE_COLORS, type SceneColor } from '@/lib/smarthome'
 import { cn } from '@/lib/utils'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -127,10 +129,10 @@ function EditItem({ id, index, children, onOpen, title }: { id: string; index: n
 }
 
 /** Тело блока как зона сброса (пустой блок тоже принимает элементы) */
-function DropZone({ id, children, className }: { id: string; children: React.ReactNode; className?: string }) {
+function DropZone({ id, children, className, empty }: { id: string; children: React.ReactNode; className?: string; empty?: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id: blkId(id) })
   return (
-    <div ref={setNodeRef} className={cn('flex min-h-12 flex-col rounded-xl transition-colors', isOver && 'bg-info/10', className)}>
+    <div ref={setNodeRef} className={cn('flex flex-col rounded-xl transition-colors', empty && 'min-h-12', isOver && 'bg-info/10', className)}>
       {children}
     </div>
   )
@@ -380,6 +382,12 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
     onSave(p)
   }
   const narrow = bp === 'narrow'
+  // Сетка в режиме правки — тоже в экран: высота ряда по месту, оставшемуся под тулбаром и лотком «Скрытые»
+  // (иначе уголок нижних блоков, например капсулы, уезжал под край экрана и до него надо было листать)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const editH = useFitHeight(gridRef)
+  const rowsTotal = narrow ? 0 : draft[bp as 'wide' | 'mid'].reduce((m, p) => Math.max(m, p.y + p.h), 0)
+  const editRow = editH && !narrow ? Math.min(rowPx, fitRow(editH, rowsTotal)) : rowPx
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -433,7 +441,7 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
     }
     return (
       <SortableContext items={b.items} strategy={rectSortingStrategy}>
-        <DropZone id={b.id} className={narrow ? undefined : 'h-full'}>
+        <DropZone id={b.id} empty={b.items.length === 0} className={narrow ? undefined : 'h-full'}>
           <BlockItems
             block={b}
             pad={draft}
@@ -533,11 +541,11 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
             })}
           </div>
         ) : (
-          <div className='[&_.react-grid-placeholder]:rounded-2xl [&_.react-grid-placeholder]:!bg-info/40'>
+          <div ref={gridRef} className='[&_.react-grid-placeholder]:rounded-2xl [&_.react-grid-placeholder]:!bg-info/40'>
             <ReactGridLayout
               width={width}
               layout={layout}
-              gridConfig={{ cols: PAD_COLS[bp as 'wide' | 'mid'], rowHeight: rowPx, margin: [PAD_GAP, PAD_GAP], containerPadding: [0, 0] }}
+              gridConfig={{ cols: PAD_COLS[bp as 'wide' | 'mid'], rowHeight: editRow, margin: [PAD_GAP, PAD_GAP], containerPadding: [0, 0] }}
               dragConfig={{ enabled: !dragging, handle: '.pad-drag', threshold: 4 }}
               resizeConfig={{
                 enabled: !dragging,
