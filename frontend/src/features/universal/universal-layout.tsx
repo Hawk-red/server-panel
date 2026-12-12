@@ -1,8 +1,9 @@
 // UNIVERSAL на движке раскладки «Пульта» (lib/pad.ts, components/pad): описание блоков и элементов по умолчанию.
 // Элементы — плитки трёх столбцов универсального пульта (universal.remote.tv / receiver / switches; id элемента —
 // «tv.<id>», «rx.<id>», «sw.<id>»), их команды и исходный вид — оттуда же, раскладка их не меняет: перенос в другой блок,
-// подпись, цвет, размер и «Скрыть» хранятся в pad.universal. Капсула громкости и Deye — блоки-виджеты.
-// Раскладка по умолчанию — по списку владельца: обязательное — крупно и сверху, необязательное — ниже и мельче,
+// подпись, цвет, размер и «Скрыть» хранятся в pad.universal. Капсула громкости — блок-виджет. Deye и TOWER — свои вкладки.
+// Раскладка по умолчанию — по списку владельца: все плитки одного размера, квадратные (блоки square), обязательное — первым,
+// необязательное — ниже,
 // ненужное — в «Скрытых» (MUTE: есть на капсуле; M.C. STEREO и PURE DIRECT). Правила — по команде, а не по id плитки,
 // чтобы работать и на собственном наборе владельца.
 import type { PadBlockDef, PadDef, PadItemDef, PadSize } from '@/lib/pad'
@@ -20,23 +21,22 @@ export const UNI_EXTRA = [{ id: 'rx.x-auto', title: 'AUTO', command: 'MSAUTO', a
 export type UniPadExt = { blocks: PadBlockDef[]; items: PadItemDef[]; hidden?: string[] }
 
 const S = { w: 1, h: 1 }
-const M = { w: 2, h: 1 }
 
 // ---------- правила раскладки по умолчанию (по командам) ----------
 type Rule = { rank: number; size: PadSize; hidden?: boolean }
 const TV_RULES: Record<string, Rule> = {
-  'scene.tv_on': { rank: 0, size: M },
-  'scene.o_f_f': { rank: 1, size: M },
-  'scene.mode': { rank: 2, size: M },
-  'scene.ps4_pro': { rank: 3, size: M },
-  'scene.macbook': { rank: 4, size: M },
-  'scene.android': { rank: 5, size: M },
+  'scene.tv_on': { rank: 0, size: S },
+  'scene.o_f_f': { rank: 1, size: S },
+  'scene.mode': { rank: 2, size: S },
+  'scene.ps4_pro': { rank: 3, size: S },
+  'scene.macbook': { rank: 4, size: S },
+  'scene.android': { rank: 5, size: S },
   'scene.fire': { rank: 8, size: S },
   mute: { rank: 9, size: S, hidden: true },
 }
 const RX_RULES: Record<string, Rule> = {
-  'in-tv': { rank: 0, size: M },
-  'in-mplay': { rank: 1, size: M },
+  'in-tv': { rank: 0, size: S },
+  'in-mplay': { rank: 1, size: S },
   'sm-movie': { rank: 3, size: S },
   'sm-music': { rank: 4, size: S },
   'x-auto': { rank: 5, size: S },
@@ -48,13 +48,13 @@ const RX_RULES: Record<string, Rule> = {
 }
 const ruleOf = (column: UniColumn, b: { command: string }): Rule | undefined => (column === 'tv' ? TV_RULES[b.command] : column === 'receiver' ? RX_RULES[b.command] : undefined)
 
-// Места на широком экране (12 колонок, ряд 24 px + 12): всё основное — в высоту iPad 11″ (21 ряд), капсула справа
+// Места на широком экране (12 колонок; высота ряда подгоняется под окно, 21 ряд = вся высота): слева столбцы плиток
+// по 3 квадрата в ряд (TV и Выключатели, MARANTZ и LED), справа капсула громкости на всю высоту
 export const UNI_BLOCKS: PadBlockDef[] = [
-  { id: 'tv', title: 'TV', cols: 6, cell: 48, wide: { x: 0, y: 0, w: 5, h: 6 }, mid: { w: 5, h: 6 } },
-  { id: 'rx', title: 'MARANTZ', cols: 4, cell: 48, wide: { x: 5, y: 0, w: 4, h: 6 }, mid: { w: 3, h: 6 } },
-  { id: 'sw', title: 'Выключатели', cols: 4, cell: 48, wide: { x: 0, y: 6, w: 5, h: 3 }, mid: { w: 5, h: 3 } },
-  { id: 'volume', title: 'Громкость', cols: 1, cell: 48, wide: { x: 9, y: 0, w: 3, h: 21 }, mid: { w: 3, h: 14 }, widget: true },
-  { id: 'deye', title: 'Deye Sun 6K', cols: 1, cell: 48, wide: { x: 0, y: 9, w: 5, h: 12 }, mid: { w: 8, h: 12 }, widget: true },
+  { id: 'tv', title: 'TV', cols: 3, cell: 96, square: true, wide: { x: 0, y: 0, w: 4, h: 10 }, mid: { w: 4, h: 10 } },
+  { id: 'rx', title: 'MARANTZ', cols: 3, cell: 96, square: true, wide: { x: 4, y: 0, w: 4, h: 10 }, mid: { w: 4, h: 10 } },
+  { id: 'sw', title: 'Выключатели', cols: 3, cell: 96, square: true, wide: { x: 0, y: 10, w: 4, h: 7 }, mid: { w: 4, h: 7 } },
+  { id: 'volume', title: 'Громкость', cols: 1, cell: 48, wide: { x: 8, y: 0, w: 4, h: 21 }, mid: { w: 4, h: 16 }, widget: true },
 ]
 
 /** Описание страницы по живому набору плиток (новые плитки встают в свой блок) + блоки расширений */
@@ -68,17 +68,17 @@ export function universalDef(data: UniData | undefined, ext: UniPadExt[] = []): 
     for (const { b, rule } of all) {
       const id = uniItemId(column, b.id)
       if (items.some((x) => x.id === id)) continue
-      items.push({ id, title: b.label, home: COL_BLOCK[column], size: rule?.size ?? (column === 'switches' ? S : M) })
+      items.push({ id, title: b.label, home: COL_BLOCK[column], size: rule?.size ?? S })
       if (rule?.hidden) hidden.push(id)
     }
   }
   items.push({ id: 'volume', title: 'Громкость', home: 'volume', size: S, widget: true, canLabel: false, canColor: false })
-  items.push({ id: 'deye', title: 'Deye Sun 6K', home: 'deye', size: S, widget: true, canLabel: false, canColor: false })
   for (const e of ext) {
     items.push(...e.items)
     hidden.push(...(e.hidden ?? []))
   }
-  return { page: UNIVERSAL_PAD_PAGE, blocks: [...UNI_BLOCKS, ...ext.flatMap((e) => e.blocks)], items, hidden }
+  // телефон: по списку владельца — TV, Выключатели, MARANTZ, LED, громкость
+  return { page: UNIVERSAL_PAD_PAGE, blocks: [...UNI_BLOCKS, ...ext.flatMap((e) => e.blocks)], items, hidden, narrow: ['tv', 'sw', 'rx', 'led', 'ledc', 'volume'] }
 }
 
 /** Плитка столбца по id элемента («tv.uni-6» → столбец tv, кнопка uni-6) */

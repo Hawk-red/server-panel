@@ -32,6 +32,8 @@ export type PadTileProps = {
   outline?: boolean
   /** крупнее подпись (режимы звука) */
   large?: boolean
+  /** сторона ячейки в px: квадрат 1×1 от 64 px рисуется крупно (значок в круге, подпись по центру) */
+  cell?: number
 }
 
 // Контурный вид: цвет текста и рамки по палитре сцен (классы целиком — для Tailwind)
@@ -48,9 +50,12 @@ const OUTLINE: Record<SceneColor, string> = {
   cyan: 'border-cyan-600/50 text-cyan-700 dark:border-cyan-400/40 dark:text-cyan-300',
 }
 
-export function PadTile({ label, icon: Icon, color, span, on, active, busy, disabled, repeat, title, note, onPress, dataId, emoji, outline, large }: PadTileProps) {
+export function PadTile({ label, icon: Icon, color, span, on, active, busy, disabled, repeat, title, note, onPress, dataId, emoji, outline, large, cell }: PadTileProps) {
   const hold = useHoldButton(onPress)
-  const tiny = span.w === 1 && span.h === 1
+  const sq = span.w === 1 && span.h === 1 && (cell ?? 0) >= 64
+  // длинная подпись в квадрате («Dark Screen Light») — мельче и в три строки, значок меньше, чтобы влезла целиком
+  const longSq = sq && label.length > 11
+  const tiny = span.w === 1 && span.h === 1 && !sq
   const big = span.h >= 2
   const off = on === false
   return (
@@ -70,7 +75,7 @@ export function PadTile({ label, icon: Icon, color, span, on, active, busy, disa
           active && !outline && 'ring-3 ring-white/90 ring-inset',
           outline && active && 'border-2 border-transparent',
           !disabled && !busy ? 'active:scale-[0.94]' : 'cursor-not-allowed',
-          big ? 'flex-col justify-between p-3 text-left' : tiny ? 'flex-col items-center justify-center gap-0.5 p-1 text-center' : 'items-center gap-2 px-3 text-left',
+          big ? 'flex-col justify-between p-3 text-left' : sq ? cn('flex-col items-center justify-center p-2 text-center', longSq ? 'gap-1' : 'gap-1.5') : tiny ? 'flex-col items-center justify-center gap-0.5 p-1 text-center' : 'items-center gap-2 px-3 text-left',
         )}
         {...(repeat && !disabled ? hold : {})}
         onClick={
@@ -85,16 +90,16 @@ export function PadTile({ label, icon: Icon, color, span, on, active, busy, disa
       >
         {emoji && !busy && <span className={cn('shrink-0', big ? 'text-2xl' : 'text-lg')} aria-hidden>{emoji}</span>}
         {(Icon || busy) && (
-          <span className={cn('flex shrink-0 items-center justify-center rounded-full', big ? 'size-9 bg-white/20' : tiny ? 'size-6' : 'size-7 bg-white/15', (off || (outline && !active)) && 'bg-foreground/10')}>
-            {busy ? <Loader2 className={cn('animate-spin', big ? 'size-5' : 'size-4')} aria-hidden /> : Icon ? <Icon className={big ? 'size-5' : 'size-4'} aria-hidden /> : null}
+          <span className={cn('flex shrink-0 items-center justify-center rounded-full', big || (sq && !longSq) ? 'size-9 bg-white/20' : longSq ? 'size-7 bg-white/20' : tiny ? 'size-6' : 'size-7 bg-white/15', (off || (outline && !active)) && 'bg-foreground/10')}>
+            {busy ? <Loader2 className={cn('animate-spin', big || sq ? 'size-5' : 'size-4')} aria-hidden /> : Icon ? <Icon className={big || sq ? 'size-5' : 'size-4'} aria-hidden /> : null}
           </span>
         )}
-        <span className='flex min-w-0 flex-col'>
-          <span className={cn('leading-tight font-semibold break-words', large ? (big ? 'line-clamp-3 text-base [overflow-wrap:normal] sm:text-lg' : 'line-clamp-2 text-base') : big ? 'line-clamp-2 text-lg' : tiny ? 'line-clamp-2 text-[11px]' : 'line-clamp-2 text-sm')}>{label}</span>
+        <span className={cn('flex min-w-0 flex-col', sq && 'max-w-full items-center')}>
+          <span className={cn('leading-tight font-semibold break-words', sq ? (longSq ? 'line-clamp-3 text-[13px] [overflow-wrap:normal]' : cn('line-clamp-2 [overflow-wrap:anywhere]', (cell ?? 0) >= 96 ? 'text-[15px]' : 'text-[13px]')) : large ? (big ? 'line-clamp-3 text-base [overflow-wrap:normal] sm:text-lg' : 'line-clamp-2 text-base') : big ? 'line-clamp-2 text-lg' : tiny ? 'line-clamp-2 text-[11px]' : 'line-clamp-2 text-sm')}>{label}</span>
           {note && <span className={cn('truncate opacity-80', tiny ? 'text-[9px]' : 'text-[11px]')}>{note}</span>}
         </span>
       </button>
-      {on !== undefined && !tiny && <StatusText on={on} className='pointer-events-none absolute end-2 top-1.5 text-xs' />}
+      {on !== undefined && !tiny && <StatusText on={on} className={cn('pointer-events-none absolute', sq ? 'end-1.5 top-1 text-[10px]' : 'end-2 top-1.5 text-xs')} />}
     </div>
   )
 }

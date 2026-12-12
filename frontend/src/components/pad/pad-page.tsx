@@ -7,10 +7,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { itemSpan, PAD_COLS, PAD_GAP, PAD_ROW, type PadBp, padBpForWidth, type PadDef, type PadItemDef, type PadSaved, type PadSize, resolvePad, type ResolvedBlock, type ResolvedPad, toSaved } from '@/lib/pad'
+import { fitCell, fitRow, ITEM_GAP, itemSpan, packRows, PAD_COLS, PAD_GAP, PAD_ROW, type PadBp, padBpForWidth, type PadDef, type PadItemDef, type PadSaved, type PadSize, resolvePad, type ResolvedBlock, type ResolvedPad, toSaved } from '@/lib/pad'
 import type { SceneColor } from '@/lib/smarthome'
 import { cn } from '@/lib/utils'
 import { useLayoutEdit } from '@/components/layout/layout-edit'
+import { useFitHeight } from '@/lib/use-fit-height'
 
 const Editor = lazy(() => import('./pad-editor'))
 
@@ -21,6 +22,8 @@ export type PadItemCtx = {
   color?: SceneColor
   editing: boolean
   narrow: boolean
+  /** сторона ячейки блока в px (для квадратных плиток — их размер) */
+  cell?: number
 }
 export type PadRender = (item: PadItemDef, ctx: PadItemCtx) => React.ReactNode
 /** Доп. действия блока в режиме правки (например «Добавить кнопку» у блоков универсального пульта) */
@@ -70,8 +73,25 @@ export function useBp() {
 
 export const effectiveSize = (pad: ResolvedPad, item: PadItemDef): PadSize => pad.look[item.id]?.size ?? item.size
 
-/** Элементы блока: своя сетка cols×cell, плотная укладка */
-export function BlockItems({ block, pad, items, render, editing, narrow, wrap }: {
+/** Размер элемента DOM (clientWidth/Height), обновляется по ResizeObserver */
+function useBox<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const m = () => setSize((p) => (p && p.w === el.clientWidth && p.h === el.clientHeight ? p : { w: el.clientWidth, h: el.clientHeight }))
+    m()
+    const ro = new ResizeObserver(m)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return { ref, size }
+}
+
+/** Элементы блока: своя сетка cols×cell, плотная укладка. fit — у блока фиксированная высота (сетка страницы, режим
+ *  правки): ячейка уменьшается, чтобы все ряды поместились, и ничего не обрезалось; квадратный блок — сторона = колонке */
+export function BlockItems({ block, pad, items, render, editing, narrow, wrap, fit = !narrow }: {
   block: ResolvedBlock
   pad: ResolvedPad
   items: Map<string, PadItemDef>
@@ -79,30 +99,34 @@ export function BlockItems({ block, pad, items, render, editing, narrow, wrap }:
   editing: boolean
   narrow: boolean
   wrap?: (id: string, node: React.ReactNode, span: { w: number; h: number }, index: number) => React.ReactNode
+  fit?: boolean
 }) {
+  const { ref, size } = useBox<HTMLDivElement>()
+  const list = block.items.flatMap((id) => {
+    const it = items.get(id)
+    return it ? [{ id, it, span: itemSpan(effectiveSize(pad, it), block.cols) }] : []
+  })
+  const rows = packRows(list.map((x) => x.span), block.cols)
+  const cell = fitCell(block, rows, size ? { w: size.w, h: fit ? size.h : null } : null)
+  const cols = block.square && size ? `repeat(${block.cols}, ${cell}px)` : `repeat(${block.cols}, minmax(0, 1fr))`
   return (
-    <div
-      className='grid min-h-0 gap-2'
-      data-block-items={block.id}
-      style={{ gridTemplateColumns: `repeat(${block.cols}, minmax(0, 1fr))`, gridAutoRows: `${block.cell}px`, gridAutoFlow: 'row dense' }}
-    >
-      {block.items.map((id, i) => {
-        const it = items.get(id)
-        if (!it) return null
-        const span = itemSpan(effectiveSize(pad, it), block.cols)
-        const look = pad.look[id]
-        const node = render(it, { span, label: look?.label, color: look?.color, editing, narrow })
-        const style = { gridColumn: `span ${span.w}`, gridRow: `span ${span.h}` }
-        return wrap ? (
-          <div key={id} style={style} className='min-w-0'>
-            {wrap(id, node, span, i)}
-          </div>
-        ) : (
-          <div key={id} style={style} className='min-w-0' data-pad-item={id}>
-            {node}
-          </div>
-        )
-      })}
+    <div ref={ref} className={cn('min-h-0 min-w-0', fit && 'flex-1')} data-cell={cell}>
+      <div className='grid' data-block-items={block.id} style={{ gridTemplateColumns: cols, gridAutoRows: `${cell}px`, gridAutoFlow: 'row dense', gap: ITEM_GAP }}>
+        {list.map(({ id, it, span }, i) => {
+          const look = pad.look[id]
+          const node = render(it, { span, label: look?.label, color: look?.color, editing, narrow, cell })
+          const style = { gridColumn: `span ${span.w}`, gridRow: `span ${span.h}` }
+          return wrap ? (
+            <div key={id} style={style} className='min-w-0'>
+              {wrap(id, node, span, i)}
+            </div>
+          ) : (
+            <div key={id} style={style} className='min-w-0' data-pad-item={id}>
+              {node}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -143,6 +167,13 @@ export function PadPage({ def, render, renderTitle, blockActions, bareBlocks = [
   const items = useMemo(() => new Map(def.items.map((i) => [i.id, i])), [def])
   const { ref, bp, width } = useBp()
   const narrow = bp === 'narrow'
+  // Высота ряда — по реально видимой высоте окна (приложение с экрана «Домой», браузер, поворот): раскладка
+  // занимает ровно экран, без пустоты внизу и без прокрутки; подвал страницы (если есть) вычитается
+  const fitH = useFitHeight(ref)
+  const { ref: footRef, size: footSize } = useBox<HTMLDivElement>()
+  const gridPlaces = narrow ? [] : pad[bp as 'wide' | 'mid']
+  const rowsTotal = gridPlaces.reduce((m, p) => Math.max(m, p.y + p.h), 0)
+  const rowPx = fitH && !narrow ? fitRow(fitH - (footer ? (footSize?.h ?? 0) + PAD_GAP : 0), rowsTotal) : PAD_ROW
 
   let body: React.ReactNode
   if (editing && edit && width)
@@ -154,6 +185,7 @@ export function PadPage({ def, render, renderTitle, blockActions, bareBlocks = [
           items={items}
           bp={bp}
           width={width}
+          rowPx={rowPx}
           render={render}
           renderTitle={renderTitle}
           blockActions={blockActions}
@@ -175,7 +207,7 @@ export function PadPage({ def, render, renderTitle, blockActions, bareBlocks = [
   else {
     const places = pad[bp as 'wide' | 'mid']
     body = (
-      <div className='grid' style={{ gridTemplateColumns: `repeat(${PAD_COLS[bp as 'wide' | 'mid']}, minmax(0, 1fr))`, gridAutoRows: `${PAD_ROW}px`, gap: PAD_GAP }}>
+      <div className='grid' style={{ gridTemplateColumns: `repeat(${PAD_COLS[bp as 'wide' | 'mid']}, minmax(0, 1fr))`, gridAutoRows: `${rowPx}px`, gap: PAD_GAP }}>
         {places.map((p) => {
           const b = pad.blocks.find((x) => x.id === p.id)
           if (!b) return null
@@ -189,9 +221,13 @@ export function PadPage({ def, render, renderTitle, blockActions, bareBlocks = [
     )
   }
   return (
-    <div ref={ref} data-pad-page={def.page} data-pad-bp={bp}>
+    <div ref={ref} data-pad-page={def.page} data-pad-bp={bp} data-pad-row={rowPx}>
       {body}
-      {footer}
+      {footer && (
+        <div ref={footRef} className='mt-3'>
+          {footer}
+        </div>
+      )}
     </div>
   )
 }

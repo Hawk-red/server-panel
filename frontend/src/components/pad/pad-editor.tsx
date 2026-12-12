@@ -41,7 +41,6 @@ import {
   PAD_COLS,
   PAD_GAP,
   PAD_MAX_H,
-  PAD_ROW,
   type PadBp,
   type PadDef,
   type PadItemDef,
@@ -91,6 +90,8 @@ type Props = {
   items: Map<string, PadItemDef>
   bp: PadBp
   width: number
+  /** высота ряда страницы (подогнана под экран в PadPage) */
+  rowPx: number
   render: PadRender
   renderTitle?: PadPageProps['renderTitle']
   blockActions?: PadPageProps['blockActions']
@@ -129,7 +130,7 @@ function EditItem({ id, index, children, onOpen, title }: { id: string; index: n
 function DropZone({ id, children, className }: { id: string; children: React.ReactNode; className?: string }) {
   const { setNodeRef, isOver } = useDroppable({ id: blkId(id) })
   return (
-    <div ref={setNodeRef} className={cn('min-h-12 rounded-xl transition-colors', isOver && 'bg-info/10', className)}>
+    <div ref={setNodeRef} className={cn('flex min-h-12 flex-col rounded-xl transition-colors', isOver && 'bg-info/10', className)}>
       {children}
     </div>
   )
@@ -320,12 +321,18 @@ function BlockMenu({ block, pad, def, extra, onChange, onRename }: { block: Reso
             <DropdownMenuItem onSelect={keep} className='justify-between' disabled={block.cols >= BLOCK_COLS.max} onClick={() => onChange(setShape(pad, block.id, { cols: block.cols + 1 }))}>
               Колонок больше <span className='text-muted-foreground'>{block.cols}</span>
             </DropdownMenuItem>
+            {block.square ? (
+              <DropdownMenuLabel className='text-xs font-normal text-muted-foreground'>Квадратные кнопки: размер — числом колонок и уголком блока</DropdownMenuLabel>
+            ) : (
+              <>
             <DropdownMenuItem onSelect={keep} className='justify-between' disabled={block.cell <= BLOCK_CELL.min} onClick={() => onChange(setShape(pad, block.id, { cell: block.cell - BLOCK_CELL.step }))}>
               Ряд ниже <span className='text-muted-foreground'>{block.cell} px</span>
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={keep} className='justify-between' disabled={block.cell >= BLOCK_CELL.max} onClick={() => onChange(setShape(pad, block.id, { cell: block.cell + BLOCK_CELL.step }))}>
               Ряд выше <span className='text-muted-foreground'>{block.cell} px</span>
             </DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuSeparator />
             {others.length > 0 && (
               <DropdownMenuSub>
@@ -356,7 +363,7 @@ function BlockMenu({ block, pad, def, extra, onChange, onRename }: { block: Reso
   )
 }
 
-export default function PadEditor({ def, pad, items, bp, width, render, renderTitle, blockActions, saving, onSave, onDone }: Props) {
+export default function PadEditor({ def, pad, items, bp, width, rowPx, render, renderTitle, blockActions, saving, onSave, onDone }: Props) {
   const [draft, setDraft] = useState(pad)
   const [dragging, setDragging] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -426,7 +433,7 @@ export default function PadEditor({ def, pad, items, bp, width, render, renderTi
     }
     return (
       <SortableContext items={b.items} strategy={rectSortingStrategy}>
-        <DropZone id={b.id}>
+        <DropZone id={b.id} className={narrow ? undefined : 'h-full'}>
           <BlockItems
             block={b}
             pad={draft}
@@ -458,7 +465,7 @@ export default function PadEditor({ def, pad, items, bp, width, render, renderTi
   const blockCard = (b: ResolvedBlock, handle: boolean, extra?: React.ReactNode) => (
     <div data-edit-block={b.id} className='flex h-full flex-col overflow-hidden rounded-2xl border-2 border-dashed border-info/60 bg-card'>
       {header(b, handle, extra)}
-      <div className='min-h-0 flex-1 overflow-hidden p-2'>{blockBody(b)}</div>
+      <div className='flex min-h-0 flex-1 flex-col overflow-hidden p-2'>{blockBody(b)}</div>
     </div>
   )
 
@@ -530,7 +537,7 @@ export default function PadEditor({ def, pad, items, bp, width, render, renderTi
             <ReactGridLayout
               width={width}
               layout={layout}
-              gridConfig={{ cols: PAD_COLS[bp as 'wide' | 'mid'], rowHeight: PAD_ROW, margin: [PAD_GAP, PAD_GAP], containerPadding: [0, 0] }}
+              gridConfig={{ cols: PAD_COLS[bp as 'wide' | 'mid'], rowHeight: rowPx, margin: [PAD_GAP, PAD_GAP], containerPadding: [0, 0] }}
               dragConfig={{ enabled: !dragging, handle: '.pad-drag', threshold: 4 }}
               resizeConfig={{
                 enabled: !dragging,

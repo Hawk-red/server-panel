@@ -225,13 +225,16 @@ describe('универсальный пульт: правка состава', (
     assert.match(src, /label: `Добавить кнопку «\$\{UNI_COLUMN_TITLE\[c\]\}»`, onSelect: \(\) => setAdding\(\{ column: c \}\)/)
     assert.match(src, /upsertButton\(data\.columns\[editTile\.column\]\.buttons\.map\(stripView\), v\)/)
   })
-  it('страница — движок раскладки (PadPage): TV, MARANTZ, Выключатели, Deye — блоки; Громкость — блок-виджет с масштабом (FitBox)', () => {
+  it('страница — движок раскладки (PadPage): TV, MARANTZ, Выключатели — квадратные блоки; Громкость — блок-виджет на всю высоту; Deye и TOWER — не здесь', () => {
     const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')
     assert.match(src, /<PadPage/)
     assert.ok(!/SortableBlocks/.test(src), 'старого списка блоков нет')
-    assert.match(src, /<FitBox design=\{300\}>\s*<VolumeControl \/>/)
+    assert.match(src, /\[container-type:size\][^]*<VolumeControl fit \/>/)
+    assert.ok(!/DeyeCard|TowerCard|useTowerPad/.test(src), 'Deye и TOWER — свои вкладки')
     const lay = readFileSync(new URL('./universal-layout.tsx', import.meta.url), 'utf8')
-    for (const id of ['tv', 'rx', 'sw', 'volume', 'deye']) assert.match(lay, new RegExp(`id: '${id}'`), id)
+    for (const id of ['tv', 'rx', 'sw']) assert.match(lay, new RegExp(`id: '${id}'[^\\n]*square: true`), id)
+    assert.match(lay, /id: 'volume'[^\n]*h: 21[^\n]*widget: true/)
+    assert.ok(!/id: 'deye'/.test(lay))
   })
   it('вкладка сохраняет только модель кнопки и шлёт команды прежними маршрутами', () => {
     const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')

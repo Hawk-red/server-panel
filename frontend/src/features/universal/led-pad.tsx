@@ -1,5 +1,5 @@
 // Лента LED (uac_ble_light) на раскладке UNIVERSAL — компактно, отдельными элементами блока «LED лента»:
-// AbyLight и Dark Screen Light — выключатели; Sensitivity — значок волны и три маленьких круга «1 2 3» (вместо
+// AbyLight и Dark Screen Light — квадратные плитки-выключатели; Sensitivity — значок волны и три маленьких круга «1 2 3» (вместо
 // большой плитки); Light and Shadow Dream — маленькая плитка с короткой подписью; палитра — ряд кружков в порядке
 // владельца (layout.led-color-order); Насыщенность / Сегменты / Яркость — тонкие бегунки. Данные и команды — те же,
 // что у карточки LedCard (/api/led/remote, вид плиток — led.view), здесь только другой вид.
@@ -15,20 +15,24 @@ import { LED_COLOR_PRESETS, RAINBOW_GRADIENT, RangeSlider, readableOn, useLed, u
 import type { UniPadExt } from './universal-layout'
 
 const S = { w: 1, h: 1 }
-const M = { w: 2, h: 1 }
 const ROW = { w: 0, h: 1 }
 
+// Два блока: квадратные плитки-выключатели (как у остальных плиток UNIVERSAL) и «LED цвет» — тонкие ряды
+// (чувствительность, палитра, бегунки Яркость → Насыщенность → Сегменты), которые растягиваются по высоте блока
 export const LED_PAD: UniPadExt = {
-  blocks: [{ id: 'led', title: 'LED лента', cols: 4, cell: 36, wide: { x: 5, y: 6, w: 4, h: 9 }, mid: { w: 3, h: 9 } }],
+  blocks: [
+    { id: 'led', title: 'LED лента', cols: 3, cell: 96, square: true, wide: { x: 0, y: 17, w: 4, h: 4 }, mid: { w: 4, h: 4 } },
+    { id: 'ledc', title: 'LED цвет', cols: 4, cell: 40, stretch: true, wide: { x: 4, y: 10, w: 4, h: 11 }, mid: { w: 4, h: 8 } },
+  ],
   items: [
-    { id: 'led.light', title: 'AbyLight (лента вкл/выкл)', home: 'led', size: M },
-    { id: 'led.dark', title: 'Dark Screen Light', home: 'led', size: M },
-    { id: 'led.sens', title: 'Sensitivity 1 2 3', home: 'led', size: M, canColor: false },
+    { id: 'led.light', title: 'AbyLight (лента вкл/выкл)', home: 'led', size: S },
+    { id: 'led.dark', title: 'Dark Screen Light', home: 'led', size: S },
     { id: 'led.dream', title: 'Light and Shadow Dream', home: 'led', size: S },
-    { id: 'led.colors', title: 'Цвет ленты', home: 'led', size: ROW, canLabel: false, canColor: false },
-    { id: 'led.sat', title: 'Насыщенность', home: 'led', size: ROW, canColor: false },
-    { id: 'led.seg', title: 'Число сегментов', home: 'led', size: ROW, canColor: false },
-    { id: 'led.bri', title: 'Яркость', home: 'led', size: ROW, canColor: false },
+    { id: 'led.sens', title: 'Sensitivity 1 2 3', home: 'ledc', size: ROW, canColor: false },
+    { id: 'led.colors', title: 'Цвет ленты', home: 'ledc', size: ROW, canLabel: false, canColor: false },
+    { id: 'led.bri', title: 'Яркость', home: 'ledc', size: ROW, canColor: false },
+    { id: 'led.sat', title: 'Насыщенность', home: 'ledc', size: ROW, canColor: false },
+    { id: 'led.seg', title: 'Число сегментов', home: 'ledc', size: ROW, canColor: false },
   ],
 }
 
@@ -58,6 +62,7 @@ export function useLedPad() {
             icon={SCENE_ICON[v.icon] ?? Lightbulb}
             color={ctx.color ?? v.color}
             span={ctx.span}
+            cell={ctx.cell}
             on={off ? undefined : on}
             disabled={off}
             busy={busy.has(action)}
@@ -74,6 +79,7 @@ export function useLedPad() {
             icon={SCENE_ICON[v.icon] ?? Sparkles}
             color={ctx.color ?? v.color}
             span={ctx.span}
+            cell={ctx.cell}
             disabled={off}
             busy={busy.has('activate')}
             title='Light and Shadow Dream'

@@ -73,10 +73,15 @@ export type PadBlockDef = {
   wide: { x: number; y: number; w: number; h: number }
   mid: { w: number; h: number }
   widget?: boolean
+  /** квадратные ячейки: сторона = ширина колонки (или меньше, если блок не вмещает ряды по высоте) */
+  square?: boolean
+  /** ряды можно растянуть до 1,5× cell, если блок выше содержимого (бегунки и т.п.) */
+  stretch?: boolean
 }
-export type PadDef = { page: string; blocks: PadBlockDef[]; items: PadItemDef[]; hidden?: string[] }
+/** narrow — порядок блоков на узком экране по умолчанию (иначе — порядок чтения широкой раскладки) */
+export type PadDef = { page: string; blocks: PadBlockDef[]; items: PadItemDef[]; hidden?: string[]; narrow?: string[] }
 
-export type ResolvedBlock = PadBlock & { widget: boolean; custom: boolean }
+export type ResolvedBlock = PadBlock & { widget: boolean; custom: boolean; square?: boolean; stretch?: boolean }
 export type ResolvedPad = {
   blocks: ResolvedBlock[]
   gone: string[]
@@ -165,6 +170,8 @@ function defaultBlocks(def: PadDef): ResolvedBlock[] {
     items: def.items.filter((i) => i.home === b.id && !hidden.has(i.id)).map((i) => i.id),
     widget: Boolean(b.widget),
     custom: false,
+    square: Boolean(b.square),
+    stretch: Boolean(b.stretch),
   }))
 }
 
@@ -188,6 +195,8 @@ export function resolvePad(def: PadDef, saved: PadSaved | null | undefined): Res
         items: Array.isArray(b.items) ? b.items : [],
         widget: Boolean(d?.widget),
         custom: !d,
+        square: Boolean(d?.square),
+        stretch: Boolean(d?.stretch),
       })
     }
     // блоки, которых не было при сохранении (появились позже) — на своё место по умолчанию
@@ -226,7 +235,10 @@ export function resolvePad(def: PadDef, saved: PadSaved | null | undefined): Res
     look,
     wide: resolveBp(blocks, def, 'wide', saved?.wide),
     mid: resolveBp(blocks, def, 'mid', saved?.mid),
-    narrow: [...narrowSaved, ...readingOrder(resolveBp(blocks, def, 'wide', saved?.wide)).filter((id) => !narrowSaved.includes(id))],
+    narrow: [
+      ...narrowSaved,
+      ...[...(saved?.narrow ? [] : (def.narrow ?? [])), ...readingOrder(resolveBp(blocks, def, 'wide', saved?.wide))].filter((id, i, a) => order.includes(id) && !narrowSaved.includes(id) && a.indexOf(id) === i),
+    ],
   }
 }
 
@@ -419,4 +431,41 @@ export function itemSpan(size: PadSize, cols: number): { w: number; h: number } 
 export function presetOf(size: PadSize): SizePreset | null {
   for (const [k, v] of Object.entries(SIZE_PRESETS)) if (v.w === size.w && v.h === size.h) return k as SizePreset
   return null
+}
+
+/** Сколько рядов займут элементы блока при плотной укладке (grid-auto-flow: row dense) — для подгонки ячейки по высоте */
+export function packRows(spans: { w: number; h: number }[], cols: number): number {
+  const busy = new Set<string>()
+  let rows = 0
+  for (const sp of spans) {
+    const w = Math.min(Math.max(1, sp.w), cols)
+    const h = Math.max(1, sp.h)
+    for (let y = 0; y < PAD_MAX_ROWS * 4; y++) {
+      let x = -1
+      for (let c = 0; c + w <= cols && x < 0; c++) {
+        let free = true
+        for (let r = y; r < y + h && free; r++) for (let k = c; k < c + w && free; k++) if (busy.has(`${r}:${k}`)) free = false
+        if (free) x = c
+      }
+      if (x >= 0) {
+        for (let r = y; r < y + h; r++) for (let k = x; k < x + w; k++) busy.add(`${r}:${k}`)
+        rows = Math.max(rows, y + h)
+        break
+      }
+    }
+  }
+  return rows
+}
+
+/** Высота ряда страницы, чтобы раскладка заняла ровно avail px по высоте (rows — нижний край блоков) */
+export const fitRow = (avail: number, rows: number) => (rows > 0 ? Math.min(64, Math.max(16, Math.floor((avail - (rows - 1) * PAD_GAP) / rows))) : PAD_ROW)
+
+export const ITEM_GAP = 8
+/** Ячейка сетки элементов блока по доступному месту: square — сторона квадрата, иначе высота ряда (не больше cell,
+ *  при stretch — до 1,5×cell). box — размер области элементов; null — без подгонки (узкий экран, высота по содержимому) */
+export function fitCell(block: { cols: number; cell: number; square?: boolean; stretch?: boolean }, rows: number, box: { w: number; h: number | null } | null): number {
+  const colW = box ? (box.w - (block.cols - 1) * ITEM_GAP) / block.cols : block.cell
+  const byH = box && box.h != null && rows > 0 ? (box.h - (rows - 1) * ITEM_GAP) / rows : Infinity
+  const want = block.square ? colW : block.stretch && box?.h != null ? block.cell * 1.5 : block.cell
+  return Math.max(16, Math.floor(Math.min(want, byH, block.square ? colW : Infinity)))
 }

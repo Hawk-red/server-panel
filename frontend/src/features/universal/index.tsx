@@ -7,7 +7,6 @@ import { api } from '@/lib/api'
 import { bumpVolume } from '@/lib/receiver-remote'
 import { controlStateOf, performToggle, runScene, type ControlState, type SmartHomeData, type ToggleResult } from '@/lib/smarthome'
 import { stripView, uniRepeatable, uniStatus, uniSwitchState, UNI_COLUMNS, UNI_COLUMN_TITLE, upsertButton, type DeviceState, type UniButton, type UniButtonView, type UniColumn, type UniData } from '@/lib/universal-pad'
-import { FitBox } from '@/components/pad/fit-box'
 import { PadPage, type PadRender } from '@/components/pad/pad-page'
 import { PadTile } from '@/components/pad/pad-tile'
 import { SCENE_ICON } from '@/features/smarthome/scene-style'
@@ -15,9 +14,7 @@ import { useReceiver } from '@/features/receiver/use-receiver'
 import { VolumeControl } from '@/features/receiver/volume-control'
 import { useTvPress, useTvStatus } from '@/features/tv-remote/use-tv'
 import { AddDialog, TileDialog } from './dialogs'
-import { DeyeCard } from './deye-card'
 import { useLedPad } from './led-pad'
-import { useTowerPad } from './tower-pad'
 import { findUniButton, UNI_EXTRA, universalDef } from './universal-layout'
 
 const errText = (e: unknown, fallback: string) => ((e instanceof AxiosError ? (e.response?.data as { message?: string } | undefined)?.message : null) ?? fallback)
@@ -86,7 +83,7 @@ function useSwitches(entityIds: string[]) {
 
 const COLUMN_OF_BLOCK: Record<string, UniColumn> = { tv: 'tv', rx: 'receiver', sw: 'switches' }
 
-/** Вкладка «Универсальный»: блоки TV, MARANTZ, Выключатели, LED, капсула громкости, Deye, TOWER — на движке раскладки «Пульта»
+/** Вкладка «Универсальный»: блоки TV, MARANTZ, Выключатели, LED, капсула громкости (Deye и TOWER — свои вкладки) — на движке раскладки «Пульта»
  *  (components/pad): владелец сам переставляет блоки и плитки, меняет подписи, цвета, размеры, прячет лишнее */
 export function UniversalTab() {
   const { data, save, pending } = useUniversal()
@@ -99,7 +96,6 @@ export function UniversalTab() {
   const sw = useSwitches(switchIds)
   const st: DeviceState = { receiver: receiver.data, tv: tv.data, switches: sw.states }
   const led = useLedPad()
-  const tower = useTowerPad()
   const [adding, setAdding] = useState<{ column: UniColumn } | null>(null)
   const [editTile, setEditTile] = useState<{ column: UniColumn; b: UniButton } | null>(null)
 
@@ -117,13 +113,21 @@ export function UniversalTab() {
     )
   }
 
-  const def = useMemo(() => universalDef(data, [led.ext, tower.ext]), [data, led.ext, tower.ext])
+  const def = useMemo(() => universalDef(data, [led.ext]), [data, led.ext])
   const rx = receiver.data
   const render: PadRender = (item, ctx) => {
-    const own = led.render(item, ctx) ?? tower.render(item, ctx)
+    const own = led.render(item, ctx)
     if (own !== undefined) return own
-    if (item.id === 'volume') return ctx.narrow ? <VolumeControl /> : <FitBox design={300}><VolumeControl /></FitBox>
-    if (item.id === 'deye') return <div className='h-full overflow-auto'><DeyeCard /></div>
+    // Капсула громкости — вписана в блок целиком (по высоте и ширине, пропорция холста 4/9): блок на всю высоту
+    // страницы — капсула сверху донизу; блок уменьшили за уголок — капсула и всё на ней уменьшаются вместе
+    if (item.id === 'volume')
+      return ctx.narrow ? (
+        <VolumeControl />
+      ) : (
+        <div className='flex h-full flex-col [container-type:size]'>
+          <VolumeControl fit />
+        </div>
+      )
     const extra = UNI_EXTRA.find((x) => x.id === item.id)
     if (extra)
       return (
@@ -133,6 +137,7 @@ export function UniversalTab() {
           icon={Sparkles}
           color={ctx.color ?? 'cyan'}
           span={ctx.span}
+          cell={ctx.cell}
           active={rx?.mode === extra.command.slice(2)}
           title={`${extra.title} — режим звука ресивера (${extra.command})`}
           onPress={() => void send(extra.command)}
@@ -151,6 +156,7 @@ export function UniversalTab() {
         icon={SCENE_ICON[b.icon]}
         color={ctx.color ?? b.color}
         span={ctx.span}
+        cell={ctx.cell}
         on={swState ? swState === 'on' : undefined}
         active={active}
         busy={Boolean(b.resolved && sw.busy.has(b.resolved))}
@@ -168,7 +174,7 @@ export function UniversalTab() {
       <PadPage
         def={def}
         render={render}
-        bareBlocks={['volume', 'deye', ...led.bare, ...tower.bare]}
+        bareBlocks={['volume', ...led.bare]}
         blockActions={(blk) => {
           const c = column(blk.id)
           if (!c || !data) return []

@@ -187,3 +187,46 @@ describe('pad: действия', () => {
     assert.deepEqual(out, [{ id: 'a', x: 0, y: 1, w: 6, h: 2 }])
   })
 })
+
+describe('pad: подгонка под экран', () => {
+  it('packRows — ряды плотной укладки (как grid dense)', async () => {
+    const { packRows } = await import('./pad.ts')
+    assert.equal(packRows([], 3), 0)
+    assert.equal(packRows(Array(7).fill({ w: 1, h: 1 }), 3), 3)
+    assert.equal(packRows([{ w: 3, h: 1 }, { w: 1, h: 1 }, { w: 2, h: 2 }], 3), 3)
+    assert.equal(packRows([{ w: 9, h: 1 }], 3), 1, 'шире блока — во всю ширину')
+  })
+  it('fitRow — вся высота окна делится на ряды с зазором', async () => {
+    const { fitRow, PAD_GAP } = await import('./pad.ts')
+    const r = fitRow(786, 21)
+    assert.ok(21 * r + 20 * PAD_GAP <= 786 && 21 * (r + 1) + 20 * PAD_GAP > 786)
+    assert.equal(fitRow(100000, 21), 64, 'не больше 64')
+    assert.equal(fitRow(100, 21), 16, 'не меньше 16')
+  })
+  it('fitCell — квадрат по колонке, меньше, если ряды не помещаются по высоте; обычный ряд не больше cell', async () => {
+    const { fitCell, ITEM_GAP } = await import('./pad.ts')
+    const sq = { cols: 3, cell: 96, square: true }
+    const colW = Math.floor((327 - 2 * ITEM_GAP) / 3)
+    assert.equal(fitCell(sq, 3, { w: 327, h: 2000 }), colW)
+    assert.equal(fitCell(sq, 3, { w: 327, h: 3 * 80 + 2 * ITEM_GAP }), 80)
+    assert.equal(fitCell(sq, 3, { w: 327, h: null }), colW, 'узкий экран — по ширине')
+    assert.equal(fitCell({ cols: 4, cell: 40 }, 5, { w: 300, h: 1000 }), 40)
+    assert.equal(fitCell({ cols: 4, cell: 40, stretch: true }, 5, { w: 300, h: 1000 }), 60)
+    assert.equal(fitCell({ cols: 4, cell: 40 }, 5, { w: 300, h: 5 * 30 + 4 * ITEM_GAP }), 30, 'не обрезается — ряд ниже')
+  })
+  it('PadDef.narrow — порядок блоков на телефоне по умолчанию; сохранённый важнее', async () => {
+    const { resolvePad } = await import('./pad.ts')
+    const def = {
+      page: 't',
+      blocks: [
+        { id: 'a', title: 'A', cols: 1, cell: 48, wide: { x: 0, y: 0, w: 6, h: 2 }, mid: { w: 4, h: 2 } },
+        { id: 'b', title: 'B', cols: 1, cell: 48, wide: { x: 6, y: 0, w: 6, h: 2 }, mid: { w: 4, h: 2 } },
+        { id: 'c', title: 'C', cols: 1, cell: 48, wide: { x: 0, y: 2, w: 6, h: 2 }, mid: { w: 4, h: 2 } },
+      ],
+      items: [],
+      narrow: ['c', 'a'],
+    }
+    assert.deepEqual(resolvePad(def, null).narrow, ['c', 'a', 'b'])
+    assert.deepEqual(resolvePad(def, { v: 1, narrow: ['b', 'a', 'c'] }).narrow, ['b', 'a', 'c'])
+  })
+})
