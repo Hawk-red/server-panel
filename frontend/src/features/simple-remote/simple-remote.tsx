@@ -30,11 +30,11 @@ const TONE: Record<NonNullable<CmdKey['tone']>, string> = {
   blue: 'bg-blue-600 hover:bg-blue-500 active:bg-blue-700',
 }
 
-type Ctx = { devices: Devices; configure: boolean; onPick: (device: RemoteDevice, id: string) => void; onOpen: (panel: string) => void }
+export type Ctx = { devices: Devices; configure: boolean; onPick: (device: RemoteDevice, id: string) => void; onOpen: (panel: string) => void }
 
 /** Одна кнопка: команда — из привязок своего устройства (как у прежних пультов: «Настроить пульт» перевешивает её).
  *  Повторяемые команды (громкость, стрелки) — автоповтор при удержании; без команды — кнопка приглушена */
-function Key({ k, ctx, className, variant = 'solid', children }: { k: RemoteKey; ctx: Ctx; className?: string; variant?: 'solid' | 'ghost'; children?: React.ReactNode }) {
+export function Key({ k, ctx, className, variant = 'solid', children }: { k: RemoteKey; ctx: Ctx; className?: string; variant?: 'solid' | 'ghost'; children?: React.ReactNode }) {
   const panel = isPanelKey(k)
   const api = panel ? undefined : ctx.devices[k.device]
   const cmd = panel || !api?.cfg ? null : (api.cfg.bindings[k.id] ?? null)
@@ -89,7 +89,7 @@ function Key({ k, ctx, className, variant = 'solid', children }: { k: RemoteKey;
 const Caption = ({ children }: { children: React.ReactNode }) => <div className='mb-1.5 text-center text-[10px] font-semibold tracking-[0.14em] text-zinc-500 uppercase'>{children}</div>
 
 /** Круглый D-pad: стрелки — «лепестки» внутри круга, OK — круг в центре */
-function DpadCircle({ pad, ctx, size }: { pad: Dpad; ctx: Ctx; size: number }) {
+export function DpadCircle({ pad, ctx, size }: { pad: Dpad; ctx: Ctx; size: number | string }) {
   return (
     <div className={cn('relative shrink-0 rounded-full', SOLID)} style={{ width: size, height: size }}>
       <Key k={pad.up} ctx={ctx} variant='ghost' className='absolute top-1 left-1/2 h-[28%] w-[38%] -translate-x-1/2 rounded-t-full' />

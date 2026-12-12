@@ -1,11 +1,10 @@
 import { cn } from '@/lib/utils'
 import { tvPairLabel, tvStatusLabel } from '@/lib/tv-pad'
 import { useTvDevice } from '@/features/simple-remote/devices'
-import { SAMSUNG } from '@/features/simple-remote/layouts'
-import { SimpleRemote } from '@/features/simple-remote/simple-remote'
+import { RemotePad, SAMSUNG_PAD } from '@/features/simple-remote/remote-pad'
 import { useTvStatus } from './use-tv'
 
-/** Вкладка «Samsung»: статус телевизора и простой пульт в стиле Smart Life (раскладка SAMSUNG в layouts.ts).
+/** Вкладка «Samsung»: статус телевизора и кнопки пульта в стиле Smart Life блоками движка раскладки (SAMSUNG_PAD в remote-pad.tsx).
  *  Кнопки уходят через Home Assistant; питание выключенного ТВ — сцена scene.tv_on (useTvPress) */
 export function SamsungTab() {
   const q = useTvStatus()
@@ -32,5 +31,5 @@ export function SamsungTab() {
       )}
     </div>
   )
-  return <SimpleRemote layout={SAMSUNG} devices={{ tv }} status={status} />
+  return <RemotePad spec={SAMSUNG_PAD} devices={{ tv }} status={status} />
 }

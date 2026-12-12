@@ -11,7 +11,7 @@ import { RECEIVER_LAYOUT_PAGE } from '@/lib/receiver-layout'
 
 // Порядок блоков, который меняется кнопкой «Изменить порядок» (она в группе «Пульт» бокового меню): у UNIVERSAL — карточки
 // пультов (их список хранится под media-hub-left, см. universal/index.tsx), у MARANTZ — блоки ресивера (/layout/marantz)
-const LAYOUT_PAGE: Partial<Record<MediaTab, string>> = { universal: 'media-hub', marantz: RECEIVER_LAYOUT_PAGE, deye: 'deye', tower: 'tower' }
+const LAYOUT_PAGE: Partial<Record<MediaTab, string>> = { universal: 'media-hub', marantz: RECEIVER_LAYOUT_PAGE, samsung: 'samsung', ugoos: 'ugoos', volume: 'volume', deye: 'deye', tower: 'tower' }
 
 const TABS: Record<MediaTab, () => React.ReactNode> = {
   universal: () => <UniversalTab />,
