@@ -101,54 +101,63 @@ const HISTORY_FIELD: Partial<Record<keyof typeof ENTITY, keyof DeyeHistoryRow>> 
   dailyBatteryDischarge: 'daily_battery_discharge_kwh',
 }
 
-// Период графиков карточки (восьмой раунд): только 6/12/24 ч, по умолчанию 12 — владельцу чаще интересны
-// последние полсуток. Выбор хранится в settings (deye.historyHours), одна настройка на всю карточку
+// Период графиков (восьмой раунд): 6/12/24 ч, по умолчанию 12 — владельцу чаще интересны последние полсуток.
+// С 2026-12-12 есть и живой режим «5 мин»: последние 5 минут сырыми точками (poller.py пишет раз в 2–3 с, ~120
+// точек), без прореживания. Выбор — одна настройка на вкладку (deye.historyHours): число часов 6/12/24 или
+// строка '5m' для живого режима. Ответ GET /api/deye/period: { hours } или { minutes: 5 }
 export const DEYE_HISTORY_HOURS = [6, 12, 24] as const
 export type DeyeHistoryHours = (typeof DEYE_HISTORY_HOURS)[number]
+export const DEYE_LIVE_MINUTES = 5
+const LIVE = '5m'
+export type DeyePeriod = DeyeHistoryHours | typeof LIVE
 const DEFAULT_HISTORY_HOURS: DeyeHistoryHours = 12
 const isHistoryHours = (v: unknown): v is DeyeHistoryHours => (DEYE_HISTORY_HOURS as readonly unknown[]).includes(v)
+const isPeriod = (v: unknown): v is DeyePeriod => v === LIVE || isHistoryHours(v)
+const periodBody = (p: DeyePeriod) => (p === LIVE ? { minutes: DEYE_LIVE_MINUTES } : { hours: p })
 // Чтение истории с недопустимым hours — не 400, а период по умолчанию: тот же приём, что alertDays у
-// /api/bots (sites.ts) — эндпоинт только читает, фронт всегда шлёт одно из трёх значений. Запись настройки
-// (PUT /api/deye/period) с мусором, наоборот, — 400: в settings не должно попадать неизвестное значение
-const parseHistoryHours = (v: unknown): DeyeHistoryHours => {
-  const n = Number(v)
+// /api/bots (sites.ts) — эндпоинт только читает. Запись настройки (PUT /api/deye/period) с мусором — 400
+const parsePeriod = (q: { hours?: unknown; minutes?: unknown }): DeyePeriod => {
+  if (Number(q.minutes) === DEYE_LIVE_MINUTES) return LIVE
+  const n = Number(q.hours)
   return isHistoryHours(n) ? n : DEFAULT_HISTORY_HOURS
 }
 
-async function fetchHistory(hours: DeyeHistoryHours): Promise<DeyeHistoryRow[]> {
+async function fetchHistory(hours: DeyeHistoryHours | 1): Promise<DeyeHistoryRow[]> {
   const res = await fetch(`http://127.0.0.1:8097/api/history?hours=${hours}`, { signal: AbortSignal.timeout(5000) })
   if (!res.ok) throw new Error(`deye-monitor history HTTP ${res.status}`)
   return (await res.json()) as DeyeHistoryRow[]
 }
 
-// poller.py пишет раз в 2с (interval в poll_forever) — за 24ч в readings набирается ~33 тыс. строк.
-// Предел точек один на любой период: на 6 ч это в 4 раза больше деталей, чем на 24 ч, так и задумано.
-// Для спарклайна/графика это избыточно (огромный JSON + тяжёлый SVG-путь на фронте ради визуально той же
-// линии), поэтому берём каждую N-ю строку, а не все — прореживание (stride), не усреднение: проще, и
-// сглаживание тренда уже делает movingAverage на фронте (Sparkline/GridFrequencyChart в deye-card.tsx)
-const HISTORY_MAX_POINTS = 200
+// poller.py пишет раз в 2–3 с — за 24 ч в readings ~33 тыс. строк. Для графика это избыточно, поэтому на
+// периодах в часах берём каждую N-ю строку (прореживание, не усреднение) — не больше HISTORY_MAX_POINTS точек.
+// Живой режим «5 мин» — без прореживания: deye-monitor отдаёт минимум час, отсюда вырезаются последние 5 минут
+const HISTORY_MAX_POINTS = 300
 
-async function loadHistory(hours: DeyeHistoryHours): Promise<Record<keyof typeof ENTITY, number[]> & { ts: number[] }> {
+async function loadHistory(period: DeyePeriod): Promise<Record<keyof typeof ENTITY, number[]> & { ts: number[] }> {
   const out = {} as Record<keyof typeof ENTITY, number[]> & { ts: number[] }
   out.ts = []
   for (const key of Object.keys(ENTITY) as (keyof typeof ENTITY)[]) out[key] = []
   try {
-    const all = await (deyeDeps.history ?? fetchHistory)(hours)
-    const step = Math.max(1, Math.ceil(all.length / HISTORY_MAX_POINTS))
-    // + последняя строка всегда: шаг идёт от начала, и без неё правый край графиков («сейчас») отставал от
-    // реальности до step×2с ≈ 5.5 мин (проверено 2026-12-10: ряд кончался на 23:01, а в БД уже было 23:07)
-    const rows = step === 1 ? all : all.filter((_, i) => i % step === 0 || i === all.length - 1)
-    // ts — реальные метки времени точек (не предположение «раз в N секунд»): сами же точки уже проредили
-    // неравномерно по времени относительно опроса, и если deye-monitor недавно перезапущен, окна 24ч может
-    // не быть целиком — настоящие ts нужны, чтобы подписи «N назад» на GridFrequencyChart были верными
+    const get = deyeDeps.history ?? fetchHistory
+    let rows: DeyeHistoryRow[]
+    if (period === LIVE) {
+      const all = await get(1)
+      const since = Math.floor(Date.now() / 1000) - DEYE_LIVE_MINUTES * 60
+      rows = all.filter((r) => r.ts >= since)
+    } else {
+      const all = await get(period)
+      const step = Math.max(1, Math.ceil(all.length / HISTORY_MAX_POINTS))
+      // + последняя строка всегда: шаг идёт от начала, и без неё правый край графиков («сейчас») отставал
+      rows = step === 1 ? all : all.filter((_, i) => i % step === 0 || i === all.length - 1)
+    }
+    // ts — реальные метки времени точек: по ним фронт ставит шкалу настоящих часов и курсор
     out.ts = rows.map((r) => r.ts)
     for (const key of Object.keys(ENTITY) as (keyof typeof ENTITY)[]) {
       const col = HISTORY_FIELD[key]
       if (col) out[key] = rows.map((r) => Number(r[col]) || 0)
     }
   } catch {
-    // deye-monitor недоступен — графики просто пустые (Sparkline на фронте не рисует линию короче 2 точек),
-    // текущие значения (loadStatus выше) от этого не страдают — разные источники
+    // deye-monitor недоступен — графики просто пустые, текущие значения (loadStatus ниже) от этого не страдают
   }
   return out
 }
@@ -181,26 +190,28 @@ export async function deyeRoutes(app: FastifyInstance) {
     return loadStatus()
   })
 
-  app.get<{ Querystring: { hours?: string } }>('/api/deye/history', async (req) => {
-    const hours = parseHistoryHours(req.query.hours)
-    audit({ ip: req.clientIp, user: 'admin', action: 'deye.history', details: { hours }, result: 'ok' })
-    return loadHistory(hours)
+  app.get<{ Querystring: { hours?: string; minutes?: string } }>('/api/deye/history', async (req) => {
+    const period = parsePeriod(req.query)
+    // живой режим опрашивается раз в 5 с — в журнал его не пишем, иначе он засыпал бы аудит
+    if (period !== LIVE) audit({ ip: req.clientIp, user: 'admin', action: 'deye.history', details: { hours: period }, result: 'ok' })
+    return loadHistory(period)
   })
 
   app.get('/api/deye/period', async () => {
-    const saved = getSetting<number>('deye.historyHours', DEFAULT_HISTORY_HOURS)
-    return { hours: isHistoryHours(saved) ? saved : DEFAULT_HISTORY_HOURS }
+    const saved = getSetting<unknown>('deye.historyHours', DEFAULT_HISTORY_HOURS)
+    return periodBody(isPeriod(saved) ? saved : DEFAULT_HISTORY_HOURS)
   })
 
-  app.put<{ Body: { hours?: unknown } }>(
+  app.put<{ Body: { hours?: unknown; minutes?: unknown } }>(
     '/api/deye/period',
-    { schema: { body: { type: 'object', required: ['hours'], additionalProperties: false, properties: { hours: { type: 'number' } } } } },
+    { schema: { body: { type: 'object', additionalProperties: false, properties: { hours: { type: 'number' }, minutes: { type: 'number' } } } } },
     async (req, reply) => {
-      const { hours } = req.body
-      if (!isHistoryHours(hours)) return reply.code(400).send({ message: 'Период: 6, 12 или 24 часа' })
-      setSetting('deye.historyHours', hours)
-      audit({ ip: req.clientIp, user: 'admin', action: 'deye.period', details: { hours }, result: 'ok' })
-      return { hours }
+      const { hours, minutes } = req.body
+      const period: DeyePeriod | null = minutes === DEYE_LIVE_MINUTES && hours === undefined ? LIVE : minutes === undefined && isHistoryHours(hours) ? hours : null
+      if (period === null) return reply.code(400).send({ message: 'Период: 5 минут, 6, 12 или 24 часа' })
+      setSetting('deye.historyHours', period)
+      audit({ ip: req.clientIp, user: 'admin', action: 'deye.period', details: periodBody(period), result: 'ok' })
+      return periodBody(period)
     }
   )
 

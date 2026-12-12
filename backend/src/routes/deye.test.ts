@@ -142,7 +142,7 @@ describe('GET /api/deye/history (спарклайны плиток, редиза
     assert.deepEqual(body.pvPower, []) // панелей нет, плитки нет — история не считается вовсе
   })
 
-  it('прореживание: 1000 «сырых» строк (как при опросе раз в 2с) схлопываются до ~200 точек', async () => {
+  it('прореживание: 1000 «сырых» строк (как при опросе раз в 2с) схлопываются не больше чем до 300 точек', async () => {
     deyeDeps.history = async () =>
       Array.from({ length: 1000 }, (_, i) => ({
         ts: i, pv_power_total: 0, battery_power: i, battery_soc: 0, battery_voltage: 0, battery_current: 0,
@@ -152,8 +152,8 @@ describe('GET /api/deye/history (спарклайны плиток, редиза
     const r = await getHistory()
     deyeDeps.history = undefined
     const body = JSON.parse(r.body)
-    // ≤ 201: HISTORY_MAX_POINTS + последняя строка, которая добавляется всегда (см. тест ниже)
-    assert.ok(body.batteryPower.length <= 201 && body.batteryPower.length >= 190, `ожидали ~200 точек, получили ${body.batteryPower.length}`)
+    // ≤ 301: HISTORY_MAX_POINTS + последняя строка, которая добавляется всегда (см. тест ниже); шаг 4 → 250 + 1
+    assert.ok(body.batteryPower.length <= 301 && body.batteryPower.length >= 240, `ожидали 240–301 точку, получили ${body.batteryPower.length}`)
     // прореживание через каждую N-ю строку, а не усреднение — значения из исходного ряда, не искажены
     assert.equal(body.batteryPower[0], 0)
     // ts — настоящие метки времени точек, той же длины, что и остальные массивы (для подписей на графике)
@@ -229,6 +229,31 @@ describe('/api/deye/history?hours= и /api/deye/period (переключател
       assert.equal(r.statusCode, 200)
       assert.deepEqual(JSON.parse((await getPeriod()).body), { hours: h })
     }
+  })
+  it('живой режим: minutes=5 — час из deye-monitor, наружу только последние 5 минут, без прореживания', async () => {
+    let got: number | undefined
+    const now = Math.floor(Date.now() / 1000)
+    deyeDeps.history = async (hours) => {
+      got = hours
+      return Array.from({ length: 1200 }, (_, i) => ({
+        ts: now - 3600 + i * 3, pv_power_total: 0, battery_power: i, battery_soc: 0, battery_voltage: 0, battery_current: 0,
+        battery_temp: 0, grid_power: 0, ups_load_power: 0, load_power: 0, load_frequency: 0,
+        daily_battery_charge_kwh: 0, daily_battery_discharge_kwh: 0,
+      }))
+    }
+    const body = JSON.parse((await getH('?minutes=5')).body)
+    deyeDeps.history = undefined
+    assert.equal(got, 1)
+    assert.ok(body.ts.length >= 99 && body.ts.length <= 101, String(body.ts.length))
+    assert.ok(body.ts[0] >= now - 300)
+    assert.deepEqual(body.ts.slice(1).map((t: number, i: number) => t - body.ts[i]), Array(body.ts.length - 1).fill(3))
+  })
+  it('период: живой режим 5 минут сохраняется и читается как { minutes: 5 }', async () => {
+    assert.equal((await putPeriod({ minutes: 5 })).statusCode, 200)
+    assert.deepEqual(JSON.parse((await getPeriod()).body), { minutes: 5 })
+    for (const body of [{ minutes: 10 }, { minutes: 5, hours: 6 }]) assert.equal((await putPeriod(body)).statusCode, 400, JSON.stringify(body))
+    assert.deepEqual(JSON.parse((await getPeriod()).body), { minutes: 5 })
+    await putPeriod({ hours: 12 })
   })
   it('период: недопустимое значение — 400, сохранённое не меняется', async () => {
     await putPeriod({ hours: 6 })
