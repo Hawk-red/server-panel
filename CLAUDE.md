@@ -5,6 +5,7 @@
 - **Frontend**: React + Vite + TailwindCSS (папка `/opt/server-panel/frontend/`)
 - **Главная страница медиа/пульта**: `/opt/server-panel/frontend/src/features/media-hub/index.tsx`
 - **Компонент "Пульт" (Универсальный)**: `/opt/server-panel/frontend/src/features/universal/index.tsx`
+- **Подробное описание вкладки «Универсальный»** (карточки «Громкость»/Marantz-Capsule, LED-лента, свободная раскладка `receiver.volumeLayout`, известные грабли вроде обязательного рестарта сервиса): `docs/universal-tab.md` — перед любой работой с этой вкладкой сначала читать этот файл.
 - **Общий компонент шапки (Page)**: `/opt/server-panel/frontend/src/components/layout/page.tsx`
 - **Контекст редактирования**: `/opt/server-panel/frontend/src/components/layout/layout-edit.tsx`
 
