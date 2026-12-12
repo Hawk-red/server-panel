@@ -464,6 +464,78 @@ export const liveTvService: TvServiceApi = async ({ url, token, domain, service,
   }
 }
 
+// ---------- лента uac_ble_light через Home Assistant («Универсальный» → карточка «LED лента») ----------
+// В отличие от TV_DOMAINS (там разрешён весь домен media_player/remote), здесь разрешены не домены,
+// а ровно эти 7 конкретных сущностей — чтобы новая запись не превратилась в контроль произвольного
+// light/switch/button/select/number во всём доме.
+export const LED_ENTITIES = [
+  'light.uac_led_strip',
+  'select.uac_mblight_sensitivity',
+  'number.uac_mblight_dark_segments_count',
+  'number.uac_mblight_saturation',
+  'switch.uac_mblight_dark_scene_enhancement',
+  // Самостоятельная сущность-кнопка, НЕ effect у light.uac_led_strip (там effect_list = только ["Rainbow"] —
+  // не баг и не пропавшая регистрация: custom_component, ~/homeassistant/config/custom_components/
+  // uac_ble_light/light.py, в принципе не реализует "Light and Shadow Dream" как effect лампы). Саму сцену
+  // "Light and Shadow Dream" (MBLight) запускает именно button.press этой кнопки (button.py →
+  // async_activate_mblight() в ble.py, свой BLE-payload на cmd 0x05, независимый от Rainbow-эффекта) —
+  // подтверждено STATUS.md компонента как рабочее на физическом устройстве. См. карточку «LED лента»
+  'button.uac_mblight_activate',
+] as const
+export const LED_SERVICES: Record<string, readonly string[]> = {
+  light: ['turn_on', 'turn_off'],
+  select: ['select_option'],
+  number: ['set_value'],
+  switch: ['turn_on', 'turn_off'],
+  button: ['press'], // без параметров — press не принимает data, запись в LED_SERVICE_PARAMS не нужна
+}
+// Белый список не только на сервис, но и на параметры data при вызове: иначе turn_on для light принял бы
+// произвольные ключи. Ключ — "domain.service". Сервисы без записи здесь вызываются без data (как раньше).
+const LED_SERVICE_PARAMS: Record<string, readonly string[]> = {
+  'light.turn_on': ['rgb_color', 'brightness'],
+  'select.select_option': ['option'],
+  'number.set_value': ['value'],
+}
+
+export type LedState = { entityId: string; state: string; attributes: Record<string, unknown> }
+
+/** Текущее состояние всех сущностей ленты — одно чтение /api/states, отфильтрованное до этих 7 id */
+export async function readLedStates(opts: { url: string; token: string }): Promise<LedState[]> {
+  if (!opts.token) throw new HaError('no-token', 'Токен Home Assistant не задан')
+  try {
+    const list = await getJson(parseBase(opts.url), '/api/states', opts.token)
+    const wanted = new Set<string>(LED_ENTITIES)
+    return (Array.isArray(list) ? list : [])
+      .map(rec)
+      .filter((r) => typeof r.entity_id === 'string' && wanted.has(r.entity_id))
+      .map((r) => ({ entityId: r.entity_id as string, state: typeof r.state === 'string' ? r.state : 'unknown', attributes: rec(r.attributes) }))
+  } catch (e) {
+    throw kindOf(e)
+  }
+}
+
+export type LedServiceApi = (opts: { url: string; token: string; domain: string; service: string; entityId: string; data?: Record<string, unknown> }) => Promise<void>
+
+/** Вызов сервиса для сущности ленты. Разрешены только сущности из LED_ENTITIES и только сервисы из LED_SERVICES */
+export const liveLedService: LedServiceApi = async ({ url, token, domain, service, entityId, data }) => {
+  if (!token) throw new HaError('no-token', 'Токен Home Assistant не задан')
+  const allowed = (LED_SERVICES as Record<string, readonly string[] | undefined>)[domain]
+  if (!allowed?.includes(service) || !(LED_ENTITIES as readonly string[]).includes(entityId) || domainOf(entityId) !== domain) {
+    throw new HaError('error', 'Это действие нельзя выполнить из панели')
+  }
+  if (data) {
+    const allowedParams = LED_SERVICE_PARAMS[`${domain}.${service}`] ?? []
+    if (Object.keys(data).some((k) => !allowedParams.includes(k))) {
+      throw new HaError('error', 'Это действие нельзя выполнить из панели')
+    }
+  }
+  try {
+    await getJson(parseBase(url), `/api/services/${domain}/${service}`, token, { method: 'POST', body: { entity_id: entityId, ...data }, timeout: CONTROL_TIMEOUT_MS })
+  } catch (e) {
+    throw kindOf(e)
+  }
+}
+
 // ---------- инвертор Deye SUN-6K через Home Assistant («Универсальный» → карточка «Deye Sun 6K») ----------
 // Интеграция rest в HA сама опрашивает инвертор и заводит эти 9 sensor.*; здесь — только чтение их текущих
 // значений, ни одной команды записи нет (см. readDeyeStates/routes/deye.ts)
