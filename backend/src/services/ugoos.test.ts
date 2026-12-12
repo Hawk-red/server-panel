@@ -10,7 +10,7 @@ import { ExecError } from '../exec.js'
 let ugoos: typeof import('./ugoos.js')
 let realRun: (typeof import('./ugoos.js'))['deps']['run']
 
-const SERIAL = '192.168.31.6:5555'
+const SERIAL = '192.168.31.12:5555'
 
 before(async () => {
   process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'ugoos-test-'))
