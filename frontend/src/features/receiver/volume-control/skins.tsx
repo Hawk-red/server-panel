@@ -8,6 +8,7 @@
 //    отстаёт от пальца. Переходы разрешены только цвету и тени (подсветка, лампочка, кнопки).
 // Управление во всех видах одно и то же — вертикальная протяжка по области регулятора (её держит volume-knob),
 // вид только отражает значение. Ограничение роста громкости (+3 за команду) — защита ресивера на сервере.
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Volume2 } from 'lucide-react'
 import { levelOf, volumeTicks, volumeUnits } from '@/lib/volume-drag'
 import { cn } from '@/lib/utils'
@@ -188,6 +189,24 @@ export function CapsuleSkin(p: SkinProps) {
   // проекте нет — при mute считаем уровень нулём (капсула визуально пустая, а не полная при приглушённом звуке)
   const frac = p.mute ? 0 : levelOf(p.value, p.max)
   const accent = accentOf(p)
+  // БАГ (iPad Safari): при быстрой протяжке над заливкой оставались тонкие горизонтальные полосы — следы верхнего края.
+  // Причина — перерисовка WebKit: заливка меняла height (в %, с дробными пикселями) внутри overflow:hidden + border-radius,
+  // и при частой смене размера обрезанный по скруглению слой перерисовывался не целиком. Теперь заливка — постоянный
+  // слой на всю высоту капсулы, его только сдвигают transform (без перерисовки, на GPU), сдвиг округлён к пикселю
+  // экрана; форму капсулы режет clip-path на контейнере (isolation + свой слой), а не overflow:hidden. Вид тот же.
+  const pillRef = useRef<HTMLDivElement>(null)
+  const [pillH, setPillH] = useState(0)
+  useLayoutEffect(() => {
+    const el = pillRef.current
+    if (!el) return
+    const m = () => setPillH(el.clientHeight)
+    m()
+    const ro = new ResizeObserver(m)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+  const shift = pillH > 0 ? `${Math.round((1 - frac) * pillH * dpr) / dpr}px` : `${(1 - frac) * 100}%`
   return (
     // flex+justify вместо mx-auto/w-full на самой пилюле: ширину пилюли больше не тянет на всю ширину
     // контейнера (в широкой карточке «Громкость» это ломало форму в овал-кляксу) — вместо этого ширина считается
@@ -197,11 +216,24 @@ export function CapsuleSkin(p: SkinProps) {
     // см. volume-knob.tsx), в этот ряд не встроены и места по бокам у неё не отнимают
     <div data-skin='capsule' className={cn('flex w-full', p.fill ? 'h-full justify-center' : p.compact ? 'h-48 justify-center' : 'h-64 justify-center')}>
       <div
+        ref={pillRef}
         data-testid='capsule-pill'
-        className={cn('relative h-full min-w-0 shrink overflow-hidden rounded-full', p.capsuleFillWidth ? 'w-full' : 'aspect-[1/3.2]')}
-        style={{ background: '#121820', boxShadow: 'inset 0 0 0 1px #ffffff14, inset 0 2px 6px #0008' }}
+        className={cn('relative h-full min-w-0 shrink rounded-full', p.capsuleFillWidth ? 'w-full' : 'aspect-[1/3.2]')}
+        style={{
+          background: '#121820',
+          boxShadow: 'inset 0 0 0 1px #ffffff14, inset 0 2px 6px #0008',
+          clipPath: 'inset(0 round 9999px)',
+          WebkitClipPath: 'inset(0 round 9999px)',
+          isolation: 'isolate',
+          transform: 'translateZ(0)',
+        }}
       >
-        <div data-fill className='absolute inset-x-0 bottom-0' style={{ height: `${frac * 100}%`, background: accent, opacity: p.disabled ? 0.35 : 1 }} />
+        <div
+          data-fill
+          data-level={Math.round(frac * 1000) / 1000}
+          className='absolute inset-0'
+          style={{ transform: `translate3d(0, ${shift}, 0)`, willChange: 'transform', backfaceVisibility: 'hidden', background: accent, opacity: p.disabled ? 0.35 : 1 }}
+        />
         {/* бейдж-число в углу — как временный HUD iOS, только пока палец на регуляторе (compact/узкий столбец) */}
         {p.active && !p.disabled && !p.fill && (
           <span
