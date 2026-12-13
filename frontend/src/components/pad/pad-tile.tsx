@@ -50,14 +50,37 @@ const OUTLINE: Record<SceneColor, string> = {
   cyan: 'border-cyan-600/50 text-cyan-700 dark:border-cyan-400/40 dark:text-cyan-300',
 }
 
+// ---------- Квадрат: значок и подпись растут вместе с плиткой ----------
+let measureCtx: CanvasRenderingContext2D | null | undefined
+/** Ширина текста в px при шрифте страницы (жирный 600) — по canvas; без canvas (тесты) — грубая оценка */
+function textWidth(text: string, px: number): number {
+  if (measureCtx === undefined) measureCtx = typeof document !== 'undefined' ? (document.createElement('canvas').getContext?.('2d') ?? null) : null
+  if (!measureCtx) return text.length * px * 0.62
+  measureCtx.font = `600 ${px}px ${getComputedStyle(document.body).fontFamily}`
+  return measureCtx.measureText(text).width
+}
+/** Размер шрифта подписи квадрата side px: по возможности в одну строку (не мельче 72% от крупного и 11 px), иначе
+ *  перенос по словам — размер такой, чтобы самое длинное слово влезло целиком, до lines строк */
+function squareLabel(label: string, side: number): { px: number; lines: number; oneLine: boolean } {
+  const max = Math.min(24, Math.max(11, side * 0.15))
+  const room = side * 0.84
+  const whole = (max * room) / Math.max(1, textWidth(label, max))
+  if (whole >= Math.max(11, max * 0.72)) return { px: Math.min(max, Math.floor(whole * 10) / 10), lines: 1, oneLine: true }
+  const words = label.split(/\s+/).filter(Boolean)
+  const longest = Math.max(...words.map((w) => textWidth(w, max)))
+  const px = Math.max(10, Math.min(max * 0.92, (max * room) / Math.max(1, longest)))
+  return { px: Math.floor(px * 10) / 10, lines: words.length > 2 ? 3 : 2, oneLine: false }
+}
+
 export function PadTile({ label, icon: Icon, color, span, on, active, busy, disabled, repeat, title, note, onPress, dataId, emoji, outline, large, cell }: PadTileProps) {
   const hold = useHoldButton(onPress)
   const sq = span.w === 1 && span.h === 1 && (cell ?? 0) >= 64
-  // длинная подпись в квадрате («Dark Screen Light») — мельче и в три строки, значок меньше, чтобы влезла целиком
-  const longSq = sq && label.length > 11
   const tiny = span.w === 1 && span.h === 1 && !sq
   const big = span.h >= 2
   const off = on === false
+  const side = sq ? (cell ?? 64) : 0
+  const lab = sq ? squareLabel(label, side) : null
+  const ring = sq ? Math.round(Math.min(64, Math.max(28, side * (lab && lab.lines > 2 ? 0.26 : 0.32)))) : 0
   return (
     <div className='relative h-full min-w-0'>
       <button
@@ -67,7 +90,6 @@ export function PadTile({ label, icon: Icon, color, span, on, active, busy, disa
         aria-pressed={on === undefined ? (active ? true : undefined) : on}
         aria-disabled={disabled || busy || undefined}
         title={title ?? label}
-        style={{ touchAction: 'manipulation' }}
         className={cn(
           'flex h-full w-full min-w-0 overflow-hidden rounded-2xl text-white shadow-sm transition-transform duration-100 select-none',
           'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none',
@@ -75,8 +97,9 @@ export function PadTile({ label, icon: Icon, color, span, on, active, busy, disa
           active && !outline && 'ring-3 ring-white/90 ring-inset',
           outline && active && 'border-2 border-transparent',
           !disabled && !busy ? 'active:scale-[0.94]' : 'cursor-not-allowed',
-          big ? 'flex-col justify-between p-3 text-left' : sq ? cn('flex-col items-center justify-center p-2 text-center', longSq ? 'gap-1' : 'gap-1.5') : tiny ? 'flex-col items-center justify-center gap-0.5 p-1 text-center' : 'items-center gap-2 px-3 text-left',
+          big ? 'flex-col justify-between p-3 text-left' : sq ? 'flex-col items-center justify-center text-center' : tiny ? 'flex-col items-center justify-center gap-0.5 p-1 text-center' : 'items-center gap-2 px-3 text-left',
         )}
+        style={sq ? { touchAction: 'manipulation', padding: Math.round(side * 0.08), gap: Math.round(side * (lab && lab.lines > 2 ? 0.04 : 0.06)) } : { touchAction: 'manipulation' }}
         {...(repeat && !disabled ? hold : {})}
         onClick={
           repeat
@@ -88,18 +111,32 @@ export function PadTile({ label, icon: Icon, color, span, on, active, busy, disa
               }
         }
       >
-        {emoji && !busy && <span className={cn('shrink-0', big ? 'text-2xl' : 'text-lg')} aria-hidden>{emoji}</span>}
+        {emoji && !busy && <span className={cn('shrink-0', big ? 'text-2xl' : 'text-lg')} style={sq ? { fontSize: Math.round(ring * 0.6) } : undefined} aria-hidden>{emoji}</span>}
         {(Icon || busy) && (
-          <span className={cn('flex shrink-0 items-center justify-center rounded-full', big || (sq && !longSq) ? 'size-9 bg-white/20' : longSq ? 'size-7 bg-white/20' : tiny ? 'size-6' : 'size-7 bg-white/15', (off || (outline && !active)) && 'bg-foreground/10')}>
-            {busy ? <Loader2 className={cn('animate-spin', big || sq ? 'size-5' : 'size-4')} aria-hidden /> : Icon ? <Icon className={big || sq ? 'size-5' : 'size-4'} aria-hidden /> : null}
+          <span
+            className={cn('flex shrink-0 items-center justify-center rounded-full', sq ? 'bg-white/20' : big ? 'size-9 bg-white/20' : tiny ? 'size-6' : 'size-7 bg-white/15', (off || (outline && !active)) && 'bg-foreground/10')}
+            style={sq ? { width: ring, height: ring } : undefined}
+          >
+            {busy ? (
+              <Loader2 className={cn('animate-spin', sq ? undefined : big ? 'size-5' : 'size-4')} style={sq ? { width: ring * 0.56, height: ring * 0.56 } : undefined} aria-hidden />
+            ) : Icon ? (
+              <Icon className={sq ? undefined : big ? 'size-5' : 'size-4'} style={sq ? { width: ring * 0.56, height: ring * 0.56 } : undefined} aria-hidden />
+            ) : null}
           </span>
         )}
         <span className={cn('flex min-w-0 flex-col', sq && 'max-w-full items-center')}>
-          <span className={cn('leading-tight font-semibold break-words', sq ? (longSq ? 'line-clamp-3 text-[13px] [overflow-wrap:normal]' : cn('line-clamp-2 [overflow-wrap:anywhere]', (cell ?? 0) >= 96 ? 'text-[15px]' : 'text-[13px]')) : large ? (big ? 'line-clamp-3 text-base [overflow-wrap:normal] sm:text-lg' : 'line-clamp-2 text-base') : big ? 'line-clamp-2 text-lg' : tiny ? 'line-clamp-2 text-[11px]' : 'line-clamp-2 text-sm')}>{label}</span>
-          {note && <span className={cn('truncate opacity-80', tiny ? 'text-[9px]' : 'text-[11px]')}>{note}</span>}
+          <span
+            className={cn('leading-tight font-semibold', sq ? (lab?.oneLine ? 'whitespace-nowrap' : cn('[overflow-wrap:normal]', lab?.lines === 3 ? 'line-clamp-3' : 'line-clamp-2')) : 'break-words', sq ? '' : large ? (big ? 'line-clamp-3 text-base [overflow-wrap:normal] sm:text-lg' : 'line-clamp-2 text-base') : big ? 'line-clamp-2 text-lg' : tiny ? 'line-clamp-2 text-[11px]' : 'line-clamp-2 text-sm')}
+            style={sq && lab ? { fontSize: lab.px } : undefined}
+          >
+            {label}
+          </span>
+          {note && <span className={cn('truncate opacity-80', tiny ? 'text-[9px]' : 'text-[11px]')} style={sq ? { fontSize: Math.max(10, Math.round(side * 0.1)) } : undefined}>{note}</span>}
         </span>
       </button>
-      {on !== undefined && !tiny && <StatusText on={on} className={cn('pointer-events-none absolute', sq ? 'end-1.5 top-1 text-[10px]' : 'end-2 top-1.5 text-xs')} />}
+      {on !== undefined && !tiny && (
+        <StatusText on={on} className={cn('pointer-events-none absolute', sq ? 'end-1.5 top-1' : 'end-2 top-1.5 text-xs')} style={sq ? { fontSize: Math.max(10, Math.round(side * 0.1)) } : undefined} />
+      )}
     </div>
   )
 }
