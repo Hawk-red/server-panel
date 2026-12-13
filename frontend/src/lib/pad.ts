@@ -20,6 +20,7 @@ export const PAD_COLS: Record<PadGridBp, number> = { wide: 12, mid: 8 }
 /** Пороги — ширина области блоков (как у сетки Marantz: 64rem и 42rem) */
 export const PAD_BP_MIN: Record<PadGridBp, number> = { wide: 1024, mid: 672 }
 export const PAD_ROW = 24
+export const ITEM_GAP = 8
 export const PAD_GAP = 12
 export const PAD_MAX_H = 40
 export const PAD_MAX_ROWS = 200
@@ -38,7 +39,8 @@ export const BLOCK_CELL = { min: 28, max: 160, step: 4 } as const
 
 export type PadItemLook = { label?: string; color?: SceneColor; size?: PadSize }
 export type PadGridItem = { id: string; x: number; y: number; w: number; h: number }
-export type PadBlock = { id: string; title: string; items: string[]; cols: number; cell: number }
+/** fixed — число колонок владелец выставил сам («Колонок больше/меньше»): у квадратных блоков тогда без автоподбора */
+export type PadBlock = { id: string; title: string; items: string[]; cols: number; cell: number; fixed?: boolean }
 export type PadSaved = {
   v: 1
   blocks?: PadBlock[]
@@ -193,6 +195,7 @@ export function resolvePad(def: PadDef, saved: PadSaved | null | undefined): Res
         cols: clamp(b.cols ?? d?.cols ?? 4, BLOCK_COLS.min, BLOCK_COLS.max),
         cell: clamp(b.cell ?? d?.cell ?? 56, BLOCK_CELL.min, BLOCK_CELL.max),
         items: Array.isArray(b.items) ? b.items : [],
+        ...(b.fixed === true ? { fixed: true } : {}),
         widget: Boolean(d?.widget),
         custom: !d,
         square: Boolean(d?.square),
@@ -258,7 +261,7 @@ export function toSaved(r: ResolvedPad): PadSaved {
   const look = Object.fromEntries(Object.entries(r.look).filter(([, l]) => Object.keys(l).length > 0))
   return {
     v: 1,
-    blocks: r.blocks.map(({ id, title, items, cols, cell }) => ({ id, title, items: [...items], cols, cell })),
+    blocks: r.blocks.map(({ id, title, items, cols, cell, fixed }) => ({ id, title, items: [...items], cols, cell, ...(fixed ? { fixed: true } : {}) })),
     gone: [...r.gone],
     hidden: [...r.hidden],
     look,
@@ -382,8 +385,19 @@ export function setShape(r: ResolvedPad, id: string, shape: { cols?: number; cel
   const out = copy(r)
   const b = out.blocks.find((x) => x.id === id)
   if (!b) return r
-  if (shape.cols !== undefined) b.cols = clamp(shape.cols, BLOCK_COLS.min, BLOCK_COLS.max)
+  if (shape.cols !== undefined) {
+    b.cols = clamp(shape.cols, BLOCK_COLS.min, BLOCK_COLS.max)
+    b.fixed = true
+  }
   if (shape.cell !== undefined) b.cell = clamp(shape.cell, BLOCK_CELL.min, BLOCK_CELL.max)
+  return out
+}
+
+/** «Колонки — автоматически»: квадратный блок снова сам подбирает число колонок под свой размер */
+export function setAutoCols(r: ResolvedPad, id: string): ResolvedPad {
+  const out = copy(r)
+  const b = out.blocks.find((x) => x.id === id)
+  if (b) delete b.fixed
   return out
 }
 
@@ -419,6 +433,7 @@ export function resetBlock(r: ResolvedPad, def: PadDef, id: string): ResolvedPad
   b.title = d.title
   b.cols = d.cols
   b.cell = d.cell
+  delete b.fixed
   return out
 }
 
@@ -460,12 +475,45 @@ export function packRows(spans: { w: number; h: number }[], cols: number): numbe
 /** Высота ряда страницы, чтобы раскладка заняла ровно avail px по высоте (rows — нижний край блоков) */
 export const fitRow = (avail: number, rows: number) => (rows > 0 ? Math.min(64, Math.max(16, Math.floor((avail - (rows - 1) * PAD_GAP) / rows))) : PAD_ROW)
 
-export const ITEM_GAP = 8
+/** Ряды stretch-блока растут до STRETCH_MAX×cell; остаток высоты делится между рядами поровну (align-content) */
+export const STRETCH_MAX = 1.5
 /** Ячейка сетки элементов блока по доступному месту: square — сторона квадрата, иначе высота ряда (не больше cell,
- *  при stretch — до 1,5×cell). box — размер области элементов; null — без подгонки (узкий экран, высота по содержимому) */
+ *  при stretch — до STRETCH_MAX×cell). box — размер области элементов; null — без подгонки (узкий экран, высота по содержимому) */
 export function fitCell(block: { cols: number; cell: number; square?: boolean; stretch?: boolean }, rows: number, box: { w: number; h: number | null } | null): number {
   const colW = box ? (box.w - (block.cols - 1) * ITEM_GAP) / block.cols : block.cell
   const byH = box && box.h != null && rows > 0 ? (box.h - (rows - 1) * ITEM_GAP) / rows : Infinity
-  const want = block.square ? colW : block.stretch && box?.h != null ? block.cell * 1.5 : block.cell
+  const want = block.square ? colW : block.stretch && box?.h != null ? block.cell * STRETCH_MAX : block.cell
   return Math.max(16, Math.floor(Math.min(want, byH, block.square ? colW : Infinity)))
+}
+
+/** Автоподбор квадратных плиток: перебор числа колонок 1..max, для каждого — рядов при плотной укладке и сторона
+ *  квадрата, которая помещается и по ширине, и по высоте области элементов; берётся самая крупная плитка (при равной —
+ *  меньше пустых клеток, затем меньше колонок). sizes — размеры элементов (w = 0 — во всю ширину). */
+export function bestSquare(sizes: PadSize[], box: { w: number; h: number }, max: number = BLOCK_COLS.max): { cols: number; side: number; rows: number; colW: number; rowH: number } {
+  const n = sizes.length
+  if (!n || box.w <= 0 || box.h <= 0) return { cols: 1, side: 16, rows: 0, colW: 16, rowH: 16 }
+  const widest = Math.max(1, ...sizes.map((s) => s.w))
+  const area = sizes.reduce((a, s) => a + Math.max(1, s.w) * Math.max(1, s.h), 0)
+  let best = { cols: 1, side: 0, rows: 0, colW: 0, rowH: 0, cover: -1 }
+  for (let c = 1; c <= Math.max(1, Math.min(max, Math.max(widest, area))); c++) {
+    const spans = sizes.map((s) => itemSpan(s, c))
+    const rows = packRows(spans, c)
+    const colW = (box.w - (c - 1) * ITEM_GAP) / c
+    const rowH = (box.h - (rows - 1) * ITEM_GAP) / rows
+    const side = Math.floor(Math.min(colW, rowH))
+    // при равной плитке — та раскладка, что занимает больше места блока (3×2 лучше 2×2 с пустой полосой справа)
+    const cover = Math.min(1, (c * side) / box.w) * Math.min(1, (rows * side) / box.h)
+    if (side > best.side + 1 || (Math.abs(side - best.side) <= 1 && cover > best.cover + 0.01)) best = { cols: c, side, rows, colW, rowH, cover }
+  }
+  return { cols: best.cols, side: Math.max(16, best.side), rows: best.rows, colW: Math.floor(best.colW), rowH: Math.floor(best.rowH) }
+}
+
+/** Насколько квадратная плитка может вытянуться по одной стороне, чтобы занять остаток блока (1 — строго квадрат) */
+export const SQUARE_STRETCH = 1.2
+
+/** Плитки соседних блоков страницы выравниваются по самой мелкой, если она мельче этой не больше чем на 15% */
+export const SQUARE_SYNC_NEAR = 0.15
+/** Сторона плитки блока с учётом соседей: самая мелкая из «близких» (не больше чем на near крупнее этой) */
+export function syncedSide(own: number, others: number[], near = SQUARE_SYNC_NEAR): number {
+  return Math.min(own, ...others.filter((s) => s >= own / (1 + near)))
 }

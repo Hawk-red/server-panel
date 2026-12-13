@@ -214,6 +214,47 @@ describe('pad: подгонка под экран', () => {
     assert.equal(fitCell({ cols: 4, cell: 40, stretch: true }, 5, { w: 300, h: 1000 }), 60)
     assert.equal(fitCell({ cols: 4, cell: 40 }, 5, { w: 300, h: 5 * 30 + 4 * ITEM_GAP }), 30, 'не обрезается — ряд ниже')
   })
+  it('bestSquare — число колонок под блок: самая крупная плитка, при равной — больше занятого места', async () => {
+    const { bestSquare, ITEM_GAP } = await import('./pad.ts')
+    const one = { w: 1, h: 1 }
+    // 7 плиток в узком высоком блоке — 3 колонки; в широком низком — 4 (две строки)
+    assert.equal(bestSquare(Array(7).fill(one), { w: 329, h: 330 }).cols, 3)
+    const wide = bestSquare(Array(7).fill(one), { w: 418, h: 292 })
+    assert.equal(wide.cols, 4)
+    assert.equal(wide.side, Math.floor((418 - 3 * ITEM_GAP) / 4))
+    // 4 плитки: при равной стороне 3×2 лучше 2×2 с пустой полосой справа
+    assert.equal(bestSquare(Array(4).fill(one), { w: 329, h: 216 }).cols, 3)
+    // всё помещается: сторона × ряды не выходят за высоту, колонки — за ширину
+    for (const box of [{ w: 329, h: 120 }, { w: 600, h: 900 }, { w: 200, h: 200 }]) {
+      const r = bestSquare(Array(9).fill(one), box)
+      assert.ok(r.cols * r.side + (r.cols - 1) * ITEM_GAP <= box.w && r.rows * r.side + (r.rows - 1) * ITEM_GAP <= box.h, JSON.stringify({ box, r }))
+    }
+    // крупный элемент (крестовина 3×3) не теряется
+    assert.ok(bestSquare([{ w: 3, h: 3 }, one, one], { w: 400, h: 400 }).rows >= 3)
+  })
+  it('syncedSide — плитки соседних блоков выравниваются по мелкой, только если разница не больше 15%', async () => {
+    const { syncedSide } = await import('./pad.ts')
+    assert.equal(syncedSide(103, [98, 100]), 98)
+    assert.equal(syncedSide(133, [98]), 133, 'заметно крупнее — свой размер, без пустой полосы')
+    assert.equal(syncedSide(98, [133]), 98)
+    assert.equal(syncedSide(100, []), 100)
+  })
+  it('ручное число колонок (fixed) сохраняется и важнее автоподбора; «автоматически» — снимает', async () => {
+    const { resolvePad, setShape, setAutoCols, toSaved, resetBlock } = await import('./pad.ts')
+    const def = { page: 't', blocks: [{ id: 'a', title: 'A', cols: 3, cell: 96, square: true, wide: { x: 0, y: 0, w: 4, h: 6 }, mid: { w: 4, h: 6 } }], items: [{ id: 'x', title: 'X', home: 'a', size: { w: 1, h: 1 } }] }
+    const r0 = resolvePad(def, null)
+    assert.equal(r0.blocks[0].fixed, undefined)
+    // старое сохранённое (cols без fixed) — автоподбор
+    assert.equal(resolvePad(def, { v: 1, blocks: [{ id: 'a', title: 'A', items: ['x'], cols: 4, cell: 96 }] }).blocks[0].fixed, undefined)
+    const r1 = setShape(r0, 'a', { cols: 5 })
+    assert.equal(r1.blocks[0].fixed, true)
+    const back = resolvePad(def, toSaved(r1))
+    assert.equal(back.blocks[0].fixed, true)
+    assert.equal(back.blocks[0].cols, 5)
+    assert.equal(setAutoCols(back, 'a').blocks[0].fixed, undefined)
+    assert.equal(toSaved(setAutoCols(back, 'a')).blocks?.[0].fixed, undefined)
+    assert.equal(resetBlock(back, def, 'a').blocks[0].fixed, undefined)
+  })
   it('PadDef.narrow — порядок блоков на телефоне по умолчанию; сохранённый важнее', async () => {
     const { resolvePad } = await import('./pad.ts')
     const def = {

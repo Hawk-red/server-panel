@@ -53,6 +53,7 @@ import {
   type ResolvedPad,
   setLook,
   setPlaces,
+  setAutoCols,
   setShape,
   SIZE_PRESETS,
   type SizePreset,
@@ -229,7 +230,7 @@ function ItemDialog({ item, pad, onChange, onClose }: { item: PadItemDef; pad: R
               onChange={(v) => apply(setLook(pad, item.id, { size: { w: v > ITEM_MAX_W ? 0 : v, h: size.h } }))}
             />
             <Stepper label='Высота, рядов' value={size.h} min={1} max={ITEM_MAX_H} onChange={(v) => apply(setLook(pad, item.id, { size: { w: size.w, h: v } }))} />
-            {block && <p className='text-xs text-muted-foreground'>Сетка блока «{block.title}»: {block.cols} колонок, ряд {block.cell} px.</p>}
+            {block && <p className='text-xs text-muted-foreground'>Сетка блока «{block.title}»: {block.square && !block.fixed ? 'колонки — автоматически' : `${block.cols} колонок`}{block.square ? '' : `, ряд ${block.cell} px`}.</p>}
           </div>
           <div className='space-y-1.5'>
             <Label>Блок</Label>
@@ -299,6 +300,10 @@ function NameDialog({ title, initial, onSave, onClose }: { title: string; initia
 function BlockMenu({ block, pad, def, extra, onChange, onRename }: { block: ResolvedBlock; pad: ResolvedPad; def: PadDef; extra: PadBlockAction[]; onChange: (p: ResolvedPad) => void; onRename: () => void }) {
   const others = pad.blocks.filter((b) => b.id !== block.id && !b.widget)
   const keep = (e: Event) => e.preventDefault()
+  // у квадратного блока без ручной сетки колонок число подбирается само — «больше/меньше» считаем от того, что на экране
+  const auto = Boolean(block.square && !block.fixed)
+  const shown = () => Number((document.querySelector(`[data-edit-block="${block.id}"] [data-cols]`) as HTMLElement | null)?.dataset.cols) || block.cols
+  const cols = auto ? null : block.cols
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -317,14 +322,23 @@ function BlockMenu({ block, pad, def, extra, onChange, onRename }: { block: Reso
           <>
             <DropdownMenuItem onSelect={onRename}>Переименовать…</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={keep} className='justify-between' disabled={block.cols <= BLOCK_COLS.min} onClick={() => onChange(setShape(pad, block.id, { cols: block.cols - 1 }))}>
-              Колонок меньше <span className='text-muted-foreground'>{block.cols}</span>
+            <DropdownMenuItem onSelect={keep} className='justify-between' disabled={cols !== null && cols <= BLOCK_COLS.min} onClick={() => onChange(setShape(pad, block.id, { cols: (cols ?? shown()) - 1 }))}>
+              Колонок меньше <span className='text-muted-foreground'>{cols ?? 'авто'}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={keep} className='justify-between' disabled={block.cols >= BLOCK_COLS.max} onClick={() => onChange(setShape(pad, block.id, { cols: block.cols + 1 }))}>
-              Колонок больше <span className='text-muted-foreground'>{block.cols}</span>
+            <DropdownMenuItem onSelect={keep} className='justify-between' disabled={cols !== null && cols >= BLOCK_COLS.max} onClick={() => onChange(setShape(pad, block.id, { cols: (cols ?? shown()) + 1 }))}>
+              Колонок больше <span className='text-muted-foreground'>{cols ?? 'авто'}</span>
             </DropdownMenuItem>
             {block.square ? (
-              <DropdownMenuLabel className='text-xs font-normal text-muted-foreground'>Квадратные кнопки: размер — числом колонок и уголком блока</DropdownMenuLabel>
+              <>
+                {block.fixed && (
+                  <DropdownMenuItem onSelect={keep} onClick={() => onChange(setAutoCols(pad, block.id))}>
+                    Колонки — автоматически
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuLabel className='text-xs font-normal text-muted-foreground'>
+                  {auto ? 'Квадратные кнопки: колонки и размер подбираются сами под блок — тяните уголок' : 'Квадратные кнопки: размер — числом колонок и уголком блока'}
+                </DropdownMenuLabel>
+              </>
             ) : (
               <>
             <DropdownMenuItem onSelect={keep} className='justify-between' disabled={block.cell <= BLOCK_CELL.min} onClick={() => onChange(setShape(pad, block.id, { cell: block.cell - BLOCK_CELL.step }))}>

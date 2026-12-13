@@ -2,12 +2,12 @@
 // элементов. Обычный вид — CSS grid, ровно та же геометрия, что в режиме «Изменить раскладку» (react-grid-layout с
 // тем же рядом и зазором), поэтому что видно при правке — то и будет. Редактор со стилями грузится отдельно.
 // Хранение — pad.<страница> (GET/PUT /api/pad/:page), сохранение по отпусканию, оптимистично.
-import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createContext, lazy, Suspense, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { fitCell, fitRow, ITEM_GAP, itemSpan, packRows, PAD_COLS, PAD_GAP, PAD_ROW, type PadBp, padBpForWidth, type PadDef, type PadItemDef, type PadSaved, type PadSize, resolvePad, type ResolvedBlock, type ResolvedPad, toSaved } from '@/lib/pad'
+import { bestSquare, fitCell, SQUARE_STRETCH, syncedSide, fitRow, ITEM_GAP, itemSpan, packRows, PAD_COLS, PAD_GAP, PAD_ROW, type PadBp, padBpForWidth, type PadDef, type PadItemDef, type PadSaved, type PadSize, resolvePad, type ResolvedBlock, type ResolvedPad, toSaved } from '@/lib/pad'
 import type { SceneColor } from '@/lib/smarthome'
 import { cn } from '@/lib/utils'
 import { useLayoutEdit } from '@/components/layout/layout-edit'
@@ -89,6 +89,29 @@ function useBox<T extends HTMLElement>() {
   return { ref, size }
 }
 
+// ---------- Квадратные плитки: автоподбор и один размер на странице ----------
+// Квадратный блок без ручного числа колонок (block.fixed) сам подбирает колонки под свою ширину и высоту (bestSquare).
+// Блоки страницы, где все плитки 1×1, сообщают свою сторону; плитки выравниваются по самой мелкой из них, если она
+// отличается от своей не больше чем на SQUARE_SYNC_NEAR (иначе блок с заметно более крупными плитками остался бы с
+// пустой полосой), — так соседние блоки не выглядят вразнобой, а пустот нет (syncedSide, SQUARE_SYNC_NEAR в lib/pad.ts).
+type SquareSync = { report: (id: string, side: number | null) => void; sides: Record<string, number> }
+const SquareSyncCtx = createContext<SquareSync | null>(null)
+export function SquareSyncProvider({ children }: { children: React.ReactNode }) {
+  const [sides, setSides] = useState<Record<string, number>>({})
+  const report = useCallback((id: string, side: number | null) => {
+    setSides((m) => {
+      if (side === null) {
+        if (!(id in m)) return m
+        const { [id]: _drop, ...rest } = m
+        return rest
+      }
+      return m[id] === side ? m : { ...m, [id]: side }
+    })
+  }, [])
+  const value = useMemo(() => ({ report, sides }), [report, sides])
+  return <SquareSyncCtx.Provider value={value}>{children}</SquareSyncCtx.Provider>
+}
+
 /** Элементы блока: своя сетка cols×cell, плотная укладка. fit — у блока фиксированная высота (сетка страницы, режим
  *  правки): ячейка уменьшается, чтобы все ряды поместились, и ничего не обрезалось; квадратный блок — сторона = колонке */
 export function BlockItems({ block, pad, items, render, editing, narrow, wrap, fit = !narrow }: {
@@ -102,16 +125,37 @@ export function BlockItems({ block, pad, items, render, editing, narrow, wrap, f
   fit?: boolean
 }) {
   const { ref, size } = useBox<HTMLDivElement>()
-  const list = block.items.flatMap((id) => {
+  const sync = useContext(SquareSyncCtx)
+  const sizes = block.items.flatMap((id) => {
     const it = items.get(id)
-    return it ? [{ id, it, span: itemSpan(effectiveSize(pad, it), block.cols) }] : []
+    return it ? [{ id, it, size: effectiveSize(pad, it) }] : []
   })
-  const rows = packRows(list.map((x) => x.span), block.cols)
-  const cell = fitCell(block, rows, size ? { w: size.w, h: fit ? size.h : null } : null)
-  const cols = block.square && size ? `repeat(${block.cols}, ${cell}px)` : `repeat(${block.cols}, minmax(0, 1fr))`
+  // автоподбор: квадратный блок, число колонок не выставлено вручную, высота блока задана сеткой страницы
+  const best = block.square && !block.fixed && fit && size && size.w > 0 && size.h > 0 && sizes.length ? bestSquare(sizes.map((x) => x.size), size) : null
+  const nCols = best ? best.cols : block.cols
+  const list = sizes.map((x) => ({ ...x, span: itemSpan(x.size, nCols) }))
+  const rows = packRows(list.map((x) => x.span), nCols)
+  const uniform = best && sizes.every((x) => x.size.w === 1 && x.size.h === 1) ? best.side : null
+  const report = sync?.report
+  useLayoutEffect(() => {
+    report?.(block.id, uniform)
+  }, [report, block.id, uniform])
+  useLayoutEffect(() => () => report?.(block.id, null), [report, block.id])
+  const others = sync ? Object.entries(sync.sides).filter(([id]) => id !== block.id).map(([, s]) => s) : []
+  const cell = best ? (uniform !== null ? syncedSide(best.side, others) : best.side) : fitCell({ ...block, cols: nCols }, rows, size ? { w: size.w, h: fit ? size.h : null } : null)
+  // остаток блока — растянуть плитку по одной стороне (не больше SQUARE_STRETCH), чтобы не было пустой полосы
+  const cellW = best ? Math.max(cell, Math.min(best.colW, Math.floor(cell * SQUARE_STRETCH))) : cell
+  const cellH = best ? Math.max(cell, Math.min(best.rowH, Math.floor(cell * SQUARE_STRETCH))) : cell
+  const cols = block.square && size ? `repeat(${nCols}, ${cellW}px)` : `repeat(${nCols}, minmax(0, 1fr))`
+  // тонкие ряды (бегунки, палитра) — остаток высоты поровну между рядами, без дыры внизу
+  const spread = block.stretch && fit && !block.square
   return (
-    <div ref={ref} className={cn('min-h-0 min-w-0', fit && 'flex-1')} data-cell={cell}>
-      <div className='grid' data-block-items={block.id} style={{ gridTemplateColumns: cols, gridAutoRows: `${cell}px`, gridAutoFlow: 'row dense', gap: ITEM_GAP }}>
+    <div ref={ref} className={cn('min-h-0 min-w-0', fit && 'flex-1')} data-cell={cell} data-cols={nCols} data-auto={best ? '' : undefined}>
+      <div
+        className={cn('grid', spread && 'h-full')}
+        data-block-items={block.id}
+        style={{ gridTemplateColumns: cols, gridAutoRows: `${cellH}px`, gridAutoFlow: 'row dense', gap: ITEM_GAP, alignContent: spread ? 'space-evenly' : undefined }}
+      >
         {list.map(({ id, it, span }, i) => {
           const look = pad.look[id]
           const node = render(it, { span, label: look?.label, color: look?.color, editing, narrow, cell })
@@ -222,7 +266,7 @@ export function PadPage({ def, render, renderTitle, blockActions, bareBlocks = [
   }
   return (
     <div ref={ref} data-pad-page={def.page} data-pad-bp={bp} data-pad-row={rowPx}>
-      {body}
+      <SquareSyncProvider key={`${bp}:${editing}`}>{body}</SquareSyncProvider>
       {footer && (
         <div ref={footRef} className='mt-3'>
           {footer}
