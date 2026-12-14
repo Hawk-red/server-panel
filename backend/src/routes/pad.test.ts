@@ -12,7 +12,7 @@ process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'sp-pad-'))
 const { default: Fastify } = await import('fastify')
 const { default: cookie } = await import('@fastify/cookie')
 const { db } = await import('../db.js')
-const { layoutRoutes, padProblem } = await import('./layout.js')
+const { layoutRoutes, padProblem, MARANTZ_HIDDEN_MODES } = await import('./layout.js')
 const { SESSION_COOKIE } = await import('../auth.js')
 const { getSetting, setSetting } = await import('../settings.js')
 
@@ -209,6 +209,53 @@ describe('MARANTZ: перевод старой раскладки с «Друг�
     setSetting('pad.marantz', { ...OLD, blocks: OLD.blocks.slice(0, 2) })
     await get('marantz')
     assert.deepEqual(getSetting('pad.marantz.bak-20261214', null), OLD)
+  })
+})
+
+describe('MARANTZ: перевод сохранённого до третьей правки (без статуса в «Меню», редкие режимы — в «Скрытые»)', () => {
+  const OLD = {
+    v: 1,
+    blocks: [
+      { id: 'inputs', title: 'Входы', items: ['in.tv'], cols: 4, cell: 96 },
+      { id: 'modes', title: 'Режимы', items: ['ms.movie', 'ms.stereo', 'ms.dolby-pl2-c', 'ms.direct'], cols: 8, cell: 96 },
+      { id: 'nav', title: 'Меню', items: ['nav.status', 'nav.pad', 'nav.back'], cols: 4, cell: 80 },
+      { id: 'quick', title: 'Быстрый выбор', items: ['q.1', 'ms.game'], cols: 1, cell: 120 },
+    ],
+    hidden: ['in.dvd', 'ms.music'],
+    look: { 'ms.stereo': { label: 'Стерео', color: 'green' }, 'nav.status': { label: 'x' }, 'q.1': { label: 'Кино', size: { w: 1, h: 2 } } },
+    wide: [{ id: 'inputs', x: 0, y: 0, w: 4, h: 8 }],
+  }
+  it('при чтении: без nav.status, редкие режимы из «Режима звука» — в «Скрытые», поставленные в другие блоки — на месте; резерв -2', async () => {
+    setSetting('pad.marantz', OLD)
+    const r = (await get('marantz')).json().pad
+    assert.equal(r.wide, undefined)
+    assert.deepEqual(r.blocks[1], { id: 'modes', title: 'Режимы', items: ['ms.stereo', 'ms.direct'], cols: 8, cell: 96 })
+    assert.deepEqual(r.blocks[2].items, ['nav.pad', 'nav.back'])
+    assert.deepEqual(r.blocks[3], { id: 'quick', title: 'Быстрый выбор', items: ['q.1', 'ms.game'], cols: 1, cell: 72 })
+    assert.deepEqual(r.hidden.slice(0, 3), ['in.dvd', 'ms.music', 'ms.movie'])
+    assert.ok(!r.hidden.includes('ms.game') && r.hidden.includes('ms.multi-ch-in') && new Set(r.hidden).size === r.hidden.length)
+    assert.deepEqual(r.look, { 'ms.stereo': { label: 'Стерео', color: 'green' }, 'q.1': { label: 'Кино' } })
+    assert.deepEqual(getSetting('pad.marantz.bak-20261214-2', null), OLD)
+    const n = audits().length
+    await get('marantz')
+    assert.equal(audits().length, n, 'повторно не переводит')
+  })
+  it('сохранённое без состава (только места блоков) — места по умолчанию; новое — не трогается', async () => {
+    setSetting('pad.marantz.bak-20261214-2', null)
+    setSetting('pad.marantz', { v: 1, wide: [{ id: 'quick', x: 8, y: 8, w: 4, h: 13 }], look: { 'in.tv': { label: 'ТВ' } } })
+    const r = (await get('marantz')).json().pad
+    assert.deepEqual(r, { v: 1, look: { 'in.tv': { label: 'ТВ' } } })
+    const fresh = { v: 1, blocks: [{ id: 'modes', title: 'Режим звука', items: ['ms.movie'], cols: 8, cell: 96 }], wide: [{ id: 'modes', x: 0, y: 0, w: 8, h: 8 }] }
+    setSetting('pad.marantz', fresh)
+    assert.deepEqual((await get('marantz')).json().pad, fresh, 'владелец вернул Movie после перевода — остаётся')
+  })
+  it('список скрытых режимов совпадает с интерфейсом (HIDDEN_MODES в receiver-modes.ts)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('../../../frontend/src/lib/receiver-modes.ts', import.meta.url), 'utf8')
+    const big = [...src.slice(src.indexOf('BIG_MODES'), src.indexOf('export type ModeEntry')).matchAll(/cmd: '([^']+)'/g)].map((m) => m[1])
+    const all = [...src.slice(src.indexOf('ALL_MODES')).matchAll(/cmd: '([^']+)'/g)].map((m) => m[1])
+    const slug = (c: string) => 'ms.' + c.slice(2).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    assert.deepEqual([...MARANTZ_HIDDEN_MODES].sort(), all.filter((c) => !big.includes(c)).map(slug).sort())
   })
 })
 

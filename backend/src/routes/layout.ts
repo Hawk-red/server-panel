@@ -197,13 +197,60 @@ export function migrateMarantzPad(p: PadState): PadState | null {
   return out
 }
 
+/** MARANTZ, третья правка 2026-12-14: в «Меню» нет строки статуса с питанием (nav.status), «Режим звука» по умолчанию —
+ *  восемь режимов владельца, остальные режимы NR1604 (MARANTZ_HIDDEN_MODES) — в «Скрытых», «Быстрый выбор» компактный.
+ *  Сохранённое до этого (в нём ещё есть nav.status; или только места блоков без состава) переводим один раз: nav.status
+ *  убираем, режимы из списка, стоящие в «Режиме звука», — в «Скрытые» (поставленные владельцем в другие блоки — где были),
+ *  места блоков и размеры элементов «Меню» и «Быстрого выбора» — по умолчанию; подписи, цвета, названия, свои блоки и
+ *  скрытое — как было. Старое — в резерв MARANTZ_PAD_BACKUP_3. */
+export const MARANTZ_PAD_BACKUP_3 = 'pad.marantz.bak-20261214-2'
+/** id элементов-режимов, скрытых по умолчанию (как HIDDEN_MODES в frontend/src/lib/receiver-modes.ts; сверяет тест) */
+export const MARANTZ_HIDDEN_MODES = [
+  'ms.movie', 'ms.music', 'ms.game',
+  'ms.dolby-pl2-c', 'ms.dolby-pl2-m', 'ms.dolby-pl2-g', 'ms.dolby-pl2x-c', 'ms.dolby-pl2x-m', 'ms.dolby-pl2x-g', 'ms.dolby-pl2z-h',
+  'ms.dts-neo-6-c', 'ms.dts-neo-6-m', 'ms.multi-ch-in',
+]
+export function migrateMarantzPad3(p: PadState): PadState | null {
+  const status = !!p.blocks?.some((b) => b.items.includes('nav.status')) || !!p.hidden?.includes('nav.status')
+  if (!status && (p.blocks || (!p.wide && !p.mid))) return null
+  const out: PadState = { v: 1 }
+  const elsewhere = new Set((p.blocks ?? []).filter((b) => b.id !== 'modes').flatMap((b) => b.items))
+  const toHide = MARANTZ_HIDDEN_MODES.filter((id) => !elsewhere.has(id))
+  if (p.blocks)
+    out.blocks = p.blocks.map((b) => ({
+      ...b,
+      items: b.items.filter((i) => i !== 'nav.status' && !(b.id === 'modes' && toHide.includes(i))),
+      ...(b.id === 'quick' ? { cell: 72 } : {}),
+    }))
+  if (p.gone?.length) out.gone = p.gone
+  if (p.blocks || p.hidden) {
+    const hidden = (p.hidden ?? []).filter((id) => id !== 'nav.status')
+    out.hidden = [...hidden, ...toHide.filter((id) => !hidden.includes(id))]
+  }
+  if (p.look)
+    out.look = Object.fromEntries(
+      Object.entries(p.look)
+        .filter(([id]) => id !== 'nav.status')
+        .map(([id, l]) => {
+          if (!(id.startsWith('nav.') || id.startsWith('q.')) || !l.size) return [id, l] as const
+          const { size: _size, ...rest } = l
+          return [id, rest] as const
+        })
+        .filter(([, l]) => Object.keys(l).length > 0),
+    )
+  return out
+}
+
 /** Разовые переводы сохранённого при чтении (по порядку), у каждого свой резерв */
 const PAD_MIGRATIONS: Record<string, { run: (p: PadState) => PadState | null; backup: string }[]> = {
   universal: [
     { run: migrateUniversalPad, backup: UNIVERSAL_PAD_BACKUP },
     { run: migrateUniversalWidgets, backup: UNIVERSAL_WIDGETS_BACKUP },
   ],
-  marantz: [{ run: migrateMarantzPad, backup: MARANTZ_PAD_BACKUP }],
+  marantz: [
+    { run: migrateMarantzPad, backup: MARANTZ_PAD_BACKUP },
+    { run: migrateMarantzPad3, backup: MARANTZ_PAD_BACKUP_3 },
+  ],
 }
 
 /** Проверки сверх схемы: блоки в пределах сетки и без перекрытий, блок и элемент встречаются один раз */
