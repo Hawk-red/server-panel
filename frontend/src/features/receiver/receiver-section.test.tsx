@@ -62,7 +62,9 @@ describe('вкладка Marantz', () => {
     assert.ok(!h.includes('Все режимы ресивера') && !h.includes('Следующий режим'))
     assert.equal((h.match(/Marantz NR1604/g) ?? []).length, 1, 'строка статуса одна — в «Меню»')
     for (const n of [1, 2, 3]) assert.match(h, new RegExp(`data-pad-tile="q\\.${n}"`))
-    assert.match(h, /data-knob="Громкость диалогов"/)
+    // «Тонкая настройка»: по умолчанию вид «2» — фейдеры (диалоги, сабвуфер, задержка), переключатель «1 2 3» в заголовке
+    assert.match(h, /data-fine-skin="2" aria-pressed="true"/)
+    for (const f of ['Диалоги', 'Сабвуфер', 'Задержка']) assert.match(h, new RegExp(`data-fader="${f}"`), f)
     assert.match(h, /обычно \+4/)
     assert.ok(!h.includes('react-grid-layout'), 'редактор в обычном виде не грузится')
     assert.ok(!h.includes('Быстрый переход'), 'ссылки на веб — только в «Дополнительно»')

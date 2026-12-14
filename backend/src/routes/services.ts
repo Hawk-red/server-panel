@@ -24,6 +24,15 @@ const readSkin = () => {
   return (VOLUME_SKINS as readonly string[]).includes(saved) ? saved : DEFAULT_SKIN
 }
 
+// Скины блока «Тонкая настройка» MARANTZ: «1» — крутилки, «2» — «Микшер» (фейдеры), «3» — «Рэк / DJ» (LED-шкалы).
+// Общий для устройств; пока не выбирали — null (вид по умолчанию решает интерфейс, lib/fine-skin.ts)
+export const FINE_SKINS = ['1', '2', '3'] as const
+export const FINE_SKIN_KEY = 'receiver.fineSkin'
+const readFineSkin = () => {
+  const saved = getSetting<string | null>(FINE_SKIN_KEY, null)
+  return saved !== null && (FINE_SKINS as readonly string[]).includes(saved) ? saved : null
+}
+
 // Свободная раскладка карточки «Громкость» (эксперимент — только вид «Капсула», см. volume-canvas.tsx на
 // фронте): позиции семи блоков в процентах от размера карточки — не в пикселях, чтобы не ломалось при
 // ресайзе окна/на телефоне. title/number/capsule — надпись «Marantz», крупная цифра и сама пилюля (заливка).
@@ -200,6 +209,15 @@ export async function serviceRoutes(app: FastifyInstance) {
     setSetting(VOLUME_SKIN_KEY, skin)
     audit({ ...who(req), action: 'receiver.volumeSkin', target: skin, result: 'ok' })
     return { skin, skins: VOLUME_SKINS }
+  })
+  // Скин «Тонкой настройки» MARANTZ (receiver.fineSkin) — тот же паттерн, что у скина громкости
+  app.get('/api/receiver/fine/skin', async () => ({ skin: readFineSkin(), skins: FINE_SKINS }))
+  app.put<{ Body: { skin?: unknown } }>('/api/receiver/fine/skin', async (req, reply) => {
+    const skin = req.body?.skin
+    if (typeof skin !== 'string' || !(FINE_SKINS as readonly string[]).includes(skin)) return reply.code(400).send({ message: 'Неизвестный вид тонкой настройки', code: 'bad' })
+    setSetting(FINE_SKIN_KEY, skin)
+    audit({ ...who(req), action: 'receiver.fineSkin', target: skin, result: 'ok' })
+    return { skin, skins: FINE_SKINS }
   })
   // Свободная раскладка карточки «Громкость» (receiver.volumeLayout) — тот же паттерн, что led.view (GET
   // возвращает всю карту, PUT одного блока мёрджится в неё и возвращает карту целиком; пустой блок — дефолты

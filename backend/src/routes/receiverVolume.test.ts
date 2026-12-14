@@ -167,6 +167,23 @@ describe('скин регулятора', () => {
   })
 })
 
+describe('вид «Тонкой настройки» MARANTZ (receiver.fineSkin)', () => {
+  const get = () => app.inject({ method: 'GET', url: '/api/receiver/fine/skin', cookies: { [SESSION_COOKIE]: SID } })
+  const put = (skin: unknown) => app.inject({ method: 'PUT', url: '/api/receiver/fine/skin', cookies: { [SESSION_COOKIE]: SID }, payload: { skin } })
+  it('не выбирали — null (вид по умолчанию решает интерфейс); 1/2/3 сохраняются', async () => {
+    assert.deepEqual(JSON.parse((await get()).body), { skin: null, skins: ['1', '2', '3'] })
+    assert.equal((await put('3')).statusCode, 200)
+    assert.equal(JSON.parse((await get()).body).skin, '3')
+    assert.equal(getSetting('receiver.fineSkin', null), '3')
+  })
+  it('мусор — 400, настройка не меняется; испорченное сохранённое — null', async () => {
+    for (const v of ['4', '', 2, null, {}, 'mixer']) assert.equal((await put(v)).statusCode, 400, JSON.stringify(v))
+    assert.equal(JSON.parse((await get()).body).skin, '3')
+    setSetting('receiver.fineSkin', 'neon')
+    assert.equal(JSON.parse((await get()).body).skin, null)
+  })
+})
+
 describe('свободная раскладка карточки «Громкость»', () => {
   const get = () => app.inject({ method: 'GET', url: '/api/receiver/volume/layout', cookies: { [SESSION_COOKIE]: SID } })
   const put = (id: string, body: unknown) => app.inject({ method: 'PUT', url: `/api/receiver/volume/layout/${id}`, cookies: { [SESSION_COOKIE]: SID }, payload: body })

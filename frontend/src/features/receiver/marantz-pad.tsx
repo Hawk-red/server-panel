@@ -22,6 +22,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { ReceiverSettingsLinks } from '@/features/media/receiver-settings-links'
 import { formatLevel, isDirect, LIP_SYNC_MAX } from './fine-tune'
 import { DelayControl, LevelKnob } from './level-knob'
+import { FaderLevel, FineSkinSwitch, RackLevel, useFineSkin, type FineLevelProps } from './fine-skins'
+import { DEFAULT_FINE_SKIN, type FineSkin } from '@/lib/fine-skin'
 import { buzz, useHoldButton } from './use-hold'
 import { errInfo, useReceiver } from './use-receiver'
 
@@ -50,7 +52,15 @@ export const MARANTZ_BLOCKS: PadBlockDef[] = [
 ]
 
 /** Описание страницы: входы — из живого списка ресивера, остальное — постоянное */
-export function marantzDef(inputs: { code: string; name: string }[]): PadDef {
+/** Размеры элементов «Тонкой настройки» по скину: «1» — крутилки 1×4, «2» — фейдеры 1×3, «3» — строки-рэки во всю ширину.
+ *  Если владелец сам задал размер элементу (режим правки) — его размер главнее (pad.look). */
+const FINE_SIZE: Record<FineSkin, { dialog: PadItemDef['size']; delay: PadItemDef['size'] }> = {
+  '1': { dialog: { w: 1, h: 4 }, delay: { w: 0, h: 1 } },
+  '2': { dialog: { w: 1, h: 3 }, delay: { w: 0, h: 1 } },
+  '3': { dialog: { w: 0, h: 1 }, delay: { w: 0, h: 1 } },
+}
+
+export function marantzDef(inputs: { code: string; name: string }[], fine: FineSkin = DEFAULT_FINE_SKIN): PadDef {
   const items: PadItemDef[] = [
     ...inputs.map((i) => ({ id: inputItemId(i.code), title: `Вход ${i.name}`, home: 'inputs', size: S })),
     ...BIG_MODES.map((m) => ({ id: modeItemId(m.cmd), title: `Режим ${m.label}`, home: 'modes', size: { w: 1, h: 2 } })),
@@ -65,9 +75,9 @@ export function marantzDef(inputs: { code: string; name: string }[]): PadDef {
     { id: 'snd.dyneq', title: 'Dynamic EQ', home: 'sound', size: S },
     { id: 'snd.tone', title: 'Тембр', home: 'sound', size: S },
     { id: 'snd.adv', title: 'Дополнительно', home: 'sound', size: { w: 0, h: 1 } },
-    { id: 'ft.dialog', title: 'Громкость диалогов', home: 'fine', size: { w: 1, h: 4 }, canColor: false },
-    { id: 'ft.sub', title: 'Уровень сабвуфера', home: 'fine', size: { w: 1, h: 4 }, canColor: false },
-    { id: 'ft.delay', title: 'Задержка звука', home: 'fine', size: { w: 0, h: 1 }, canColor: false },
+    { id: 'ft.dialog', title: 'Громкость диалогов', home: 'fine', size: FINE_SIZE[fine].dialog, canColor: false },
+    { id: 'ft.sub', title: 'Уровень сабвуфера', home: 'fine', size: FINE_SIZE[fine].dialog, canColor: false },
+    { id: 'ft.delay', title: 'Задержка звука', home: 'fine', size: FINE_SIZE[fine].delay, canColor: false },
   ]
   return { page: MARANTZ_PAD_PAGE, blocks: MARANTZ_BLOCKS, items }
 }
@@ -257,8 +267,9 @@ export function MarantzPad() {
   const [lastQuick, setLastQuick] = useState<number | null>(null)
   const inputs = useMemo(() => st?.inputs ?? [], [st?.inputs])
   const inputKey = inputs.map((i) => i.code).join(',')
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- описание меняется только при смене списка входов
-  const def = useMemo(() => marantzDef(inputs), [inputKey])
+  const fine = useFineSkin()
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- описание меняется только при смене списка входов и вида тонкой настройки
+  const def = useMemo(() => marantzDef(inputs, fine.skin), [inputKey, fine.skin])
   const curInput = activeInput(st, inputs)
   const quiet = (c: string) => void send(c, { quiet: true })
 
@@ -317,7 +328,6 @@ export function MarantzPad() {
             color={ctx.color ?? x.color}
             span={ctx.span}
             outline
-            note={ctx.label ? undefined : x.note}
             active={isModeActive(st?.mode, x.cmd)}
             disabled={disabled}
             busy={pending === x.cmd}
@@ -447,6 +457,34 @@ export function MarantzPad() {
       )
     }
     if (id === 'snd.adv') return <PadTile dataId={id} label={ctx.label ?? 'Дополнительно'} icon={SlidersHorizontal} color={ctx.color ?? 'slate'} span={ctx.span} outline onPress={() => setAdv(true)} />
+    if ((id === 'ft.dialog' || id === 'ft.sub' || id === 'ft.delay') && fine.skin !== '1') {
+      const key = id === 'ft.dialog' ? 'dialog' : id === 'ft.sub' ? 'sub' : 'delay'
+      const lvl: FineLevelProps =
+        key === 'delay'
+          ? {
+              title: 'Задержка',
+              value: st?.delay ?? null,
+              range: { min: 0, max: st?.lipSync ? LIP_SYNC_MAX : 200, step: 10 },
+              unit: 'мс',
+              note: st?.lipSync ? 'Auto Lip Sync: не больше 100 мс' : `вход «${st?.input?.name ?? '—'}»`,
+              disabled: !on,
+              sending: set.isPending && set.variables?.key === key,
+              onCommit: (v) => set.mutate({ key, value: String(v) }),
+            }
+          : {
+              title: key === 'dialog' ? 'Диалоги' : 'Сабвуфер',
+              value: st?.[key] ?? null,
+              range: DB_RANGE,
+              unit: 'дБ',
+              usual: USUAL[key],
+              disabled: !on,
+              sending: set.isPending && set.variables?.key === key,
+              onCommit: (v) => set.mutate({ key, value: String(v) }),
+            }
+      if (ctx.label) lvl.label = ctx.label
+      if (fine.skin === '3') return <RackLevel {...lvl} />
+      return <FaderLevel {...lvl} orientation={key === 'delay' || ctx.span.h < 2 ? 'h' : 'v'} />
+    }
     if (id === 'ft.dialog' || id === 'ft.sub') {
       const key = id === 'ft.dialog' ? 'dialog' : 'sub'
       return (
@@ -486,6 +524,11 @@ export function MarantzPad() {
         renderTitle={(b) =>
           b.id === 'modes' ? (
             <span className='normal-case'>{modeTitle(st?.mode, st?.power)}</span>
+          ) : b.id === 'fine' ? (
+            <span className='flex items-center gap-2'>
+              <span className='truncate'>{b.title}</span>
+              <FineSkinSwitch skin={fine.skin} onSkin={fine.setSkin} />
+            </span>
           ) : b.id === 'quick' ? (
             <span className='inline-flex items-center gap-1'>
               <Star className='size-3' aria-hidden /> {b.title}
