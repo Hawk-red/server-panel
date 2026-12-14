@@ -5,16 +5,19 @@
 import { modeName } from './receiver-remote'
 
 export type ModeButton = { cmd: string; label: string; color: 'blue' | 'violet' | 'orange' | 'magenta' | 'cyan' | 'slate' | 'emerald' | 'brown' }
-/** Крупные кнопки «Режима звука»: Direct не нужен (решение владельца), Pure Direct — нужен */
+/** Режимы, видимые по умолчанию (решение владельца 2026-12-14, редакция 3). Остальные (EXTRA_MODES) — в «Скрытых»
+ *  блока, владелец возвращает их касанием. «Dolby SUR» / «DTS SUR» — декодеры семейства: по протоколу Denon/Marantz
+ *  (NR16xx) это MSDOLBY DIGITAL и MSDTS SURROUND — ресивер включает Dolby Digital / TrueHD / D+ или DTS / DTS-HD по
+ *  входному сигналу (мануал NR1604, с. 74–75, 144). Отдельного «Dolby Surround» (апмиксера Atmos) у NR1604 нет. */
 export const BIG_MODES: ModeButton[] = [
-  { cmd: 'MSMOVIE', label: 'Movie', color: 'blue' },
-  { cmd: 'MSMUSIC', label: 'Music', color: 'violet' },
-  { cmd: 'MSGAME', label: 'Game', color: 'orange' },
   { cmd: 'MSSTEREO', label: 'Stereo', color: 'magenta' },
   { cmd: 'MSMCH STEREO', label: 'Multi Ch Stereo', color: 'cyan' },
   { cmd: 'MSVIRTUAL', label: 'Virtual', color: 'slate' },
   { cmd: 'MSAUTO', label: 'Auto', color: 'emerald' },
   { cmd: 'MSPURE DIRECT', label: 'Pure Direct', color: 'brown' },
+  { cmd: 'MSDIRECT', label: 'Direct', color: 'violet' },
+  { cmd: 'MSDOLBY DIGITAL', label: 'Dolby SUR', color: 'blue' },
+  { cmd: 'MSDTS SURROUND', label: 'DTS SUR', color: 'orange' },
 ]
 
 export type ModeEntry = { cmd: string; label: string; hint?: string }
@@ -29,33 +32,34 @@ export const ALL_MODES: { group: string; modes: ModeEntry[] }[] = [
       { cmd: 'MSMCH STEREO', label: 'Multi Ch Stereo' },
       { cmd: 'MSVIRTUAL', label: 'Virtual' },
       { cmd: 'MSAUTO', label: 'Auto', hint: 'ресивер выбирает режим по сигналу' },
-      { cmd: 'MSMOVIE', label: 'Movie' },
-      { cmd: 'MSMUSIC', label: 'Music' },
-      { cmd: 'MSGAME', label: 'Game' },
+      // Movie / Music / Game — не режимы, а кнопки пульта NR1604: включают последний режим своей группы (мануал, с. 74)
+      { cmd: 'MSMOVIE', label: 'Movie', hint: 'кнопка MOVIE пульта: последний режим группы «кино»' },
+      { cmd: 'MSMUSIC', label: 'Music', hint: 'кнопка MUSIC пульта: последний режим группы «музыка»' },
+      { cmd: 'MSGAME', label: 'Game', hint: 'кнопка GAME пульта: последний режим группы «игры»' },
     ],
   },
   {
     group: 'Dolby',
     modes: [
-      { cmd: 'MSDOLBY DIGITAL', label: 'Dolby', hint: 'декодер Dolby (Digital / TrueHD / Digital Plus — по сигналу)' },
+      { cmd: 'MSDOLBY DIGITAL', label: 'Dolby SUR', hint: 'декодер Dolby (Digital / TrueHD / Digital Plus — по сигналу)' },
       { cmd: 'MSDOLBY PL2 C', label: 'PLII Cinema' },
       { cmd: 'MSDOLBY PL2 M', label: 'PLII Music' },
       { cmd: 'MSDOLBY PL2 G', label: 'PLII Game' },
-      { cmd: 'MSDOLBY PL2X C', label: 'PLIIx Cinema' },
+      { cmd: 'MSDOLBY PL2X C', label: 'PLIIx Cinema', hint: 'нужны тыловые (surround back) колонки' },
       { cmd: 'MSDOLBY PL2X M', label: 'PLIIx Music' },
       { cmd: 'MSDOLBY PL2X G', label: 'PLIIx Game' },
-      { cmd: 'MSDOLBY PL2Z H', label: 'PLIIz Height' },
+      { cmd: 'MSDOLBY PL2Z H', label: 'PLIIz Height', hint: 'нужны фронтальные верхние (front height) колонки' },
     ],
   },
   {
     group: 'DTS',
     modes: [
-      { cmd: 'MSDTS SURROUND', label: 'DTS', hint: 'декодер DTS (DTS / DTS-HD — по сигналу)' },
+      { cmd: 'MSDTS SURROUND', label: 'DTS SUR', hint: 'декодер DTS (DTS / DTS-HD — по сигналу)' },
       { cmd: 'MSDTS NEO:6 C', label: 'Neo:6 Cinema' },
       { cmd: 'MSDTS NEO:6 M', label: 'Neo:6 Music' },
     ],
   },
-  { group: 'Многоканальный вход', modes: [{ cmd: 'MSMULTI CH IN', label: 'Multi Ch In' }] },
+  { group: 'Многоканальный вход', modes: [{ cmd: 'MSMULTI CH IN', label: 'Multi Ch In', hint: 'только при многоканальном PCM на входе' }] },
 ]
 
 /** Цвет плиток «Другие режимы» по семейству (Dolby, DTS…) — чтобы группы читались без подзаголовков */
@@ -117,3 +121,6 @@ export function prettyMode(mode: string): string {
  *  остальные по семействам; каждый режим один раз */
 export type ModeTile = { cmd: string; label: string; color: ModeButton['color']; note?: string; hint?: string }
 export const MODE_TILES: ModeTile[] = [...BIG_MODES, ...EXTRA_MODES].filter((m, i, a) => a.findIndex((x) => x.cmd === m.cmd) === i)
+
+/** Режимы, которые по умолчанию лежат в «Скрытых» блока «Режим звука» (всё, кроме BIG_MODES) */
+export const HIDDEN_MODES: string[] = EXTRA_MODES.map((m) => m.cmd)

@@ -1,21 +1,23 @@
 // MARANTZ на движке раскладки «Пульта» (pad.marantz): блоки и элементы владельца. Редакция 2026-12-14 (по скриншоту iPad):
 //   «Входы» — цветные квадратные плитки как на UNIVERSAL (значок и цвет — у соответствующей плитки UNIVERSAL,
 //     lib/marantz-inputs.ts), активный вход подсвечен;
-//   «Режим звука: <что играет>» — ОДИН блок: все режимы одинаковыми квадратами (частые первыми, lib/receiver-modes.ts MODE_TILES);
-//   «Меню» — питание и статус, крестовина, справа квадратные кнопки-значки Назад / Меню (Setup) / Инфо / Опции (подписи — в подсказке);
-//   «Быстрый выбор» — ★1 ★2 ★3: крупная звезда, подпись владельца, ниже мелкими строками режим, диалоги, сабвуфер (снимок
-//     сервера после прошлого нажатия — что включится); после нажатия — всплывающее «что изменилось»;
+//   «Режим звука: <что играет>» — ОДИН блок: восемь режимов владельца квадратами (lib/receiver-modes.ts BIG_MODES), остальные
+//     режимы NR1604 — по умолчанию в «Скрытых» (HIDDEN_MODES), владелец возвращает их касанием;
+//   «Меню» (ред. 3) — без строки «Marantz NR1604 / на связи» и без питания (оно на UNIVERSAL и в капсуле): крупный круг OK,
+//     под ним квадратные кнопки-значки Назад / Меню-Setup (шестерёнка) / Инфо (i в кружке) / Опции (три полоски);
+//   «Быстрый выбор» — ★1 ★2 ★3 компактными карточками: звезда, подпись владельца и впритык мелкие строки режим, диалоги,
+//     сабвуфер (снимок сервера после прошлого нажатия — что включится); после нажатия — всплывающее «что изменилось»;
 //   «Звук» — Dynamic EQ, Тембр (при включённом Dynamic EQ недоступен — мануал NR1604, с. 139), «Дополнительно» и задержка звука
 //     (в стиле выбранного вида тонкой настройки);
 //   «Тонкая настройка» — регуляторы диалогов и сабвуфера (метка обычного значения).
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Loader2, Menu, Power, Settings, SlidersHorizontal, Star, Undo2, AudioLines, Waves, type LucideIcon } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, Loader2, Menu, Settings, SlidersHorizontal, Star, Undo2, AudioLines, Waves, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import type { PadBlockDef, PadDef, PadItemDef } from '@/lib/pad'
 import { activeInput, type ReceiverFullState } from '@/lib/receiver-remote'
-import { isModeActive, MODE_TILES, modeTitle, prettyMode } from '@/lib/receiver-modes'
+import { HIDDEN_MODES, isModeActive, MODE_TILES, modeTitle, prettyMode } from '@/lib/receiver-modes'
 import { inputLook } from '@/lib/marantz-inputs'
 import type { UniData } from '@/lib/universal-pad'
 import { cn } from '@/lib/utils'
@@ -47,18 +49,17 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 export const inputItemId = (code: string) => `in.${slug(code)}`
 export const modeItemId = (cmd: string) => `ms.${slug(cmd.slice(2))}`
 
-// Раскладка по умолчанию под iPad 11″ (1194×834, 12 колонок × 21 ряд без прокрутки): сверху «Входы» | «Режим звука»
-// (квадраты, движок подбирает число столбцов и выравнивает сторону между блоками), ниже — «Меню» на всю высоту |
-// «Тонкая настройка» над «Звуком» | «Быстрый выбор» столбиком (широкие плитки — подробностям есть место).
-// Средняя ширина (8 колонок) — те же блоки по порядку.
-// Сохранённую раньше раскладку (с блоком «Другие режимы») сервер переводит на эту сам (routes/layout.ts), старую — в резерв.
+// Раскладка по умолчанию под iPad 11″ (1194×834, 12 колонок × 21 ряд без прокрутки), ред. 3: сверху «Входы» | «Режим звука»
+// (квадраты, движок подбирает число столбцов и выравнивает сторону между блоками), ниже — «Меню» (круг OK) |
+// «Тонкая настройка» на всю высоту | компактный «Быстрый выбор» над «Звуком». Средняя ширина (8 колонок) — те же блоки.
+// Сохранённую раньше раскладку сервер переводит на эту сам (routes/layout.ts), старую — в резерв.
 export const MARANTZ_BLOCKS: PadBlockDef[] = [
   { id: 'inputs', title: 'Входы', cols: 4, cell: 96, square: true, wide: { x: 0, y: 0, w: 4, h: 8 }, mid: { w: 3, h: 9 } },
   { id: 'modes', title: 'Режим звука', cols: 8, cell: 96, square: true, wide: { x: 4, y: 0, w: 8, h: 8 }, mid: { w: 5, h: 9 } },
   { id: 'nav', title: 'Меню', cols: 4, cell: 80, stretch: true, wide: { x: 0, y: 8, w: 4, h: 13 }, mid: { w: 4, h: 12 } },
-  { id: 'fine', title: 'Тонкая настройка', cols: 2, cell: 48, stretch: true, wide: { x: 4, y: 8, w: 4, h: 8 }, mid: { w: 4, h: 7 } },
-  { id: 'quick', title: 'Быстрый выбор', cols: 1, cell: 120, stretch: true, wide: { x: 8, y: 8, w: 4, h: 13 }, mid: { w: 4, h: 10 } },
-  { id: 'sound', title: 'Звук', cols: 3, cell: 80, stretch: true, wide: { x: 4, y: 16, w: 4, h: 5 }, mid: { w: 4, h: 5 } },
+  { id: 'fine', title: 'Тонкая настройка', cols: 2, cell: 48, stretch: true, wide: { x: 4, y: 8, w: 4, h: 13 }, mid: { w: 4, h: 7 } },
+  { id: 'quick', title: 'Быстрый выбор', cols: 1, cell: 72, stretch: true, wide: { x: 8, y: 8, w: 4, h: 7 }, mid: { w: 4, h: 7 } },
+  { id: 'sound', title: 'Звук', cols: 3, cell: 80, stretch: true, wide: { x: 8, y: 15, w: 4, h: 6 }, mid: { w: 4, h: 5 } },
 ]
 
 /** Описание страницы: входы — из живого списка ресивера, остальное — постоянное */
@@ -70,7 +71,6 @@ export function marantzDef(inputs: { code: string; name: string }[], fine: FineS
   const items: PadItemDef[] = [
     ...inputs.map((i) => ({ id: inputItemId(i.code), title: `Вход ${i.name}`, home: 'inputs', size: S })),
     ...MODE_TILES.map((m) => ({ id: modeItemId(m.cmd), title: `Режим ${m.note ? `${m.note} ` : ''}${m.label}`, home: 'modes', size: S })),
-    { id: 'nav.status', title: 'Питание и статус', home: 'nav', size: { w: 0, h: 1 }, canLabel: false, canColor: false },
     { id: 'nav.pad', title: 'Крестовина', home: 'nav', size: { w: 0, h: 3 }, canLabel: false, canColor: false },
     { id: 'nav.back', title: 'Назад', home: 'nav', size: S, canLabel: false },
     { id: 'nav.menu', title: 'Меню (Setup)', home: 'nav', size: S, canLabel: false },
@@ -84,7 +84,7 @@ export function marantzDef(inputs: { code: string; name: string }[], fine: FineS
     { id: 'ft.dialog', title: 'Громкость диалогов', home: 'fine', size: FINE_SIZE[fine], canColor: false },
     { id: 'ft.sub', title: 'Уровень сабвуфера', home: 'fine', size: FINE_SIZE[fine], canColor: false },
   ]
-  return { page: MARANTZ_PAD_PAGE, blocks: MARANTZ_BLOCKS, items }
+  return { page: MARANTZ_PAD_PAGE, blocks: MARANTZ_BLOCKS, items, hidden: HIDDEN_MODES.map(modeItemId) }
 }
 
 /** Запись параметра звука (белый список сервера): POST /receiver/<key> */
@@ -161,7 +161,7 @@ function DPad({ send, disabled }: { send: (c: string) => void; disabled: boolean
 }
 
 /** Кнопка рядом с крестовиной: квадрат по меньшей стороне клетки, только значок; подпись — в подсказке и aria-label */
-function NavSquare({ dataId, label, icon: Icon, disabled, onPress }: { dataId: string; label: string; icon: LucideIcon; disabled: boolean; onPress: () => void }) {
+function NavSquare({ dataId, label, icon: Icon, disabled, onPress, big }: { dataId: string; label: string; icon: LucideIcon; disabled: boolean; onPress: () => void; big?: boolean }) {
   return (
     <div className='flex h-full items-center justify-center'>
       <button
@@ -174,7 +174,7 @@ function NavSquare({ dataId, label, icon: Icon, disabled, onPress }: { dataId: s
         className='flex aspect-square h-full max-h-full max-w-full min-h-11 items-center justify-center rounded-2xl border-2 border-border bg-muted/60 text-foreground shadow-sm transition-transform select-none active:scale-90 disabled:opacity-40'
         style={touch}
       >
-        <Icon className='size-[45%] max-h-10 max-w-10' aria-hidden />
+        <Icon className={cn('max-h-12 max-w-12', big ? 'size-[60%]' : 'size-[45%]')} strokeWidth={big ? 2.2 : 2} aria-hidden />
       </button>
     </div>
   )
@@ -198,19 +198,19 @@ function QuickTile({ n, label, color, snap, last, disabled, busy, onPress }: { n
       disabled={disabled || busy}
       onClick={() => (buzz(), onPress())}
       className={cn(
-        'flex h-full w-full min-w-0 items-center gap-3 overflow-hidden rounded-2xl border-2 px-3 py-2 text-left shadow-sm transition-transform select-none active:scale-95 disabled:opacity-50',
+        'flex h-full w-full min-w-0 items-center gap-2 overflow-hidden rounded-2xl border-2 px-2 py-1 text-left shadow-sm transition-transform select-none active:scale-95 disabled:opacity-50',
         last ? cn(SCENE_BG[color], 'border-white/80 text-white') : 'border-border bg-muted/50 text-foreground',
       )}
       style={touch}
     >
-      <span className='relative flex size-14 shrink-0 items-center justify-center'>
-        {busy ? <Loader2 className='size-10 animate-spin' aria-hidden /> : <Star className={cn('size-14', last ? 'fill-white text-white' : 'fill-amber-400 text-amber-400')} aria-hidden />}
-        {!busy && <span className={cn('absolute pt-1 text-lg font-extrabold tabular-nums', last ? 'text-black/70' : 'text-black/75')}>{n}</span>}
+      <span className='relative flex size-11 shrink-0 items-center justify-center'>
+        {busy ? <Loader2 className='size-8 animate-spin' aria-hidden /> : <Star className={cn('size-11', last ? 'fill-white text-white' : 'fill-amber-400 text-amber-400')} aria-hidden />}
+        {!busy && <span className={cn('absolute pt-0.5 text-base font-extrabold tabular-nums', last ? 'text-black/70' : 'text-black/75')}>{n}</span>}
       </span>
-      <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
-        <span className='text-base leading-tight font-bold break-words'>{label ?? `Быстрый выбор ${n}`}</span>
-        <span className={cn('flex flex-col text-xs leading-tight', last ? 'text-white/85' : 'text-muted-foreground')}>
-          {lines.length ? lines.map((l) => <span key={l} className='break-words'>{l}</span>) : <span>ещё не нажимали — включит то, что запомнено в ресивере</span>}
+      <span className='flex min-w-0 flex-1 flex-col'>
+        <span className='text-sm leading-tight font-bold break-words'>{label ?? `Быстрый выбор ${n}`}</span>
+        <span className={cn('flex flex-col text-[11px] leading-[1.2]', last ? 'text-white/85' : 'text-muted-foreground')}>
+          {lines.length ? lines.map((l) => <span key={l} className='break-words'>{l}</span>) : <span>ещё не нажимали</span>}
         </span>
       </span>
     </button>
@@ -322,7 +322,6 @@ export function MarantzPad() {
   const err = q.isError ? errInfo(q.error) : null
   const set = useSet()
   const on = st?.power === 'ON'
-  const standby = st?.power === 'STANDBY'
   const [adv, setAdv] = useState(false)
   const [askTone, setAskTone] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -403,55 +402,23 @@ export function MarantzPad() {
         />
       )
     }
-    if (id === 'nav.status') {
-      const connection = err ? (err.code === 'busy' ? { label: 'занят', cls: 'bg-amber-500' } : { label: 'недоступен', cls: 'bg-red-600' }) : st ? { label: 'на связи', cls: 'bg-emerald-600' } : { label: 'подключаюсь…', cls: 'bg-muted-foreground' }
-      const powerLabel = on ? 'Выключить ресивер' : standby ? 'Включить ресивер' : 'Питание ресивера'
-      return (
-        <div className='flex h-full items-center gap-2 px-1' role='status'>
-          <div className='min-w-0 flex-1'>
-            <div className='truncate text-sm font-semibold'>Marantz NR1604</div>
-            <div className='flex items-center gap-1.5 truncate text-xs text-muted-foreground' title={err?.message}>
-              <span className={cn('inline-block size-2 shrink-0 rounded-full', connection.cls)} aria-hidden />
-              {connection.label}
-              {standby && ' · выключен'}
-            </div>
-          </div>
-          <Button
-            size='icon'
-            aria-label={powerLabel}
-            title={powerLabel}
-            aria-pressed={on}
-            disabled={(!on && !standby) || pending !== null}
-            className={cn(
-              'size-11 shrink-0 rounded-full',
-              on && 'bg-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-600',
-              standby && 'bg-red-600 text-white hover:bg-red-700',
-              !on && !standby && 'bg-muted text-muted-foreground',
-            )}
-            onClick={() => (buzz(), void send(on ? 'PWSTANDBY' : 'PWON'))}
-          >
-            {pending === 'PWON' || pending === 'PWSTANDBY' ? <Loader2 className='size-5 animate-spin' /> : <Power className='size-5' />}
-          </Button>
-        </div>
-      )
-    }
     if (id === 'nav.pad') return <DPad send={quiet} disabled={disabled} />
     const navBtn: Record<string, { label: string; icon: LucideIcon; run: () => void }> = {
       'nav.back': { label: 'Назад', icon: Undo2, run: () => quiet('MNRTN') },
       'nav.menu': {
         label: menuOpen ? 'Закрыть меню' : 'Меню (Setup)',
-        icon: Menu,
+        icon: Settings,
         run: async () => {
           const r = await send(menuOpen ? 'MNMEN OFF' : 'MNMEN ON', { quiet: true })
           if (r) setMenuOpen(!menuOpen)
         },
       },
       'nav.info': { label: 'Инфо', icon: Info, run: () => quiet('MNINF') },
-      'nav.opt': { label: 'Опции', icon: Settings, run: () => quiet('MNOPT') },
+      'nav.opt': { label: 'Опции', icon: Menu, run: () => quiet('MNOPT') },
     }
     if (navBtn[id]) {
       const b = navBtn[id]
-      return <NavSquare dataId={id} label={b.label} icon={b.icon} disabled={disabled} onPress={b.run} />
+      return <NavSquare dataId={id} label={b.label} icon={b.icon} disabled={disabled} onPress={b.run} big={id === 'nav.info'} />
     }
     if (id.startsWith('q.')) {
       const n = Number(id.slice(2))
@@ -570,7 +537,10 @@ export function MarantzPad() {
         render={render}
         renderTitle={(b) =>
           b.id === 'modes' ? (
-            <span className='normal-case'>{modeTitle(st?.mode, st?.power)}</span>
+            // статуса «на связи» в «Меню» больше нет — недоступность ресивера видна здесь
+            <span className='normal-case' title={err?.message}>
+              {err ? `Режим звука · ресивер ${err.code === 'busy' ? 'занят' : 'недоступен'}` : modeTitle(st?.mode, st?.power)}
+            </span>
           ) : b.id === 'fine' ? (
             <span className='flex items-center gap-2'>
               <span className='truncate'>{b.title}</span>
@@ -584,6 +554,7 @@ export function MarantzPad() {
             b.title
           )
         }
+        renderTools={(b) => (b.id === 'fine' ? <FineSkinSwitch skin={fine.skin} onSkin={fine.setSkin} /> : undefined)}
         bareBlocks={['nav']}
       />
       <Advanced st={st} open={adv} onOpenChange={setAdv} />

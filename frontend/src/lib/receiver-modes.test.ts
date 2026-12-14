@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { ALL_MODES, BIG_MODES, EXTRA_MODES, isModeActive, MODE_TILES, modeTitle, prettyMode } from './receiver-modes.ts'
+import { ALL_MODES, BIG_MODES, EXTRA_MODES, HIDDEN_MODES, isModeActive, MODE_TILES, modeTitle, prettyMode } from './receiver-modes.ts'
 
 describe('режимы звука MARANTZ', () => {
-  it('крупные кнопки — по списку владельца, без Direct', () => {
+  it('видимые по умолчанию — по списку владельца (2026-12-14, ред. 3); Dolby SUR / DTS SUR шлют декодеры семейства', () => {
     assert.deepEqual(
       BIG_MODES.map((m) => m.label),
-      ['Movie', 'Music', 'Game', 'Stereo', 'Multi Ch Stereo', 'Virtual', 'Auto', 'Pure Direct'],
+      ['Stereo', 'Multi Ch Stereo', 'Virtual', 'Auto', 'Pure Direct', 'Direct', 'Dolby SUR', 'DTS SUR'],
     )
-    assert.ok(!BIG_MODES.some((m) => m.cmd === 'MSDIRECT'))
+    assert.equal(BIG_MODES.find((m) => m.label === 'Dolby SUR')?.cmd, 'MSDOLBY DIGITAL')
+    assert.equal(BIG_MODES.find((m) => m.label === 'DTS SUR')?.cmd, 'MSDTS SURROUND')
+    assert.deepEqual(HIDDEN_MODES, EXTRA_MODES.map((m) => m.cmd))
+    for (const c of ['MSMOVIE', 'MSMUSIC', 'MSGAME', 'MSDOLBY PL2 C', 'MSDOLBY PL2X G', 'MSDOLBY PL2Z H', 'MSDTS NEO:6 C', 'MSMULTI CH IN']) assert.ok(HIDDEN_MODES.includes(c), c)
   })
   it('полный список содержит Direct и все крупные; команды без повторов', () => {
     const all = ALL_MODES.flatMap((g) => g.modes.map((m) => m.cmd))
@@ -22,7 +25,7 @@ describe('режимы звука MARANTZ', () => {
     assert.ok(!extra.some((c) => big.includes(c)), 'без дублей с крупными')
     assert.equal(new Set(extra).size, extra.length)
     assert.deepEqual([...big, ...extra].sort(), ALL_MODES.flatMap((g) => g.modes.map((m) => m.cmd)).sort())
-    assert.ok(extra.includes('MSDIRECT') && extra.includes('MSDOLBY PL2X C') && extra.includes('MSMULTI CH IN'))
+    assert.ok(extra.includes('MSMOVIE') && extra.includes('MSDOLBY PL2X C') && extra.includes('MSMULTI CH IN'))
     assert.equal(EXTRA_MODES.find((m) => m.cmd === 'MSDTS NEO:6 C')?.note, 'DTS')
   })
   it('подсветка: точное совпадение и синонимы ответа MS?; декодер — всё семейство без апмиксера', () => {
