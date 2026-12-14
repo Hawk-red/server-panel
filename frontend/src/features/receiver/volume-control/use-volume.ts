@@ -94,6 +94,9 @@ export function useVolumeLayout() {
   })
   const map = q.data ?? {}
   return {
+    /** вся сохранённая карта (для переноса порядка и цветов в элементы блока «Громкость» на UNIVERSAL) */
+    map,
+    loaded: q.isSuccess || q.isError,
     layoutOf: (id: VolumeBlockId) => layoutOf(map, id),
     // mutateAsync — вызывающая сторона (volume-canvas.tsx) ждёт подтверждения с сервера, прежде чем снять
     // свой локальный оверлей позиции во время протяжки (иначе между снятием оверлея и приходом ответа

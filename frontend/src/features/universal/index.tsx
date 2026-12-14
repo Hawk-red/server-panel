@@ -11,10 +11,10 @@ import { PadPage, type PadRender } from '@/components/pad/pad-page'
 import { PadTile } from '@/components/pad/pad-tile'
 import { SCENE_ICON } from '@/features/smarthome/scene-style'
 import { useReceiver } from '@/features/receiver/use-receiver'
-import { VolumeControl } from '@/features/receiver/volume-control'
 import { useTvPress, useTvStatus } from '@/features/tv-remote/use-tv'
 import { AddDialog, TileDialog } from './dialogs'
 import { useLedPad } from './led-pad'
+import { useVolumePad } from './volume-pad'
 import { findUniButton, UNI_EXTRA, universalDef } from './universal-layout'
 
 const errText = (e: unknown, fallback: string) => ((e instanceof AxiosError ? (e.response?.data as { message?: string } | undefined)?.message : null) ?? fallback)
@@ -96,6 +96,7 @@ export function UniversalTab() {
   const sw = useSwitches(switchIds)
   const st: DeviceState = { receiver: receiver.data, tv: tv.data, switches: sw.states }
   const led = useLedPad()
+  const vol = useVolumePad()
   const [adding, setAdding] = useState<{ column: UniColumn } | null>(null)
   const [editTile, setEditTile] = useState<{ column: UniColumn; b: UniButton } | null>(null)
 
@@ -113,21 +114,17 @@ export function UniversalTab() {
     )
   }
 
-  const def = useMemo(() => universalDef(data, [led.ext]), [data, led.ext])
+  // порядок расширений = порядок укладки блоков на средней ширине: громкость рядом с выключателями, LED под ними
+  const ledKey = led.ext.items.map((i) => i.id).join(',')
+  const volKey = vol.ext.items.map((i) => i.id).join(',')
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- состав элементов меняется только с видом LED, порядком цветов и раскладкой капсулы
+  const def = useMemo(() => universalDef(data, [vol.ext, led.ext]), [data, ledKey, volKey])
   const rx = receiver.data
   const render: PadRender = (item, ctx) => {
     const own = led.render(item, ctx)
     if (own !== undefined) return own
-    // Капсула громкости — вписана в блок целиком (по высоте и ширине, пропорция холста 4/9): блок на всю высоту
-    // страницы — капсула сверху донизу; блок уменьшили за уголок — капсула и всё на ней уменьшаются вместе
-    if (item.id === 'volume')
-      return ctx.narrow ? (
-        <VolumeControl />
-      ) : (
-        <div className='flex h-full flex-col [container-type:size]'>
-          <VolumeControl fit />
-        </div>
-      )
+    const mine = vol.render(item, ctx)
+    if (mine !== undefined) return mine
     const extra = UNI_EXTRA.find((x) => x.id === item.id)
     if (extra)
       return (
@@ -174,7 +171,8 @@ export function UniversalTab() {
       <PadPage
         def={def}
         render={render}
-        bareBlocks={['volume', ...led.bare]}
+        bareBlocks={vol.bare}
+        renderTitle={(b) => led.renderTitle(b) ?? vol.renderTitle(b) ?? b.title}
         blockActions={(blk) => {
           const c = column(blk.id)
           if (!c || !data) return []

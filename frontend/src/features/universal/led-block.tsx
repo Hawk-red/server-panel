@@ -1,14 +1,12 @@
-// Единый блок «LED» вкладки UNIVERSAL (2026-12-14, вторая редакция по замечаниям владельца с iPad):
-//   — все кнопки квадратные (AbyLight, Dark Screen Light, Dream, чувствительность Low/Mid/High, образцы палитры, «Свой»);
-//   — яркость (пользуется часто) — крупный вертикальный фейдер на всю высоту блока;
-//   — насыщенность и сегменты (редко) — маленькие квадраты-регуляторы: касание левой половины «−», правой «+»,
-//     ведение пальцем вбок — плавно; отправка одна — по отпусканию / через миг после последнего касания;
-//   — три вида (led.skin, общий для устройств), переключатель — значками в заголовке (не цифрами):
-//     «Пульт»  — одна сетка квадратов: режимы, палитра, регуляторы; фейдер яркости справа;
-//     «Кольцо» — круг оттенков (по мотивам Philips Hue), фейдер яркости рядом, квадраты режимов справа;
-//     «Сцены»  — крупные плитки-пресеты с названиями (как сцены Govee), квадраты режимов столбиком слева, фейдер справа.
-// Размер квадратов считается по месту (fitSquares): на 1194×834 всё в блоке без прокрутки.
-// Блок-виджет, а не элементы движка: у трёх видов разная геометрия. Блок двигается и тянется за уголок в режиме правки.
+// Блок «LED» вкладки UNIVERSAL. Вторая правка 2026-12-14 (по скриншотам владельца в режиме «Изменить раскладку»):
+// кнопки LED снова элементы движка раскладки (как плитки TV/MARANTZ) — в режиме правки их держат и перетаскивают внутри
+// блока и в другие блоки, прячут в «Скрытые», меняют размер, подпись и цвет. Здесь — сами элементы:
+//   AbyLight, Dark Screen Light (выключатели), Dream, чувствительность Low/Mid/High, образцы палитры и «Свой»,
+//   «Насыщ.» и «Сегм.» (маленькие регуляторы: касание слева «−», справа «+», ведение вбок — плавно),
+//   «Яркость» — вертикальный фейдер, по умолчанию столбец во всю высоту блока (размер «во всю высоту», h = 0),
+//   «Кольцо» — круг оттенков (только в виде «Кольцо», элемент 3×3).
+// Вид блока (led.skin, значками в заголовке) меняет состав и подачу элементов: «Пульт» — все квадраты; «Кольцо» — круг
+// вместо цветных образцов (остаются белый и «Свой»); «Сцены» — образцы с названиями. Раскладка — в led-pad.tsx.
 // Отправка на ленту — по отпусканию (commit-on-release): во время ведения меняется только картинка, запрос — один.
 // Свой цвет из системного пикера — по событию change (выбор закрыт), а не на каждое движение внутри пикера.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -16,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AudioWaveform, Check, CircleDot, LayoutGrid, Lightbulb, Pipette, SlidersHorizontal, Sparkles, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { fitSquares, hueHex, hueOf, LED_SKIN_TITLE, LED_SKINS, parseLedSkin, ringHit, ringHue, ringPoint, scrubValue, stepValue, verticalValue, type LedSkin } from '@/lib/led-skin'
+import { hueHex, hueOf, LED_SKIN_TITLE, LED_SKINS, parseLedSkin, ringHit, ringHue, ringPoint, scrubValue, stepValue, verticalValue, type LedSkin } from '@/lib/led-skin'
 import type { LedCommand, LedView } from '@/lib/led'
 import type { SceneColor } from '@/lib/smarthome'
 import { cn } from '@/lib/utils'
@@ -49,7 +47,15 @@ const SKIN_LETTER: Record<LedSkin, string> = { a: 'А', b: 'Б', c: 'В' }
 /** Переключатель вида в заголовке блока: значки (не цифры), касание 44 px */
 export function LedSkinSwitch({ skin, onSkin }: { skin: LedSkin; onSkin: (s: LedSkin) => void }) {
   return (
-    <span className='ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-full border p-0.5' role='group' aria-label='Вид блока LED' data-led-switch>
+    <span
+      className='ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-full border p-0.5'
+      role='group'
+      aria-label='Вид блока LED'
+      data-led-switch
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+    >
       {LED_SKINS.map((s) => {
         const Icon = SKIN_ICON[s]
         return (
@@ -74,15 +80,24 @@ export function LedSkinSwitch({ skin, onSkin }: { skin: LedSkin; onSkin: (s: Led
 
 // ---------- общее: данные блока ----------
 type Led = ReturnType<typeof useLed>
-type Ctx = {
+export type LedCtx = {
   data: LedView | undefined
   off: boolean
   busy: Led['busy']
   send: (cmd: LedCommand, label: string) => void
   views: ReturnType<typeof useLedView>['viewOf']
   order: string[]
-  fill: boolean
 }
+type Ctx = LedCtx
+/** Данные блока — один раз на вкладку (запрос ленты общий, «в полёте» — общий набор команд) */
+export function useLedCtx(): LedCtx {
+  const { data, busy, send } = useLed()
+  const { viewOf } = useLedView()
+  const { order } = useLedColorOrder()
+  return { data, off: !data?.available, busy, send: (cmd, label) => void send(cmd, label), views: viewOf, order }
+}
+/** Подпись и цвет элемента из правки раскладки (pad.look) — поверх вида ленты (led.view) */
+type Look = { label?: string; color?: SceneColor }
 
 /** Размер элемента (ResizeObserver): по нему считаются квадраты, кольцо и фейдер */
 function useSize<T extends HTMLElement>() {
@@ -100,28 +115,15 @@ function useSize<T extends HTMLElement>() {
   return { ref, ...s }
 }
 
-const GAP = 8
-/** Сетка квадратов: сторона side px; шрифт внутри — от стороны (переменная --s) */
-function Squares({ cols, side, className, children, label }: { cols: number; side: number; className?: string; children: React.ReactNode; label?: string }) {
-  return (
-    <div
-      className={cn('grid shrink-0', className)}
-      role={label ? 'group' : undefined}
-      aria-label={label}
-      style={{ gridTemplateColumns: `repeat(${cols}, ${side}px)`, gridAutoRows: `${side}px`, gap: GAP, ['--s' as string]: `${side}px` }}
-    >
-      {children}
-    </div>
-  )
-}
 // общий вид квадратной кнопки; подпись — от стороны квадрата, но не мельче 11 px
 const SQ = 'relative flex size-full min-h-[44px] min-w-[44px] flex-col justify-between overflow-hidden rounded-2xl p-[clamp(4px,calc(var(--s)*0.08),10px)] text-left shadow-sm transition-transform select-none active:scale-95 disabled:opacity-50'
 const SQ_TEXT = 'text-[length:clamp(11px,calc(var(--s)*0.15),16px)] leading-tight font-semibold'
 const SQ_ICON = 'flex size-[clamp(22px,calc(var(--s)*0.34),36px)] shrink-0 items-center justify-center rounded-full [&>svg]:size-[60%]'
 
 /** Выключатель (AbyLight, Dark Screen Light): квадрат, включён — залит цветом плитки; бейдж ON/OFF в углу как у плиток */
-function Power({ c, which }: { c: Ctx; which: 'light' | 'dark' }) {
-  const v = c.views(which === 'light' ? 'led-light' : 'led-dark-scene')
+function Power({ c, which, look }: { c: Ctx; which: 'light' | 'dark'; look: Look }) {
+  const base = c.views(which === 'light' ? 'led-light' : 'led-dark-scene')
+  const v = { ...base, label: look.label ?? base.label, color: look.color ?? base.color }
   const on = (which === 'light' ? c.data?.light.state : c.data?.darkScene.state) === 'on'
   const action = which === 'light' ? 'light' : 'dark_scene'
   const Icon = SCENE_ICON[v.icon] ?? Lightbulb
@@ -152,8 +154,9 @@ function Power({ c, which }: { c: Ctx; which: 'light' | 'dark' }) {
 }
 
 /** Режим «Light and Shadow Dream» — разовая активация (не выключатель, без ON/OFF) */
-function Dream({ c }: { c: Ctx }) {
-  const v = c.views('led-activate')
+function Dream({ c, look }: { c: Ctx; look: Look }) {
+  const base = c.views('led-activate')
+  const v = { ...base, color: look.color ?? base.color }
   const Icon = SCENE_ICON[v.icon] ?? Sparkles
   return (
     <button
@@ -172,14 +175,14 @@ function Dream({ c }: { c: Ctx }) {
       <span className={cn(SQ_ICON, 'bg-white/20')}>
         <Icon aria-hidden />
       </span>
-      <span className={SQ_TEXT}>Dream</span>
+      <span className={SQ_TEXT}>{look.label ?? 'Dream'}</span>
     </button>
   )
 }
 
 /** Чувствительность к музыке: три квадрата Low / Mid / High (отправляются те же значения, что и раньше) */
 const SENS_LEVELS = ['Low', 'Mid', 'High'] as const
-function Sens({ c, level }: { c: Ctx; level: 0 | 1 | 2 }) {
+function Sens({ c, level, look }: { c: Ctx; level: 0 | 1 | 2; look: Look }) {
   const opt = c.data?.sensitivity.options?.[level]
   const on = opt !== undefined && opt === c.data?.sensitivity.current
   const name = SENS_LEVELS[level]
@@ -197,22 +200,14 @@ function Sens({ c, level }: { c: Ctx; level: 0 | 1 | 2 }) {
         buzz()
         c.send({ action: 'sensitivity', value: opt }, 'Чувствительность')
       }}
-      className={cn(SQ, on ? 'bg-emerald-500 text-white' : 'bg-muted text-foreground')}
+      className={cn(SQ, on ? cn(look.color ? SCENE_BG[look.color] : 'bg-emerald-500', 'text-white') : 'bg-muted text-foreground')}
       style={{ touchAction: 'manipulation' }}
     >
       <AudioWaveform className={cn('size-[clamp(14px,calc(var(--s)*0.2),22px)]', on ? 'text-white' : 'text-info')} aria-hidden />
-      <span className='text-[length:clamp(13px,calc(var(--s)*0.2),22px)] leading-none font-extrabold'>{name}</span>
+      <span className='text-[length:clamp(13px,calc(var(--s)*0.2),22px)] leading-none font-extrabold'>{look.label ?? name}</span>
     </button>
   )
 }
-const SensAll = ({ c }: { c: Ctx }) => (
-  <>
-    <Sens c={c} level={0} />
-    <Sens c={c} level={1} />
-    <Sens c={c} level={2} />
-  </>
-)
-
 /** Свой цвет: системный пикер, отправка по событию change (пикер закрыт/цвет выбран), а не на каждое движение */
 function ColorPick({ c, label }: { c: Ctx; label?: boolean }) {
   const ref = useRef<HTMLInputElement>(null)
@@ -241,19 +236,6 @@ function ColorPick({ c, label }: { c: Ctx; label?: boolean }) {
   )
 }
 
-/** Палитра в порядке владельца (layout.led-color-order; «pipette» — свой цвет) */
-type PalItem = { id: string; pick: true } | { id: string; pick: false; hex: string; label: string }
-function usePalette(c: Ctx) {
-  const current = c.data?.color.hex?.toLowerCase() ?? null
-  const byId = new Map(LED_COLOR_PRESETS.map((p) => [p.hex.slice(1), p]))
-  const list: PalItem[] = c.order.flatMap((id): PalItem[] => {
-    if (id === 'pipette') return [{ id, pick: true }]
-    const p = byId.get(id)
-    return p ? [{ id, pick: false, hex: p.hex, label: p.label }] : []
-  })
-  return { list, current }
-}
-
 /** Образец цвета — квадрат; label — с названием (вид «Сцены»); выбранный — с галочкой */
 function Swatch({ c, hex, label, current, named }: { c: Ctx; hex: string; label: string; current: string | null; named?: boolean }) {
   const on = current === hex
@@ -277,11 +259,6 @@ function Swatch({ c, hex, label, current, named }: { c: Ctx; hex: string; label:
     </button>
   )
 }
-const PaletteSquares = ({ c, named, only }: { c: Ctx; named?: boolean; only?: (p: PalItem) => boolean }) => {
-  const pal = usePalette(c)
-  return pal.list.filter(only ?? (() => true)).map((p) => (p.pick ? <ColorPick key='pick' c={c} label={named} /> : <Swatch key={p.id} c={c} hex={p.hex} label={p.label} current={pal.current} named={named} />))
-}
-
 const SLIDERS = [
   { k: 'brightness', label: 'Яркость', short: 'Яркость', unit: '%', accent: 'bg-amber-500', min: 0, max: 100, step: 5 },
   { k: 'saturation', label: 'Насыщенность', short: 'Насыщ.', unit: '%', accent: 'bg-cyan-500', min: 0, max: 100, step: 5 },
@@ -295,7 +272,7 @@ const sliderOf = (c: Ctx, k: SliderKey) => {
 }
 
 /** Яркость — главный регулятор: вертикальный фейдер на всю высоту блока, крупное значение; отправка по отпусканию */
-function Fader({ c, width, height }: { c: Ctx; width: number; height?: number }) {
+function Fader({ c, label }: { c: Ctx; label?: string }) {
   const s = sliderOf(c, 'brightness')
   const [drag, setDrag] = useState<number | null>(null)
   const [hold, setHold] = useState<number | null>(null)
@@ -330,8 +307,7 @@ function Fader({ c, width, height }: { c: Ctx; width: number; height?: number })
       aria-disabled={busy}
       data-led-vslider='brightness'
       data-led-fader
-      className={cn('relative shrink-0 touch-none overflow-hidden rounded-3xl bg-muted select-none', height === undefined && 'h-full', busy ? 'opacity-50' : 'cursor-pointer')}
-      style={{ width, height }}
+      className={cn('relative size-full touch-none overflow-hidden rounded-3xl bg-muted select-none', busy ? 'opacity-50' : 'cursor-pointer')}
       onPointerDown={(e) => {
         if (busy) return
         e.preventDefault()
@@ -359,11 +335,11 @@ function Fader({ c, width, height }: { c: Ctx; width: number; height?: number })
       }}
     >
       <div className='pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-amber-600 to-amber-400' style={{ height: `${frac * 100}%` }} />
-      <span className='pointer-events-none absolute inset-x-0 top-2 text-center text-[length:clamp(16px,calc(var(--fw)*0.3),28px)] leading-none font-extrabold tabular-nums' style={{ ['--fw' as string]: `${width}px` }}>
+      <span className='pointer-events-none absolute inset-x-0 top-2 text-center text-[length:clamp(16px,calc(var(--s)*0.3),28px)] leading-none font-extrabold tabular-nums'>
         {shown}
         <span className='text-[0.6em]'>%</span>
       </span>
-      <span className='pointer-events-none absolute inset-x-0 bottom-2 text-center text-xs font-bold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]'>Яркость</span>
+      <span className='pointer-events-none absolute inset-x-0 bottom-2 text-center text-xs font-bold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]'>{label ?? 'Яркость'}</span>
     </div>
   )
 }
@@ -451,37 +427,6 @@ function MiniKnob({ c, k }: { c: Ctx; k: Exclude<SliderKey, 'brightness'> }) {
     </div>
   )
 }
-const RareKnobs = ({ c }: { c: Ctx }) => (
-  <>
-    <MiniKnob c={c} k='saturation' />
-    <MiniKnob c={c} k='segments' />
-  </>
-)
-
-/** Ширина фейдера яркости по ширине тела блока */
-const faderW = (w: number) => Math.round(Math.min(96, Math.max(64, w * 0.11)))
-
-// ---------- Вид А «Пульт»: одна сетка квадратов (режимы, Low/Mid/High, палитра, насыщенность, сегменты) + фейдер ----------
-function SkinPanel({ c, w, h }: { c: Ctx; w: number; h: number | null }) {
-  const n = 6 + usePalette(c).list.length + 2
-  const fw = faderW(w)
-  const f = fitSquares(n, w - fw - GAP, h, GAP)
-  return (
-    <div className='flex gap-2' data-led-body='a'>
-      <Squares cols={f.cols} side={f.side} label='Режимы и цвет ленты'>
-        <Power c={c} which='light' />
-        <Power c={c} which='dark' />
-        <Dream c={c} />
-        <SensAll c={c} />
-        <PaletteSquares c={c} />
-        <RareKnobs c={c} />
-      </Squares>
-      <Fader c={c} width={fw} height={h ?? f.rows * f.side + (f.rows - 1) * GAP} />
-    </div>
-  )
-}
-
-// ---------- Вид Б «Кольцо» ----------
 /** Круг оттенков: ведёшь пальцем по кольцу — оттенок, отправка по отпусканию; в центре — текущий цвет */
 function HueRing({ c, side }: { c: Ctx; side: number }) {
   const hex = c.data?.color.hex?.toLowerCase() ?? '#ffffff'
@@ -564,144 +509,56 @@ function HueRing({ c, side }: { c: Ctx; side: number }) {
   )
 }
 
-function SkinRing({ c, w, h }: { c: Ctx; w: number; h: number | null }) {
-  const fw = faderW(w)
-  // справа от кольца — режимы, Low/Mid/High, редкие регуляторы, белый и свой цвет (остальные цвета — на кольце)
-  const only = (p: PalItem) => p.pick || p.hex === '#ffffff'
-  const n = 6 + 2 + usePalette(c).list.filter(only).length
-  if (h === null) {
-    // телефон: кольцо сверху на всю ширину, ниже квадраты и фейдер
-    const side = Math.min(w, 320)
-    const f = fitSquares(n, w - fw - GAP, null, GAP)
-    return (
-      <div className='flex flex-col items-center gap-3' data-led-body='b'>
-        <HueRing c={c} side={side} />
-        <div className='flex gap-2 self-stretch'>
-          <Squares cols={f.cols} side={f.side} label='Режимы ленты'>
-            <Power c={c} which='light' />
-            <Power c={c} which='dark' />
-            <Dream c={c} />
-            <SensAll c={c} />
-            <RareKnobs c={c} />
-            <PaletteSquares c={c} only={only} />
-          </Squares>
-          <Fader c={c} width={fw} height={f.rows * f.side + (f.rows - 1) * GAP} />
-        </div>
-      </div>
-    )
-  }
-  const ring = Math.floor(Math.min(h, w * 0.46))
-  const f = fitSquares(n, w - ring - fw - GAP * 3, h, GAP)
-  return (
-    <div className='flex h-full items-center gap-2' data-led-body='b'>
-      <HueRing c={c} side={ring} />
-      <Fader c={c} width={fw} height={h} />
-      <div className='flex flex-1 justify-center'>
-        <Squares cols={f.cols} side={f.side} label='Режимы ленты'>
-          <Power c={c} which='light' />
-          <Power c={c} which='dark' />
-          <Dream c={c} />
-          <SensAll c={c} />
-          <RareKnobs c={c} />
-          <PaletteSquares c={c} only={only} />
-        </Squares>
-      </div>
-    </div>
-  )
-}
 
-// ---------- Вид В «Сцены»: режимы столбиком слева, крупные плитки-пресеты с названиями, фейдер справа ----------
-function SkinScenes({ c, w, h }: { c: Ctx; w: number; h: number | null }) {
-  const fw = faderW(w)
-  const tiles = usePalette(c).list.length
-  if (h === null) {
-    const t = fitSquares(tiles, w, null, GAP, 100)
-    const f = fitSquares(8, w - fw - GAP, null, GAP)
-    return (
-      <div className='flex flex-col gap-2' data-led-body='c'>
-        <Squares cols={t.cols} side={t.side} label='Сцены ленты'>
-          <PaletteSquares c={c} named />
-        </Squares>
-        <div className='flex gap-2'>
-          <Squares cols={f.cols} side={f.side} label='Режимы ленты'>
-            <Power c={c} which='light' />
-            <Power c={c} which='dark' />
-            <Dream c={c} />
-            <SensAll c={c} />
-            <RareKnobs c={c} />
-          </Squares>
-          <Fader c={c} width={fw} height={f.rows * f.side + (f.rows - 1) * GAP} />
-        </div>
-      </div>
-    )
-  }
-  if (w < h) {
-    // узкий высокий блок (портрет iPad): плитки сверху, режимы под ними, фейдер справа на всю высоту
-    const avail = w - fw - GAP
-    const t = fitSquares(tiles, avail, Math.floor(h * 0.55), GAP)
-    const f = fitSquares(8, avail, h - (t.rows * t.side + (t.rows - 1) * GAP) - GAP, GAP)
-    return (
-      <div className='flex h-full gap-2' data-led-body='c'>
-        <div className='flex flex-1 flex-col items-center justify-between gap-2'>
-          <Squares cols={t.cols} side={t.side} label='Сцены ленты'>
-            <PaletteSquares c={c} named />
-          </Squares>
-          <Squares cols={f.cols} side={f.side} label='Режимы ленты'>
-            <Power c={c} which='light' />
-            <Power c={c} which='dark' />
-            <Dream c={c} />
-            <SensAll c={c} />
-            <RareKnobs c={c} />
-          </Squares>
-        </div>
-        <Fader c={c} width={fw} height={h} />
-      </div>
-    )
-  }
-  // режимы — два столбца по 4 квадрата на всю высоту; плитки — сколько поместится крупнее
-  const cs = Math.floor((h - GAP * 3) / 4)
-  const t = fitSquares(tiles, w - (cs * 2 + GAP) - fw - GAP * 2, h, GAP)
-  return (
-    <div className='flex h-full gap-2' data-led-body='c'>
-      <Squares cols={2} side={cs} label='Режимы ленты'>
-        <Power c={c} which='light' />
-        <Power c={c} which='dark' />
-        <Dream c={c} />
-        <SensAll c={c} />
-        <RareKnobs c={c} />
-      </Squares>
-      <div className='flex flex-1 items-center justify-center'>
-        <Squares cols={t.cols} side={t.side} label='Сцены ленты'>
-          <PaletteSquares c={c} named />
-        </Squares>
-      </div>
-      <Fader c={c} width={fw} height={h} />
-    </div>
-  )
-}
-
-/** Блок «LED» целиком: заголовок с переключателем вида и тело выбранного вида. fill — блок на сетке страницы (по высоте блока) */
-export function LedBlock({ fill }: { fill: boolean }) {
-  const { data, busy, send } = useLed()
-  const { viewOf } = useLedView()
-  const { order } = useLedColorOrder()
-  const { skin, setSkin } = useLedSkin()
+/** Кольцо как элемент движка: сторона — по меньшей стороне своей ячейки */
+function RingItem({ c }: { c: Ctx }) {
   const { ref, w, h } = useSize<HTMLDivElement>()
-  const c: Ctx = { data, off: !data?.available, busy, send: (cmd, label) => void send(cmd, label), views: viewOf, order, fill }
-  const H = fill ? h : null
-  const Body = skin === 'b' ? SkinRing : skin === 'c' ? SkinScenes : SkinPanel
+  const side = Math.floor(Math.min(w, h))
   return (
-    <section aria-label='LED' data-led-block={skin} className={cn('flex min-h-0 min-w-0 flex-col rounded-2xl border bg-card p-2', fill && 'h-full')}>
-      <div className='mb-1 flex shrink-0 items-center gap-2 px-1'>
-        <h2 className='truncate text-xs font-extrabold tracking-wide text-info uppercase'>LED</h2>
-        {!data?.available && data && <span className='text-xs text-muted-foreground'>лента недоступна</span>}
-        <span className='hidden truncate text-xs text-muted-foreground sm:inline'>{LED_SKIN_TITLE[skin]}</span>
-        <LedSkinSwitch skin={skin} onSkin={setSkin} />
-      </div>
-      {/* размеры квадратов считаются по месту; если блок сжали сильнее, чем помещается, — прокрутка внутри, а не обрезка */}
-      <div ref={ref} className={cn('min-h-0 min-w-0', fill && 'flex-1 overflow-y-auto overscroll-contain')}>
-        {w > 0 && (!fill || h > 0) && <Body c={c} w={w} h={H} />}
-      </div>
-    </section>
+    <div ref={ref} className='flex size-full items-center justify-center'>
+      {side > 0 && <HueRing c={c} side={side} />}
+    </div>
+  )
+}
+
+/** Элемент блока LED по id (led-pad.tsx): квадрат стороной cell (подписи — от неё, переменная --s) */
+export function LedItem({ c, id, look, cell, named }: { c: Ctx; id: string; look: Look; cell?: number; named: boolean }) {
+  const node = (() => {
+    if (id === 'led.light') return <Power c={c} which='light' look={look} />
+    if (id === 'led.dark') return <Power c={c} which='dark' look={look} />
+    if (id === 'led.dream') return <Dream c={c} look={look} />
+    if (id === 'led.low') return <Sens c={c} level={0} look={look} />
+    if (id === 'led.mid') return <Sens c={c} level={1} look={look} />
+    if (id === 'led.high') return <Sens c={c} level={2} look={look} />
+    if (id === 'led.sat') return <MiniKnob c={c} k='saturation' />
+    if (id === 'led.seg') return <MiniKnob c={c} k='segments' />
+    if (id === 'led.bright') return <Fader c={c} label={look.label} />
+    if (id === 'led.ring') return <RingItem c={c} />
+    if (id === 'led.pick') return <ColorPick c={c} label={named} />
+    if (id.startsWith('led.c-')) {
+      const hex = `#${id.slice(6)}`
+      const p = LED_COLOR_PRESETS.find((x) => x.hex === hex)
+      if (!p) return null
+      return <Swatch c={c} hex={p.hex} label={look.label ?? p.label} current={c.data?.color.hex?.toLowerCase() ?? null} named={named} />
+    }
+    return null
+  })()
+  return (
+    <div className='size-full' data-led-item={id} style={{ ['--s' as string]: `${cell ?? 72}px` }}>
+      {node}
+    </div>
+  )
+}
+
+/** Заголовок блока LED (и в обычном виде, и в шапке режима правки): название, вид, переключатель вида */
+export function LedTitle({ title, c }: { title: string; c: Ctx }) {
+  const { skin, setSkin } = useLedSkin()
+  return (
+    <span className='flex min-w-0 items-center gap-2' data-led-block={skin}>
+      <span className='truncate'>{title}</span>
+      {!c.data?.available && c.data && <span className='text-xs font-normal text-muted-foreground normal-case'>лента недоступна</span>}
+      <span className='hidden truncate text-xs font-normal tracking-normal text-muted-foreground normal-case sm:inline'>{LED_SKIN_TITLE[skin]}</span>
+      <LedSkinSwitch skin={skin} onSkin={setSkin} />
+    </span>
   )
 }
