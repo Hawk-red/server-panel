@@ -38,6 +38,16 @@ const HEX_RE = /^#[0-9a-f]{6}$/i
 // у TV/MARANTZ/Выключателей), поэтому вместо отдельного списка кнопок — тот же общий settings.ts (как у
 // layout.ts), ключ led.view: { [id]: {label, icon, color} }. Бегунки «Сегменты»/«Насыщенность» сюда не входят
 const LED_VIEW_IDS = ['led-light', 'led-dark-scene', 'led-sensitivity', 'led-activate'] as const
+
+// Вид единого блока «LED» на вкладке UNIVERSAL (2026-12-14): a — «Пульт» (кнопки слева, палитра и бегунки справа),
+// b — «Кольцо» (круг оттенков, яркость в центре, как у Philips Hue), c — «Сцены» (крупные цветные плитки и толстые
+// полосы-регуляторы, как у Govee). Не цифры: «1 2 3» в блоке уже заняты чувствительностью. null — не выбирали
+export const LED_SKINS = ['a', 'b', 'c'] as const
+export const LED_SKIN_KEY = 'led.skin'
+export function readLedSkin(): string | null {
+  const saved = getSetting<string | null>(LED_SKIN_KEY, null)
+  return saved !== null && (LED_SKINS as readonly string[]).includes(saved) ? saved : null
+}
 type LedTileView = { label: string; icon: string; color: string }
 
 export const ledDeps: { api?: LedServiceApi } = {}
@@ -161,6 +171,15 @@ export async function ledRoutes(app: FastifyInstance) {
       }
     }
   )
+
+  app.get('/api/led/remote/skin', async () => ({ skin: readLedSkin(), skins: LED_SKINS }))
+  app.put<{ Body: { skin?: unknown } }>('/api/led/remote/skin', async (req, reply) => {
+    const skin = req.body?.skin
+    if (typeof skin !== 'string' || !(LED_SKINS as readonly string[]).includes(skin)) return reply.code(400).send({ message: 'Неизвестный вид блока LED', code: 'bad' })
+    setSetting(LED_SKIN_KEY, skin)
+    audit({ ip: req.clientIp, user: 'admin', action: 'led.skin', target: skin, result: 'ok' })
+    return { skin, skins: LED_SKINS }
+  })
 
   app.get('/api/led/remote/view', async () => getSetting<Record<string, LedTileView>>('led.view', {}))
 
