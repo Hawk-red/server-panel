@@ -303,9 +303,12 @@ export function RangeSlider({
   onChange,
   onCommit,
   compact,
+  big,
 }: {
   /** компактный трек (h-8 вместо h-10) — для блока LED на раскладке UNIVERSAL */
   compact?: boolean
+  /** толстый трек под палец (h-12) с крупным значением — единый блок LED (led-block.tsx) */
+  big?: boolean
   label: string
   value: number | null
   min: number
@@ -388,7 +391,7 @@ export function RangeSlider({
         // обратное: во всю ширину родителя на любом экране (телефон/планшет/десктоп), без отдельного предела.
         // h-10 — вдвое толще прежнего h-3: подпись и значение лежат прямо на треке (overlay ниже), не отдельной
         // строкой. overflow-hidden — обрезает прямоугольную заливку под rounded-full трека, отдельный радиус не нужен
-        cn('relative w-full touch-none overflow-hidden rounded-full bg-muted outline-none select-none focus-visible:ring-2 focus-visible:ring-ring', compact ? 'h-8' : 'h-10'),
+        cn('relative w-full touch-none overflow-hidden rounded-full bg-muted outline-none select-none focus-visible:ring-2 focus-visible:ring-ring', big ? 'h-12' : compact ? 'h-8' : 'h-10'),
         busy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
       )}
       onPointerDown={onPointerDown}
@@ -405,9 +408,9 @@ export function RangeSlider({
           акцентным цветом (amber/emerald/cyan — все достаточно тёмные для белого текста), либо приглушённым
           bg-muted; drop-shadow-sm держит читаемость текста на границе заливки независимо от того, под какой
           частью (залитой/пустой) оказался каждый кусок текста при любом value */}
-      <div className='pointer-events-none absolute inset-0 flex items-center justify-between px-3 text-xs font-semibold text-white drop-shadow-sm'>
+      <div className={cn('pointer-events-none absolute inset-0 flex items-center justify-between font-semibold text-white drop-shadow-sm', big ? 'px-4 text-sm' : 'px-3 text-xs')}>
         <span>{label}</span>
-        <span className='tabular-nums'>
+        <span className={cn('tabular-nums', big && 'text-lg font-bold')}>
           {shown}
           {unit ?? ''}
         </span>
