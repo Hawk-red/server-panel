@@ -9,7 +9,6 @@ import {
   SidebarMenu,
   SidebarMenuItem,
   SidebarRail,
-  SidebarSeparator,
 } from '@/components/ui/sidebar'
 import { PanelRestartButton, RebootButton } from '@/features/system/reboot'
 import { RevertLastButton } from '@/features/git/revert-last'
@@ -39,8 +38,8 @@ export function AppSidebar() {
         <AppTitle />
         <PageEditButton />
       </SidebarHeader>
-      {/* Разделы — столбцом по группам (home-nav.tsx); пункты внизу — в той же прокрутке: на iPad список выше
-          экрана, а отдельно закреплённый низ отнимал бы место у разделов */}
+      {/* Разделы — столбцом по группам (home-nav.tsx); пользователь и оформление — в той же прокрутке,
+          опасные действия — в закреплённом подвале ниже */}
       <SidebarContent className='[scrollbar-width:none] group-data-[collapsible=icon]:overflow-y-auto'>
         <HomeNav />
         {/* Пользователь, оформление, «Изменить меню», перезапуск — спокойнее разделов: серые подложки под значками */}
@@ -55,21 +54,23 @@ export function AppSidebar() {
               <HomeNavEditButton />
             </SidebarMenuItem>
           </SidebarMenu>
-          {/* Опасные действия — ниже, отделены линией: перезапуск панели, перезагрузка сервера (красная), откат */}
-          <SidebarSeparator />
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <PanelRestartButton />
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-              <RebootButton />
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-              <RevertLastButton />
-            </SidebarMenuItem>
-          </SidebarMenu>
         </SidebarFooter>
       </SidebarContent>
+      {/* Опасные действия — закреплённый подвал меню (2026-12-14, по просьбе владельца): всегда видны в левом нижнем углу,
+          список разделов прокручивается над ними и не перекрывает; на свёрнутой рейке — только значки с подсказкой */}
+      <SidebarFooter className={cn('shrink-0 border-t bg-sidebar', CALM, CENTER_IN_RAIL)} data-sidebar-danger>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <PanelRestartButton />
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <RebootButton />
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <RevertLastButton />
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
       </HomeNavProvider>
       <SidebarRail />
     </Sidebar>
