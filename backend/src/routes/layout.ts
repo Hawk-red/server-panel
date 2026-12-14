@@ -132,6 +132,30 @@ export function padProblem(p: PadState): string | null {
 }
 export const isEmptyPad = (p: PadState) => !p.blocks && !p.hidden?.length && !Object.keys(p.look ?? {}).length && !p.wide?.length && !p.mid?.length && !p.narrow?.length && !p.gone?.length
 
+// Боковое меню по группам (/api/nav-menu, ключ nav.menu): группы с названием и порядком разделов, скрытые разделы
+// (папка «Ещё»). Названия групп — любым текстом (поэтому не layout.sidebar, там только латинские id). Пока не
+// сохраняли — null: интерфейс переносит прежний layout.sidebar (рейка/«Ещё»); { v: 2 } без групп — вид по умолчанию.
+export const NAV_MAX_GROUPS = 12
+export type NavMenu = { v: 2; groups?: { id: string; title: string; items: string[] }[]; hidden?: string[] }
+const NAV_GROUP = {
+  type: 'object',
+  required: ['id', 'title', 'items'],
+  additionalProperties: false,
+  properties: {
+    id: ID,
+    title: { type: 'string', minLength: 1, maxLength: 40, pattern: '^[^\\u0000-\\u001f<>]+$' },
+    items: { type: 'array', maxItems: 60, items: ID },
+  },
+}
+export function navProblem(m: NavMenu): string | null {
+  const groups = m.groups ?? []
+  if (new Set(groups.map((g) => g.id)).size !== groups.length) return 'повтор группы'
+  const all = [...groups.flatMap((g) => g.items), ...(m.hidden ?? [])]
+  if (new Set(all).size !== all.length) return 'раздел встречается дважды'
+  if (all.length > 60) return 'слишком много разделов'
+  return null
+}
+
 export async function layoutRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAuth)
 
@@ -247,6 +271,39 @@ export async function layoutRoutes(app: FastifyInstance) {
         result: 'ok',
       })
       return { pad }
+    }
+  )
+
+  app.get('/api/nav-menu', async () => ({ menu: getSetting<NavMenu | null>('nav.menu', null) }))
+
+  app.put<{ Body: NavMenu }>(
+    '/api/nav-menu',
+    {
+      bodyLimit: 32 * 1024,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['v'],
+          additionalProperties: false,
+          properties: {
+            v: { const: 2 },
+            groups: { type: 'array', maxItems: NAV_MAX_GROUPS, items: NAV_GROUP },
+            hidden: { type: 'array', maxItems: 60, items: ID },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const problem = navProblem(req.body)
+      if (problem) {
+        audit({ ip: req.clientIp, user: 'admin', action: 'settings.nav', target: 'sidebar', details: { problem }, result: 'error' })
+        return reply.code(400).send({ message: `Меню не сохранено: ${problem}` })
+      }
+      // { v: 2 } без групп — вид по умолчанию (и прежний layout.sidebar больше не переносится)
+      const menu: NavMenu = req.body.groups?.length ? { v: 2, groups: req.body.groups, hidden: req.body.hidden ?? [] } : { v: 2 }
+      setSetting('nav.menu', menu)
+      audit({ ip: req.clientIp, user: 'admin', action: 'settings.nav', target: 'sidebar', details: { groups: menu.groups?.length ?? 0, hidden: menu.hidden?.length ?? 0 }, result: 'ok' })
+      return { menu }
     }
   )
 }
