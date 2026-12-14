@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { dragValue, hueHex, hueOf, parseLedSkin, ringHit, ringHue, ringPoint, verticalValue } from './led-skin'
+import { dragValue, fitSquares, hueHex, hueOf, parseLedSkin, ringHit, ringHue, ringPoint, scrubValue, stepValue, verticalValue } from './led-skin'
 
 describe('блок LED: вид и математика управления', () => {
   it('вид: a/b/c, остальное (в том числе цифры чувствительности) — «Пульт»', () => {
@@ -38,5 +38,26 @@ describe('блок LED: вид и математика управления', ()
     assert.equal(verticalValue(200, 0, 200, 1, 14), 1)
     assert.equal(verticalValue(100, 0, 200, 0, 100), 50)
     assert.equal(verticalValue(-50, 0, 200, 0, 100), 100)
+  })
+})
+
+describe('LED: квадратные кнопки и компактные регуляторы', () => {
+  it('fitSquares: самый крупный квадрат в области, все n помещаются', () => {
+    const r = fitSquares(18, 580, 355)
+    assert.equal(r.cols, 6)
+    assert.equal(r.rows, 3)
+    assert.ok(r.side >= 88 && r.cols * r.side + (r.cols - 1) * 8 <= 580 && r.rows * r.side + (r.rows - 1) * 8 <= 355)
+    for (const [n, w, h] of [[10, 260, 355], [8, 170, 355], [10, 430, 355], [18, 300, 700]] as const) {
+      const f = fitSquares(n, w, h)
+      assert.ok(f.cols * f.rows >= n && f.cols * f.side + (f.cols - 1) * 8 <= w && f.rows * f.side + (f.rows - 1) * 8 <= h, `${n} ${w}×${h}`)
+    }
+    assert.deepEqual(fitSquares(18, 330, null), { cols: 4, rows: 5, side: 76 })
+  })
+  it('stepValue / scrubValue — в пределах, шагом', () => {
+    assert.equal(stepValue(80, 1, 5, 0, 100), 85)
+    assert.equal(stepValue(98, 1, 5, 0, 100), 100)
+    assert.equal(stepValue(1, -1, 1, 1, 14), 1)
+    assert.equal(scrubValue(50, 90, 90, 0, 100), 100)
+    assert.equal(scrubValue(50, -45, 90, 0, 100), 25)
   })
 })
