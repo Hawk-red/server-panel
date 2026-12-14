@@ -55,7 +55,11 @@ describe('вкладка Marantz', () => {
     assert.match(h, /grid-area:1 \/ 1 \/ span 11 \/ span 3"><section aria-label="Входы"/)
     assert.match(h, /Режим звука: Dolby HD/)
     for (const l of ['Movie', 'Music', 'Game', 'Stereo', 'Multi Ch Stereo', 'Virtual', 'Auto', 'Pure Direct']) assert.match(h, new RegExp(`data-pad-tile="ms\\.[^"]+" aria-label="${l}"`), l)
-    assert.match(h, /Все режимы ресивера/)
+    // все остальные режимы — плитками «Другие режимы», без стрелок ‹ › и без мелкого списка; активный подсвечен
+    assert.match(h, /data-pad-block="modes2"/)
+    for (const l of ['Direct', 'PLII Cinema', 'PLIIz Height', 'Neo:6 Music', 'Multi Ch In']) assert.match(h, new RegExp(`data-pad-tile="ms\\.[^"]+" aria-label="${l}`), l)
+    assert.match(h, /data-pad-tile="ms\.dolby-digital"[^>]*aria-pressed="true"/)
+    assert.ok(!h.includes('Все режимы ресивера') && !h.includes('Следующий режим'))
     assert.equal((h.match(/Marantz NR1604/g) ?? []).length, 1, 'строка статуса одна — в «Меню»')
     for (const n of [1, 2, 3]) assert.match(h, new RegExp(`data-pad-tile="q\\.${n}"`))
     assert.match(h, /data-knob="Громкость диалогов"/)

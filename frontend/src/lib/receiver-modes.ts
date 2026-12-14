@@ -1,4 +1,5 @@
-// Режимы звука Marantz NR1604 для вкладки MARANTZ: крупные кнопки (выбор владельца) и полный список мелким шрифтом.
+// Режимы звука Marantz NR1604 для вкладки MARANTZ: крупные кнопки (выбор владельца) и остальные — обычными плитками
+// блока «Другие режимы» (EXTRA_MODES; один режим — одна кнопка, без повторов с крупными).
 // Команды — те же, что в белом списке сервера (backend/src/services/receiver.ts, FIXED, класс 'mode'). Источник списка —
 // Marantz AVR Control Protocol (NR16xx) и мануал NR1604; что из этого ресивер примет, зависит от входного сигнала.
 import { modeName } from './receiver-remote'
@@ -56,6 +57,19 @@ export const ALL_MODES: { group: string; modes: ModeEntry[] }[] = [
   },
   { group: 'Многоканальный вход', modes: [{ cmd: 'MSMULTI CH IN', label: 'Multi Ch In' }] },
 ]
+
+/** Цвет плиток «Другие режимы» по семейству (Dolby, DTS…) — чтобы группы читались без подзаголовков */
+const GROUP_LOOK: Record<string, { color: ModeButton['color']; note?: string }> = {
+  Основные: { color: 'slate' },
+  Dolby: { color: 'blue', note: 'Dolby' },
+  DTS: { color: 'orange', note: 'DTS' },
+  'Многоканальный вход': { color: 'emerald' },
+}
+export type ExtraMode = ModeEntry & { group: string; color: ModeButton['color']; note?: string }
+/** Все режимы, которых нет среди крупных, — плитками в порядке групп меню ресивера */
+export const EXTRA_MODES: ExtraMode[] = ALL_MODES.flatMap((g) =>
+  g.modes.filter((m) => !BIG_MODES.some((b) => b.cmd === m.cmd)).map((m) => ({ ...m, group: g.group, ...(GROUP_LOOK[g.group] ?? { color: 'slate' as const }) })),
+)
 
 const norm = (s: string) => s.trim().toUpperCase().replace(/\s+/g, ' ')
 // Ответ MS? у части режимов не совпадает с командой: «MULTI CH STEREO» вместо «MCH STEREO», «DOLBY PLII C»…

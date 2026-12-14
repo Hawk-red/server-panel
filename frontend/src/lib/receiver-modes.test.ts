@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { ALL_MODES, BIG_MODES, isModeActive, modeTitle, prettyMode } from './receiver-modes.ts'
+import { ALL_MODES, BIG_MODES, EXTRA_MODES, isModeActive, modeTitle, prettyMode } from './receiver-modes.ts'
 
 describe('режимы звука MARANTZ', () => {
   it('крупные кнопки — по списку владельца, без Direct', () => {
@@ -15,6 +15,15 @@ describe('режимы звука MARANTZ', () => {
     assert.ok(all.includes('MSDIRECT'))
     for (const b of BIG_MODES) assert.ok(all.includes(b.cmd), b.cmd)
     assert.equal(new Set(all).size, all.length)
+  })
+  it('«Другие режимы»: все режимы, кроме крупных, по разу; вместе с крупными — весь список', () => {
+    const big = BIG_MODES.map((m) => m.cmd)
+    const extra = EXTRA_MODES.map((m) => m.cmd)
+    assert.ok(!extra.some((c) => big.includes(c)), 'без дублей с крупными')
+    assert.equal(new Set(extra).size, extra.length)
+    assert.deepEqual([...big, ...extra].sort(), ALL_MODES.flatMap((g) => g.modes.map((m) => m.cmd)).sort())
+    assert.ok(extra.includes('MSDIRECT') && extra.includes('MSDOLBY PL2X C') && extra.includes('MSMULTI CH IN'))
+    assert.equal(EXTRA_MODES.find((m) => m.cmd === 'MSDTS NEO:6 C')?.note, 'DTS')
   })
   it('подсветка: точное совпадение и синонимы ответа MS?; декодер — всё семейство без апмиксера', () => {
     assert.ok(isModeActive('MCH STEREO', 'MSMCH STEREO'))

@@ -1,6 +1,6 @@
 // MARANTZ на движке раскладки «Пульта» (pad.marantz): блоки и элементы владельца.
-//   «Входы» — как были (по списку самого ресивера); «Режим звука: <что играет>» — крупные кнопки и ниже мелко ВСЕ режимы
-//   (lib/receiver-modes.ts); «Меню» — питание и статус, крестовина, рядом столбиком Назад / Меню (Setup) / Инфо / Опции;
+//   «Входы» — как были (по списку самого ресивера); «Режим звука: <что играет>» — крупные кнопки; «Другие режимы» — все
+//   остальные режимы ресивера обычными плитками (lib/receiver-modes.ts: EXTRA_MODES, цвет — по семейству Dolby/DTS…); «Меню» — питание и статус, крестовина, рядом столбиком Назад / Меню (Setup) / Инфо / Опции;
 //   «Быстрый выбор» — квадратики ★1 ★2 ★3 с подписями владельца и превью «что включилось» (снимок сервера после нажатия);
 //   «Звук» — переключатели Dynamic EQ и Тембр (тембр при включённом Dynamic EQ недоступен — мануал NR1604, с. 139) и
 //   «Дополнительно» (Dynamic Volume, Reference Level, басы/высокие, M-DAX, ссылки на веб-настройки);
@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import type { PadBlockDef, PadDef, PadItemDef } from '@/lib/pad'
 import { activeInput, inputIcon, type ReceiverFullState } from '@/lib/receiver-remote'
-import { ALL_MODES, BIG_MODES, isModeActive, modeTitle, prettyMode } from '@/lib/receiver-modes'
+import { BIG_MODES, EXTRA_MODES, isModeActive, modeTitle, prettyMode } from '@/lib/receiver-modes'
 import { cn } from '@/lib/utils'
 import { PadPage, type PadRender } from '@/components/pad/pad-page'
 import { PadTile } from '@/components/pad/pad-tile'
@@ -41,7 +41,8 @@ export const modeItemId = (cmd: string) => `ms.${slug(cmd.slice(2))}`
 // Места на широком экране (12 колонок, 21 ряд — высота iPad 11″ без прокрутки)
 export const MARANTZ_BLOCKS: PadBlockDef[] = [
   { id: 'inputs', title: 'Входы', cols: 2, cell: 48, wide: { x: 0, y: 0, w: 3, h: 11 }, mid: { w: 3, h: 11 } },
-  { id: 'modes', title: 'Режим звука', cols: 4, cell: 42, wide: { x: 3, y: 0, w: 5, h: 11 }, mid: { w: 5, h: 11 } },
+  { id: 'modes', title: 'Режим звука', cols: 4, cell: 42, wide: { x: 3, y: 0, w: 5, h: 6 }, mid: { w: 5, h: 6 } },
+  { id: 'modes2', title: 'Другие режимы', cols: 5, cell: 40, wide: { x: 3, y: 6, w: 5, h: 5 }, mid: { w: 5, h: 5 } },
   { id: 'nav', title: 'Меню', cols: 5, cell: 44, wide: { x: 8, y: 0, w: 4, h: 7 }, mid: { w: 4, h: 7 } },
   { id: 'quick', title: 'Быстрый выбор', cols: 3, cell: 56, wide: { x: 8, y: 7, w: 4, h: 4 }, mid: { w: 4, h: 4 } },
   { id: 'sound', title: 'Звук', cols: 2, cell: 52, wide: { x: 0, y: 11, w: 3, h: 6 }, mid: { w: 4, h: 4 } },
@@ -53,7 +54,7 @@ export function marantzDef(inputs: { code: string; name: string }[]): PadDef {
   const items: PadItemDef[] = [
     ...inputs.map((i) => ({ id: inputItemId(i.code), title: `Вход ${i.name}`, home: 'inputs', size: S })),
     ...BIG_MODES.map((m) => ({ id: modeItemId(m.cmd), title: `Режим ${m.label}`, home: 'modes', size: { w: 1, h: 2 } })),
-    { id: 'ms.all', title: 'Все режимы (мелко)', home: 'modes', size: { w: 0, h: 3 }, canLabel: false, canColor: false },
+    ...EXTRA_MODES.map((m) => ({ id: modeItemId(m.cmd), title: `Режим ${m.note ? `${m.note} ` : ''}${m.label}`, home: 'modes2', size: S })),
     { id: 'nav.status', title: 'Питание и статус', home: 'nav', size: { w: 0, h: 1 }, canLabel: false, canColor: false },
     { id: 'nav.pad', title: 'Крестовина', home: 'nav', size: { w: 3, h: 3 }, canLabel: false, canColor: false },
     { id: 'nav.back', title: 'Назад', home: 'nav', size: { w: 2, h: 1 } },
@@ -140,45 +141,6 @@ function DPad({ send, disabled }: { send: (c: string) => void; disabled: boolean
         </button>
         <span />
       </div>
-    </div>
-  )
-}
-
-/** Все режимы мелким шрифтом, по группам; активный подсвечен; ◀ ▶ — предыдущий/следующий, как ручка на ресивере */
-function AllModes({ st, pending, disabled, send }: { st: State | undefined; pending: string | null; disabled: boolean; send: (c: string) => void }) {
-  return (
-    <div className='flex h-full min-h-0 flex-col gap-1 overflow-y-auto rounded-xl bg-muted/30 p-1.5 text-xs' data-pad-tile='ms.all'>
-      <div className='flex items-center gap-1'>
-        <span className='me-auto text-[11px] text-muted-foreground'>Все режимы ресивера</span>
-        <Button size='icon' variant='ghost' className='size-8' aria-label='Предыдущий режим' disabled={disabled} onClick={() => (buzz(), send('MSLEFT'))}>
-          <ChevronLeft />
-        </Button>
-        <Button size='icon' variant='ghost' className='size-8' aria-label='Следующий режим' disabled={disabled} onClick={() => (buzz(), send('MSRIGHT'))}>
-          <ChevronRight />
-        </Button>
-      </div>
-      {ALL_MODES.map((g) => (
-        <div key={g.group} className='flex flex-wrap items-center gap-1'>
-          <span className='w-full text-[10px] tracking-wide text-muted-foreground uppercase sm:w-auto sm:min-w-16'>{g.group}</span>
-          {g.modes.map((m) => {
-            const on = isModeActive(st?.mode, m.cmd)
-            return (
-              <button
-                key={m.cmd}
-                type='button'
-                title={m.hint ? `${m.label}: ${m.hint}` : m.label}
-                aria-pressed={on}
-                disabled={disabled || pending !== null}
-                onClick={() => (buzz(), send(m.cmd))}
-                className={cn('h-7 rounded-full border px-2 leading-none transition-transform active:scale-95 disabled:opacity-50', on ? 'border-transparent bg-info font-semibold text-white' : 'hover:bg-muted')}
-                style={touch}
-              >
-                {pending === m.cmd ? <Loader2 className='size-3 animate-spin' /> : m.label}
-              </button>
-            )
-          })}
-        </div>
-      ))}
     </div>
   )
 }
@@ -344,9 +306,25 @@ export function MarantzPad() {
         />
       )
     }
-    if (id === 'ms.all') return <AllModes st={st} pending={pending} disabled={disabled} send={(c) => void send(c)} />
     if (id.startsWith('ms.')) {
       const m = BIG_MODES.find((x) => modeItemId(x.cmd) === id)
+      const x = m ? null : EXTRA_MODES.find((e) => modeItemId(e.cmd) === id)
+      if (x)
+        return (
+          <PadTile
+            dataId={id}
+            label={ctx.label ?? x.label}
+            color={ctx.color ?? x.color}
+            span={ctx.span}
+            outline
+            note={ctx.label ? undefined : x.note}
+            active={isModeActive(st?.mode, x.cmd)}
+            disabled={disabled}
+            busy={pending === x.cmd}
+            title={`${x.note ? `${x.note} ` : ''}${x.label} (${x.cmd})${x.hint ? ` — ${x.hint}` : ''}`}
+            onPress={() => void send(x.cmd)}
+          />
+        )
       if (!m) return null
       return (
         <PadTile
