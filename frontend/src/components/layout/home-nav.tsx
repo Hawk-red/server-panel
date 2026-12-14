@@ -281,6 +281,11 @@ function NavItem({ t, rail, href, onDone }: { t: Tile; rail: boolean; href: stri
 }
 
 /** Заголовок группы: название и стрелка; нажатие сворачивает/разворачивает. Свёрнутая с открытым разделом — точка */
+// Заголовки групп меню (Пульт, Сервер, Сеть…): ЗАГЛАВНЫМИ (только отображение — CSS uppercase, название хранится как
+// есть), жирные, акцентным цветом панели — тем же, что заголовки блоков на страницах (text-info: читается и в тёмной,
+// и в светлой теме), с отступом сверху — группы видно с первого взгляда. В обычном виде и в правке меню — одинаково.
+const GROUP_TITLE = 'text-xs font-extrabold tracking-wider text-info uppercase'
+
 function GroupHeader({ id, title, count, hasActive }: { id: string; title: string; count: number; hasActive: boolean }) {
   const { collapsed, setCollapsed } = useNav()
   const shut = isCollapsed(collapsed, id)
@@ -290,12 +295,13 @@ function GroupHeader({ id, title, count, hasActive }: { id: string; title: strin
       aria-expanded={!shut}
       data-nav-group={id}
       onClick={() => setCollapsed(id, !shut)}
-      className='flex min-h-[44px] w-full items-center gap-1.5 rounded-xl px-2 text-start text-[13px] font-semibold text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
+      data-nav-group-title
+      className={cn('mt-2 flex min-h-[44px] w-full items-center gap-1.5 rounded-xl px-2 text-start outline-none select-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring', GROUP_TITLE)}
     >
       <ChevronRight className={cn('size-4 shrink-0 transition-transform duration-200', !shut && 'rotate-90')} aria-hidden />
       <span className='min-w-0 flex-1 truncate'>{title}</span>
       {shut && (
-        <span className='flex items-center gap-1.5 text-xs font-normal tabular-nums'>
+        <span className='flex items-center gap-1.5 text-xs font-normal tracking-normal text-muted-foreground tabular-nums'>
           {hasActive && <span className='size-1.5 rounded-full bg-primary' aria-label='здесь открытый раздел' />}
           {count}
         </span>
@@ -406,7 +412,7 @@ function EditGroup({ id, title, items, onRename }: { id: string; title: string; 
       className={cn('rounded-2xl', isDragging && 'relative z-30 bg-sidebar shadow-lg ring-1 ring-border')}
       data-nav-edit-group={id}
     >
-      <div className='flex min-h-[44px] items-center gap-1'>
+      <div className='mt-2 flex min-h-[44px] items-center gap-1'>
         <button type='button' ref={setActivatorNodeRef} className={grip} aria-label={`Переставить группу «${title}»`} {...attributes} {...listeners}>
           <GripVertical className='size-4' aria-hidden />
         </button>
@@ -425,7 +431,7 @@ function EditGroup({ id, title, items, onRename }: { id: string; title: string; 
             setText(null)
           }}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          className='h-9 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1.5 text-[13px] font-semibold text-foreground outline-none hover:border-border focus:border-ring focus:bg-background'
+          className={cn('h-9 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1.5 outline-none hover:border-border focus:border-ring focus:bg-background', GROUP_TITLE)}
         />
         {shut && <span className='pe-3 text-xs text-muted-foreground tabular-nums'>{items.length}</span>}
       </div>
@@ -449,13 +455,13 @@ function EditHidden({ items }: { items: string[] }) {
   const shut = isCollapsed(collapsed, HIDDEN)
   return (
     <section ref={setNodeRef} className={cn('mt-1 rounded-2xl border-t pt-1', isOver && 'bg-sidebar-accent/50')} data-nav-edit-group={HIDDEN}>
-      <button type='button' aria-expanded={!shut} onClick={() => setCollapsed(HIDDEN, !shut)} data-nav-group={HIDDEN} className='flex min-h-[44px] w-full items-center gap-1 text-start text-[13px] font-semibold text-muted-foreground'>
+      <button type='button' aria-expanded={!shut} onClick={() => setCollapsed(HIDDEN, !shut)} data-nav-group={HIDDEN} data-nav-group-title className={cn('mt-2 flex min-h-[44px] w-full items-center gap-1 text-start', GROUP_TITLE)}>
         <span className='w-5' />
         <span className='grid w-5 place-items-center'>
           <ChevronRight className={cn('size-4 transition-transform duration-200', !shut && 'rotate-90')} aria-hidden />
         </span>
         <span className='flex-1 px-1.5'>{HIDDEN_TITLE} — скрытые</span>
-        <span className='pe-3 text-xs font-normal tabular-nums'>{items.length}</span>
+        <span className='pe-3 text-xs font-normal tracking-normal text-muted-foreground tabular-nums'>{items.length}</span>
       </button>
       {!shut && (
         <SortableContext items={items} strategy={verticalListSortingStrategy}>
