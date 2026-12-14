@@ -2,14 +2,14 @@
 // на POST /receiver/volume (потолок, ограничение роста и лимиты держит сервер), скин хранится в настройке receiver.volumeSkin.
 import { useState } from 'react'
 import { Check, LayoutGrid } from 'lucide-react'
-import { knobDisabled, volumeWhole } from '@/lib/volume-drag'
+import { isFillSkin, knobDisabled, volumeWhole } from '@/lib/volume-drag'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { StatusText } from '@/components/status-text'
 import { useReceiver } from '../use-receiver'
 import { offReason, useVolumeSend, useVolumeSkin } from './use-volume'
 import { VolumeCanvas } from './volume-canvas'
-import { VolumeKnob } from './volume-knob'
+import { VolumeKnob, VolumeSkinSwitch } from './volume-knob'
 import { cn } from '@/lib/utils'
 
 /** Строка статуса связи с ресивером: «Marantz» слева. У «Крутилки»/«Пульта» (showStatus) — как раньше, число
@@ -63,12 +63,13 @@ export function VolumeControl({ compact = false, fullScreen = false, sticky = fa
   // Полноэкранная вкладка «Volume» остаётся жёстко «Капсулой» (там нет кнопки «Изменить», переключатель не
   // открыть); карточка на UNIVERSAL теперь, как и compact, показывает реально выбранный (и сохранённый в
   // receiver.volumeSkin) скин — просто сам переключатель спрятан, пока не нажата «Изменить» (showSkinSwitch)
-  const effectiveSkin = fullScreen ? 'capsule' : skin
+  // Новые растягиваемые виды («DJ-фейдер», «Лесенка») показываются и здесь; фиксированные — по-прежнему «Капсулой»
+  const effectiveSkin = fullScreen && !isFillSkin(skin) ? 'capsule' : skin
   // fill-растяжение на всю высоту родителя умеет только вид «Капсула» (p.fill читает только CapsuleSkin,
   // см. skins.tsx) — у «Крутилки»/«Пульта» свой фиксированный размер, и при fill=true у VolumeKnob пропадает
   // нижний блок с Mute/потолком (его на капсуле заменяют круглые кнопки по углам, см. cornerButtons там же) —
   // без него Mute для этих двух видов был бы недостижим, поэтому fill включаем только пока вид — капсула
-  const fill = fillCapsule && effectiveSkin === 'capsule'
+  const fill = fillCapsule && isFillSkin(effectiveSkin)
   // Шапка показывает «живое» значение протяжки, пока оно есть (live), иначе — подтверждённое сервером
   // (st.volume). '—' при отсутствии связи — как было в капсуле.
   const headerVolume = disabled ? null : live ?? st?.volume ?? null
@@ -206,6 +207,13 @@ export function VolumeControl({ compact = false, fullScreen = false, sticky = fa
           контентом не было — но полупрозрачная мелкая кнопка на пёстром фоне легко терялась на глаз */}
       {fill && editButton('absolute right-2 top-2 z-20 bg-background shadow-sm')}
       <CardContent className={cn('flex min-w-0 flex-col gap-2 px-3', sticky && 'md:min-h-0 md:flex-1', fit && 'min-h-0 flex-1')}>
+        {/* Переключатель вида у растягиваемых видов (Капсула, DJ-фейдер, Лесенка): раньше в этом режиме его не было
+            вовсе — с «Капсулы» нельзя было уйти. Показываем только в режиме «Изменить», над холстом */}
+        {fill && editing && (
+          <div className='pr-8' data-testid='volume-skin-switch'>
+            <VolumeSkinSwitch skin={skin} onSkin={setSkin} />
+          </div>
+        )}
         {fill ? (
           // Этот div заменяет прежние MarantzStatusRow (строка заголовка) + h-80 (капсула) одним холстом:
           // «Marantz», цифра и капсула теперь свои блоки внутри него (receiver.volumeLayout, в процентах

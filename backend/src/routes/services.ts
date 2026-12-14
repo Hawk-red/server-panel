@@ -12,8 +12,8 @@ import { noteVolumeSeries } from '../services/volumeLog.js'
 import { SCENE_COLORS, type SceneColor } from '../services/smarthomeScenes.js'
 import { getSetting, setSetting } from '../settings.js'
 
-// Скины регулятора громкости: «Крутилка», «Пульт», «Капсула» (выбор общий для всех устройств)
-export const VOLUME_SKINS = ['knob', 'mixer', 'capsule'] as const
+// Скины регулятора громкости: «Крутилка», «Пульт», «Капсула», «DJ-фейдер», «Лесенка» (выбор общий для всех устройств)
+export const VOLUME_SKINS = ['knob', 'mixer', 'capsule', 'dj', 'ladder'] as const
 export const VOLUME_SKIN_KEY = 'receiver.volumeSkin'
 // Прежние виды (fader, bar, led, dial) заменены новыми: сохранённое значение отдаём как вид по умолчанию,
 // чтобы фронт не получил неизвестный скин; PUT со старым именем — 400 (список выше).

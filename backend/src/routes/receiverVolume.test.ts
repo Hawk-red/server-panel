@@ -148,7 +148,7 @@ describe('скин регулятора', () => {
   const get = () => app.inject({ method: 'GET', url: '/api/receiver/volume/skin', cookies: { [SESSION_COOKIE]: SID } })
   const put = (skin: unknown) => app.inject({ method: 'PUT', url: '/api/receiver/volume/skin', cookies: { [SESSION_COOKIE]: SID }, payload: { skin } })
   it('по умолчанию «Капсула», сохраняется в настройке receiver.volumeSkin', async () => {
-    assert.deepEqual(JSON.parse((await get()).body), { skin: 'capsule', skins: ['knob', 'mixer', 'capsule'] })
+    assert.deepEqual(JSON.parse((await get()).body), { skin: 'capsule', skins: ['knob', 'mixer', 'capsule', 'dj', 'ladder'] })
     assert.equal((await put('knob')).statusCode, 200)
     assert.equal(JSON.parse((await get()).body).skin, 'knob')
     assert.equal(getSetting('receiver.volumeSkin', 'capsule'), 'knob')
@@ -164,6 +164,8 @@ describe('скин регулятора', () => {
     }
     assert.equal((await put('mixer')).statusCode, 200)
     assert.equal(getSetting('receiver.volumeSkin', 'capsule'), 'mixer')
+    for (const s of ['dj', 'ladder']) assert.equal((await put(s)).statusCode, 200, s)
+    assert.equal(getSetting('receiver.volumeSkin', 'capsule'), 'ladder')
   })
 })
 

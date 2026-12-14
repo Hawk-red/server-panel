@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUpToLine, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { StatusText } from '@/components/status-text'
 import { cn } from '@/lib/utils'
-import { dragSensitivity, dragSpan, dragToVolume, levelOf, stepVolume, volumeUnits, volumeWhole, VOLUME_SKIN_TITLE, VOLUME_SKINS, type VolumeSkin } from '@/lib/volume-drag'
+import { dragSensitivity, dragSpan, dragToVolume, isFillSkin, levelOf, STEP, stepVolume, volumeUnits, volumeWhole, VOLUME_SKIN_TITLE, VOLUME_SKINS, type VolumeSkin } from '@/lib/volume-drag'
 import { buzz } from '../use-hold'
-import { CapsuleSkin, KnobSkin, MixerSkin, volumeLevelColor } from './skins'
+import { CapsuleSkin, DjSkin, KnobSkin, LadderSkin, MixerSkin, volumeLevelColor } from './skins'
 
 export type VolumeKnobProps = {
   value: number | null // текущая громкость по данным сервера (null — неизвестна)
@@ -148,7 +148,7 @@ function useReducedMotion() {
   return reduced
 }
 
-const SKIN_VIEW = { knob: KnobSkin, mixer: MixerSkin, capsule: CapsuleSkin } as const
+const SKIN_VIEW = { knob: KnobSkin, mixer: MixerSkin, capsule: CapsuleSkin, dj: DjSkin, ladder: LadderSkin } as const
 
 const HOLD_AFTER_RELEASE_MS = 1800 // сколько показываем своё значение после отпускания (дольше, чем сверка состояния в use-volume)
 
@@ -270,8 +270,18 @@ export function VolumeKnob({
       cancelAnimationFrame(d.current.raf)
       d.current.raf = 0
     }
-    const v = d.current.next ?? d.current.last
+    let v = d.current.next ?? d.current.last
     d.current.next = null
+    // «Лесенка»: тап (без протяжки) по сегменту — громкость этого сегмента. Рост за команду всё равно ограничивает
+    // сервер (+3), так что случайный тап по верху шкалы не взорвёт колонки — поднимет на 3
+    const col = skin === 'ladder' && Math.abs(e.clientY - d.current.startY) < 6 && v === d.current.start ? nodeRef.current?.querySelector('[data-ladder-col]') : null
+    if (col) {
+      const r = col.getBoundingClientRect()
+      const f = Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / Math.max(1, r.height)))
+      v = Math.min(max, Math.round((f * max) / STEP) * STEP)
+      if (v === d.current.start) return release(v)
+      buzz()
+    }
     onSend(v, true) // финальное значение и сверка состояния
     release(v)
   }
@@ -306,7 +316,7 @@ export function VolumeKnob({
   // реально рисуется ЗДЕСЬ (а не снаружи отдельным блоком свободной раскладки, см. showMute/showDuck/
   // showOnline) — только тогда есть смысл резервировать нижнюю полосу (pb-28): у «голой» пилюли свободной
   // раскладки (volume-canvas.tsx передаёт все три false) резервировать нечего, полоса там не нужна вовсе
-  const cornerButtonsEligible = fill && skin === 'capsule'
+  const cornerButtonsEligible = fill && isFillSkin(skin)
   const anyCorner = cornerButtonsEligible && (showMute || showDuck || showOnline)
   const bigVolume = disabled || value === null ? null : shown
   const levelFrac = disabled || value === null ? 0 : levelOf(shown, max)

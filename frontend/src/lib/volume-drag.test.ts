@@ -7,7 +7,7 @@ import {
   dragSensitivity,
   dragSpan,
   dragToVolume,
-  isVolumeSkin,
+  isFillSkin, isVolumeSkin,
   knobDisabled,
   levelOf,
   parseVolumeSkin,
@@ -104,9 +104,10 @@ describe('доступность и скины', () => {
     assert.equal(knobDisabled({ power: 'ON', volume: null }), true)
     assert.equal(knobDisabled({ power: 'ON', volume: 40 }), false)
   })
-  it('три скина с подписями чипов', () => {
-    assert.deepEqual([...VOLUME_SKINS], ['knob', 'mixer', 'capsule'])
-    assert.deepEqual(VOLUME_SKINS.map((s) => VOLUME_SKIN_TITLE[s]), ['Крутилка', 'Пульт', 'Капсула'])
+  it('пять скинов с подписями чипов; во всю карточку — капсула, DJ-фейдер, лесенка', () => {
+    assert.deepEqual([...VOLUME_SKINS], ['knob', 'mixer', 'capsule', 'dj', 'ladder'])
+    assert.deepEqual(VOLUME_SKINS.map((s) => VOLUME_SKIN_TITLE[s]), ['Крутилка', 'Пульт', 'Капсула', 'DJ-фейдер', 'Лесенка'])
+    assert.deepEqual(VOLUME_SKINS.filter(isFillSkin), ['capsule', 'dj', 'ladder'])
     for (const s of VOLUME_SKINS) assert.equal(isVolumeSkin(s), true)
     for (const s of ['neon', '', null, 42, {}]) assert.equal(isVolumeSkin(s), false)
   })

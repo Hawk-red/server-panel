@@ -8,6 +8,7 @@ import { describe, it } from 'node:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { levelOf, VOLUME_SKINS, type VolumeSkin } from '@/lib/volume-drag'
 import { VolumeKnob } from './volume-control/volume-knob.tsx'
+import { DjSkin, LadderSkin } from './volume-control/skins.tsx'
 import { VOLUME_HIGH, VOLUME_MUTED, VOLUME_OFF, VOLUME_ON } from './volume-control/volume-mock.ts'
 
 const noop = () => {}
@@ -71,13 +72,26 @@ describe('регулятор громкости: рендер', () => {
   it('у положения регулятора нет CSS-переходов (иначе картинка отстаёт от пальца)', () => {
     for (const skin of VOLUME_SKINS) {
       const h = html({ skin })
-      for (const bad of [/transition-\[height/, /transition-\[bottom/, /transition-\[transform/, /transition:\s*(all|transform|height|bottom)/]) assert.ok(!bad.test(h), `${skin}: ${String(bad)}`)
+      // «DJ-фейдер»: пружина колпачка — только при внешней смене громкости (палец не на фейдере), проверена ниже
+      const bads = [/transition-\[height/, /transition-\[bottom/, /transition:\s*(all|height|bottom)/, ...(skin === 'dj' ? [] : [/transition-\[transform/, /transition:\s*transform/])]
+      for (const bad of bads) assert.ok(!bad.test(h), `${skin}: ${String(bad)}`)
     }
   })
-  it('переключатель вида: три чипа, нажат текущий; без onSkin чипов нет', () => {
+  it('«DJ-фейдер»: под пальцем колпачок без перехода, внешняя смена — пружина; «Лесенка» — только opacity/transform сегментов', () => {
+    const base = { value: 30, max: 60, dir: 0 as const, mute: false, disabled: false, reduced: false, compact: false }
+    const dj = (active: boolean) => renderToStaticMarkup(<DjSkin {...base} active={active} />)
+    assert.ok(!/transition:\s*transform/.test(dj(true)), 'протяжка — без перехода')
+    assert.match(dj(false), /transition:\s*transform 460ms cubic-bezier/)
+    assert.ok(!/transition:\s*transform/.test(renderToStaticMarkup(<DjSkin {...base} active={false} reduced />)), 'reduced-motion — без пружины')
+    const lad = renderToStaticMarkup(<LadderSkin {...base} active={false} />)
+    assert.equal(count(lad, /data-seg="on"/g), 12, 'половина громкости — половина сегментов')
+    assert.ok(!/height:|transition-\[height/.test(lad))
+    assert.equal(count(renderToStaticMarkup(<LadderSkin {...base} active={false} mute />), /data-seg="on"/g), 0, 'Mute — сегменты погашены')
+  })
+  it('переключатель вида: пять чипов, нажат текущий; без onSkin чипов нет', () => {
     const h = html({ skin: 'capsule' })
     for (const s of VOLUME_SKINS) assert.ok(h.includes(`data-chip="${s}"`), s)
-    for (const t of ['Крутилка', 'Пульт', 'Капсула']) assert.ok(h.includes(t), t)
+    for (const t of ['Крутилка', 'Пульт', 'Капсула', 'DJ-фейдер', 'Лесенка']) assert.ok(h.includes(t), t)
     assert.match(h, /data-chip="capsule" aria-pressed="true"/)
     assert.match(h, /data-chip="knob" aria-pressed="false"/)
     assert.equal(count(html({ onSkin: undefined }), /data-chip=/g), 0)

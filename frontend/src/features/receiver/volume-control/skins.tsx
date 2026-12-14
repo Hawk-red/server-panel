@@ -1,5 +1,6 @@
-// Три вида регулятора громкости: «Крутилка» (металлический диск с дугой делений), «Пульт» (фейдер
-// DJ-микшера с колпачком и лампочкой), «Капсула» (сплошная пилюля-HUD, без побочных элементов). Только CSS и значки lucide.
+// Виды регулятора громкости: «Крутилка» (металлический диск с дугой делений), «Пульт» (фейдер
+// DJ-микшера с колпачком и лампочкой), «Капсула» (сплошная пилюля-HUD, без побочных элементов), «DJ-фейдер»
+// (колпачок, шкала и VU-столбик, во всю карточку) и «Лесенка» (столбец LED-сегментов, во всю карточку). Только CSS и значки lucide.
 //
 // Два правила, общие для всех видов:
 //  • каждый вид задаёт СВОЙ размер (диск, панель, капсула) и центрируется — карточка облегает содержимое,
@@ -255,5 +256,111 @@ export function CapsuleSkin(p: SkinProps) {
         )}
       </div>
     </div>
+  )
+}
+
+// ---------- «DJ-фейдер»: канальный фейдер пульта — паз, колпачок с индексной чертой, шкала и VU-столбик ----------
+// Колпачок и VU двигаются только transform/opacity. Пока палец на фейдере — без анимации (не отстаёт от пальца);
+// внешняя смена громкости (пульт, другой экран, «утишить») — колпачок доезжает пружиной с лёгким перелётом.
+const DJ_VU = 22
+/** Обёртка видов «во всю карточку»: высоту задаёт родитель (fill) или фиксированная h-48/h-64, ширина — из пропорции */
+function FillBox({ p, skin, aspect, children }: { p: SkinProps; skin: string; aspect: string; children: React.ReactNode }) {
+  return (
+    <div data-skin={skin} className={cn('flex w-full justify-center', p.fill ? 'h-full' : p.compact ? 'h-48' : 'h-64')}>
+      <div className={cn('relative h-full min-w-0 shrink overflow-hidden rounded-[1.4rem] border border-white/10', p.capsuleFillWidth ? 'w-full' : aspect)} style={{ background: 'linear-gradient(180deg,#1a2028,#0d1116)', isolation: 'isolate' }}>
+        {children}
+      </div>
+    </div>
+  )
+}
+export function DjSkin(p: SkinProps) {
+  const frac = levelOf(p.value, p.max)
+  const lvl = p.mute ? 0 : frac
+  const accent = accentOf(p)
+  const spring = p.active || p.reduced ? undefined : 'transform 460ms cubic-bezier(.34,1.56,.64,1)'
+  return (
+    <FillBox p={p} skin='dj' aspect='aspect-[1/2.3]'>
+      <div aria-hidden className='absolute inset-0 opacity-[0.06]' style={{ background: 'repeating-linear-gradient(90deg,#fff 0 1px,transparent 1px 3px)' }} />
+      {/* рабочая высота: сверху и снизу запас в половину колпачка */}
+      <div className={cn('absolute inset-x-0', p.fill ? 'top-8 bottom-16' : 'inset-y-6')}>
+        {/* шкала числами слева */}
+        <div className='absolute top-0 bottom-0 left-[8%] w-[22%] text-[10px] leading-none text-white/50'>
+          {volumeTicks(p.max).map((t) => (
+            <div key={t.value} data-tick={t.value} className='absolute right-0 flex -translate-y-1/2 items-center gap-1' style={{ bottom: `${t.frac * 100}%` }}>
+              <span className='tabular-nums'>{volumeUnits(t.value)}</span>
+              <span aria-hidden className='h-px w-2 bg-white/30' />
+            </div>
+          ))}
+        </div>
+        {/* паз */}
+        <div aria-hidden className='absolute top-0 bottom-0 left-[44%] w-2 -translate-x-1/2 rounded-full' style={{ background: '#05080b', boxShadow: 'inset 0 0 3px #000, 0 0 0 1px #ffffff10' }} />
+        {/* VU-столбик справа: сегменты зажигаются по уровню (opacity), зелёный → жёлтый → красный */}
+        <div data-vu className='absolute top-0 bottom-0 left-[66%] flex w-[16%] flex-col-reverse gap-[3px]'>
+          {Array.from({ length: DJ_VU }, (_, i) => {
+            const t = (i + 0.5) / DJ_VU
+            const on = !p.disabled && t <= lvl + 1e-9
+            return (
+              <span key={i} className='relative min-h-0 flex-1 rounded-[2px] bg-white/[0.06]'>
+                <span
+                  data-seg={on ? 'on' : 'off'}
+                  className={cn('absolute inset-0 rounded-[2px]', ease(p, 'transition-opacity duration-200'))}
+                  style={{ background: zoneColor(t), opacity: on ? 1 : 0, boxShadow: on && !p.reduced ? `0 0 6px ${zoneColor(t)}` : undefined }}
+                />
+              </span>
+            )
+          })}
+        </div>
+        {/* колпачок: обёртка высотой с рабочую зону, сдвиг transform; сам колпачок — по её верхнему краю */}
+        <div data-handle-track className='pointer-events-none absolute top-0 bottom-0 left-[44%] w-0' style={{ transform: `translateY(${(1 - frac) * 100}%)`, transition: spring, willChange: 'transform' }}>
+          <div
+            data-handle
+            className={cn('absolute top-0 left-0 h-11 w-[3.6rem] -translate-x-1/2 -translate-y-1/2 rounded-md', ease(p, 'transition-[box-shadow] duration-150'))}
+            style={{
+              background: 'linear-gradient(180deg,#eef2f6,#b5bfcb 40%,#59626d 50%,#97a2ae 60%,#d8dee5)',
+              boxShadow: p.disabled ? '0 1px 2px #0008' : `0 4px 8px #000b, inset 0 0 0 1px #ffffff66${p.active && !p.reduced ? `, 0 0 16px ${accent}aa` : ''}`,
+            }}
+          >
+            {/* индексная черта */}
+            <span aria-hidden className='absolute inset-x-1 top-1/2 h-[3px] -translate-y-1/2 rounded-full' style={{ background: p.mute ? '#64748b' : accent, boxShadow: p.reduced ? undefined : `0 0 6px ${accent}` }} />
+          </div>
+        </div>
+      </div>
+      {p.fill && (
+        <span className='pointer-events-none absolute bottom-3 left-1/2 flex size-7 -translate-x-1/2 items-center justify-center rounded-full bg-black/30'>
+          <Volume2 className='size-4 text-white/80' aria-hidden />
+        </span>
+      )}
+    </FillBox>
+  )
+}
+
+// ---------- «Лесенка / LED»: столбец сегментов зелёный → жёлтый → красный; тап по сегменту или протяжка ----------
+const LADDER_SEGS = 24
+export function LadderSkin(p: SkinProps) {
+  const lvl = p.mute ? 0 : levelOf(p.value, p.max)
+  return (
+    <FillBox p={p} skin='ladder' aspect='aspect-[1/2]'>
+      <div data-ladder-col className={cn('absolute inset-x-[14%] flex flex-col-reverse gap-[4px]', p.fill ? 'top-6 bottom-14' : 'inset-y-4')}>
+        {Array.from({ length: LADDER_SEGS }, (_, i) => {
+          const t = (i + 0.5) / LADDER_SEGS
+          const on = !p.disabled && t <= lvl + 1e-9
+          const c = zoneColor(t)
+          return (
+            <span key={i} className='relative min-h-0 flex-1 rounded-[4px] bg-white/[0.05]'>
+              <span
+                data-seg={on ? 'on' : 'off'}
+                className={cn('absolute inset-0 rounded-[4px]', ease(p, 'transition-[opacity,transform] duration-200 ease-out'))}
+                style={{ background: c, opacity: on ? 1 : 0, transform: on ? 'scaleX(1)' : 'scaleX(0.82)', boxShadow: on && !p.reduced ? `0 0 8px ${c}99` : undefined }}
+              />
+            </span>
+          )
+        })}
+      </div>
+      {p.fill && (
+        <span className='pointer-events-none absolute bottom-3 left-1/2 flex size-7 -translate-x-1/2 items-center justify-center rounded-full bg-black/30'>
+          <Volume2 className='size-4 text-white/80' aria-hidden />
+        </span>
+      )}
+    </FillBox>
   )
 }
