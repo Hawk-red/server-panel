@@ -130,6 +130,55 @@ export function migrateUniversalPad(p: PadState): PadState | null {
   return out
 }
 
+/** MARANTZ (2026-12-14): «Другие режимы» слиты с «Режимом звука» в один блок, «Задержка звука» переехала в «Звук», кнопки
+ *  у крестовины и режимы — квадратные плитки. Старую сохранённую pad.marantz переводим один раз: режимы из «Других
+ *  режимов» — в конец «Режима звука», задержка — в «Звук», места блоков и размеры перестроенных элементов — по умолчанию;
+ *  подписи, цвета, состав, свои блоки и скрытое — как было. Старое значение — в резерв MARANTZ_PAD_BACKUP. */
+export const MARANTZ_PAD_BACKUP = 'pad.marantz.bak-20261214'
+const MARANTZ_DEFAULT_GEOMETRY: Record<string, { cols: number; cell: number }> = {
+  inputs: { cols: 4, cell: 96 },
+  modes: { cols: 8, cell: 96 },
+  nav: { cols: 4, cell: 80 },
+  fine: { cols: 2, cell: 48 },
+  quick: { cols: 1, cell: 120 },
+  sound: { cols: 3, cell: 80 },
+}
+const MARANTZ_RESIZED = (id: string) => id.startsWith('ms.') || id.startsWith('nav.') || id.startsWith('q.') || id.startsWith('snd.') || id.startsWith('ft.')
+export function migrateMarantzPad(p: PadState): PadState | null {
+  const old =
+    !!p.blocks?.some((b) => b.id === 'modes2' || (b.id !== 'sound' && b.items.includes('ft.delay'))) ||
+    !!p.wide?.some((g) => g.id === 'modes2') ||
+    !!p.mid?.some((g) => g.id === 'modes2') ||
+    !!p.gone?.includes('modes2')
+  if (!old) return null
+  const out: PadState = { v: 1 }
+  if (p.blocks) {
+    const extra = p.blocks.find((b) => b.id === 'modes2')?.items ?? []
+    let blocks = p.blocks.filter((b) => b.id !== 'modes2').map((b) => ({ ...b, items: b.items.filter((i) => i !== 'ft.delay') }))
+    const modes = blocks.find((b) => b.id === 'modes')
+    if (modes) modes.items = [...modes.items, ...extra.filter((i) => !modes.items.includes(i))]
+    else if (extra.length) blocks = [...blocks, { id: 'modes', title: 'Режим звука', items: extra, cols: 8, cell: 96 }]
+    const hadDelay = p.blocks.some((b) => b.items.includes('ft.delay'))
+    const sound = blocks.find((b) => b.id === 'sound')
+    if (hadDelay && sound) sound.items = [...sound.items, 'ft.delay']
+    out.blocks = blocks.map((b) => ({ ...b, ...(MARANTZ_DEFAULT_GEOMETRY[b.id] ?? {}) }))
+  }
+  const gone = p.gone?.filter((id) => id !== 'modes2')
+  if (gone?.length) out.gone = gone
+  if (p.hidden) out.hidden = p.hidden
+  if (p.look)
+    out.look = Object.fromEntries(
+      Object.entries(p.look)
+        .map(([id, l]) => {
+          if (!MARANTZ_RESIZED(id) || !l.size) return [id, l] as const
+          const { size: _size, ...rest } = l
+          return [id, rest] as const
+        })
+        .filter(([, l]) => Object.keys(l).length > 0),
+    )
+  return out
+}
+
 /** Проверки сверх схемы: блоки в пределах сетки и без перекрытий, блок и элемент встречаются один раз */
 export function padProblem(p: PadState): string | null {
   for (const bp of ['wide', 'mid'] as const) {
@@ -248,13 +297,14 @@ export async function layoutRoutes(app: FastifyInstance) {
   app.get<{ Params: { page: string } }>('/api/pad/:page', async (req, reply) => {
     if (!PAGE_RE.test(req.params.page)) return reply.code(400).send({ message: 'некорректное имя страницы' })
     const pad = getSetting<PadState | null>(`pad.${req.params.page}`, null)
-    if (req.params.page === 'universal' && pad) {
-      const next = migrateUniversalPad(pad)
+    const mig = req.params.page === 'universal' ? { run: migrateUniversalPad, backup: UNIVERSAL_PAD_BACKUP } : req.params.page === 'marantz' ? { run: migrateMarantzPad, backup: MARANTZ_PAD_BACKUP } : null
+    if (mig && pad) {
+      const next = mig.run(pad)
       if (next) {
         // резерв — только первый раз (повторный перевод не затирает исходник владельца)
-        if (getSetting<PadState | null>(UNIVERSAL_PAD_BACKUP, null) === null) setSetting(UNIVERSAL_PAD_BACKUP, pad)
-        setSetting('pad.universal', next)
-        audit({ ip: req.clientIp, user: 'admin', action: 'settings.pad', target: 'universal', details: { migrate: '2026-12-14', backup: UNIVERSAL_PAD_BACKUP }, result: 'ok' })
+        if (getSetting<PadState | null>(mig.backup, null) === null) setSetting(mig.backup, pad)
+        setSetting(`pad.${req.params.page}`, next)
+        audit({ ip: req.clientIp, user: 'admin', action: 'settings.pad', target: req.params.page, details: { migrate: '2026-12-14', backup: mig.backup }, result: 'ok' })
         return { pad: next }
       }
     }

@@ -171,3 +171,43 @@ describe('UNIVERSAL: перевод старой раскладки с блок�
     assert.deepEqual((await get('media')).json().pad, OLD)
   })
 })
+
+describe('MARANTZ: перевод старой раскладки с «Другими режимами» и задержкой в «Тонкой настройке» (2026-12-14)', () => {
+  const OLD = {
+    v: 1,
+    blocks: [
+      { id: 'inputs', title: 'Мои входы', items: ['in.tv', 'in.mplay'], cols: 2, cell: 48 },
+      { id: 'modes', title: 'Режим звука', items: ['ms.movie', 'ms.music'], cols: 4, cell: 42 },
+      { id: 'modes2', title: 'Другие режимы', items: ['ms.dolby', 'ms.dts'], cols: 5, cell: 40 },
+      { id: 'fine', title: 'Тонкая настройка', items: ['ft.dialog', 'ft.sub', 'ft.delay'], cols: 2, cell: 48 },
+      { id: 'sound', title: 'Звук', items: ['snd.dyneq', 'snd.adv'], cols: 2, cell: 52 },
+      { id: 'b-1', title: 'Своё', items: ['q.1'], cols: 3, cell: 64 },
+    ],
+    hidden: ['in.dvd'],
+    look: { 'in.tv': { label: 'Телик', color: 'green' }, 'nav.back': { label: 'Назад', size: { w: 2, h: 1 } }, 'ft.delay': { size: { w: 0, h: 1 } } },
+    wide: [{ id: 'inputs', x: 0, y: 0, w: 3, h: 11 }, { id: 'modes2', x: 3, y: 6, w: 9, h: 5 }],
+  }
+  it('при чтении: режимы в одном блоке, задержка в «Звуке», старое — в резерв, подписи владельца остаются', async () => {
+    setSetting('pad.marantz', OLD)
+    const r = (await get('marantz')).json().pad
+    assert.equal(r.wide, undefined)
+    assert.deepEqual(r.blocks.map((b: { id: string }) => b.id), ['inputs', 'modes', 'fine', 'sound', 'b-1'])
+    assert.deepEqual(r.blocks[0], { id: 'inputs', title: 'Мои входы', items: ['in.tv', 'in.mplay'], cols: 4, cell: 96 })
+    assert.deepEqual(r.blocks[1].items, ['ms.movie', 'ms.music', 'ms.dolby', 'ms.dts'])
+    assert.deepEqual(r.blocks[2].items, ['ft.dialog', 'ft.sub'])
+    assert.deepEqual(r.blocks[3].items, ['snd.dyneq', 'snd.adv', 'ft.delay'])
+    assert.deepEqual(r.blocks[4], OLD.blocks[5], 'свой блок не тронут')
+    assert.deepEqual(r.hidden, ['in.dvd'])
+    assert.deepEqual(r.look, { 'in.tv': { label: 'Телик', color: 'green' }, 'nav.back': { label: 'Назад' } }, 'старые размеры перестроенных кнопок сброшены')
+    assert.deepEqual(getSetting('pad.marantz.bak-20261214', null), OLD)
+    assert.match(audits().at(-1)!.details, /pad\.marantz\.bak/)
+  })
+  it('повторно не переводит, резерв не затирает', async () => {
+    const n = audits().length
+    await get('marantz')
+    assert.equal(audits().length, n)
+    setSetting('pad.marantz', { ...OLD, blocks: OLD.blocks.slice(0, 2) })
+    await get('marantz')
+    assert.deepEqual(getSetting('pad.marantz.bak-20261214', null), OLD)
+  })
+})
