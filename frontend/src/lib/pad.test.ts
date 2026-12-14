@@ -106,9 +106,9 @@ describe('pad: сохранённое', () => {
     assert.ok(vol.y >= 8 || vol.x + vol.w <= 6)
   })
   it('вид: подпись обрезается, размер ограничивается, пустое не сохраняется', () => {
-    const p = resolvePad(DEF, { v: 1, look: { 'tv.on': { label: '  ' + 'x'.repeat(50), size: { w: 20, h: 0 } }, nope: { label: 'x' } } })
+    const p = resolvePad(DEF, { v: 1, look: { 'tv.on': { label: '  ' + 'x'.repeat(50), size: { w: 20, h: 9 } }, nope: { label: 'x' } } })
     assert.equal(p.look['tv.on'].label?.length, 40)
-    assert.deepEqual(p.look['tv.on'].size, { w: 8, h: 1 })
+    assert.deepEqual(p.look['tv.on'].size, { w: 8, h: 6 })
     assert.equal(p.look.nope, undefined)
   })
 })
@@ -195,6 +195,21 @@ describe('pad: подгонка под экран', () => {
     assert.equal(packRows(Array(7).fill({ w: 1, h: 1 }), 3), 3)
     assert.equal(packRows([{ w: 3, h: 1 }, { w: 1, h: 1 }, { w: 2, h: 2 }], 3), 3)
     assert.equal(packRows([{ w: 9, h: 1 }], 3), 1, 'шире блока — во всю ширину')
+  })
+  it('столбец во всю высоту (h = 0): занимает колонку у края, остальные укладываются рядом', async () => {
+    const { packRows, itemSpan, fullHeightCols, bestSquare, setLook, resolvePad, presetOf } = await import('./pad.ts')
+    assert.deepEqual(itemSpan({ w: 1, h: 0 }, 4), { w: 1, h: 0 })
+    assert.equal(presetOf({ w: 1, h: 0 }), 'COL')
+    const sq = Array(9).fill({ w: 1, h: 1 })
+    assert.equal(fullHeightCols([...sq, { w: 1, h: 0 }], 4), 1)
+    assert.equal(packRows([...sq, { w: 1, h: 0 }], 4), 3, '9 квадратов в 3 колонки + столбец = 3 ряда')
+    assert.equal(packRows([{ w: 1, h: 0 }], 4), 1, 'один столбец — один ряд')
+    assert.equal(packRows([{ w: 1, h: 1 }, { w: 1, h: 0 }], 1), 2, 'колонок не хватает — как обычный элемент')
+    const b = bestSquare([...Array(18).fill({ w: 1, h: 1 }), { w: 1, h: 0 }], { w: 800, h: 340 })
+    assert.ok(b.cols >= 6 && b.side >= 90, `крупные квадраты рядом с фейдером: ${JSON.stringify(b)}`)
+    // высота 0 сохраняется в виде элемента
+    const r = setLook(resolvePad({ page: 'x', blocks: [{ id: 'a', title: 'A', cols: 4, cell: 48, wide: { x: 0, y: 0, w: 4, h: 4 }, mid: { w: 4, h: 4 } }], items: [{ id: 'f', title: 'F', home: 'a', size: { w: 1, h: 1 } }] }, null), 'f', { size: { w: 1, h: 0 } })
+    assert.deepEqual(r.look.f, { size: { w: 1, h: 0 } })
   })
   it('fitRow — вся высота окна делится на ряды с зазором', async () => {
     const { fitRow, PAD_GAP } = await import('./pad.ts')

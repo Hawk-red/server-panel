@@ -85,7 +85,7 @@ import { BlockItems, effectiveSize, type PadBlockAction, type PadPageProps, type
 
 const HIDDEN = 'hidden'
 const blkId = (id: string) => `blk:${id}`
-const SIZE_TITLE: Record<SizePreset, string> = { S: 'S', M: 'M', L: 'L', ROW: 'Во всю ширину' }
+const SIZE_TITLE: Record<SizePreset, string> = { S: 'S', M: 'M', L: 'L', ROW: 'Во всю ширину', COL: 'Во всю высоту' }
 
 type Props = {
   def: PadDef
@@ -229,7 +229,14 @@ function ItemDialog({ item, pad, onChange, onClose }: { item: PadItemDef; pad: R
               max={ITEM_MAX_W + 1}
               onChange={(v) => apply(setLook(pad, item.id, { size: { w: v > ITEM_MAX_W ? 0 : v, h: size.h } }))}
             />
-            <Stepper label='Высота, рядов' value={size.h} min={1} max={ITEM_MAX_H} onChange={(v) => apply(setLook(pad, item.id, { size: { w: size.w, h: v } }))} />
+            <Stepper
+              label='Высота, рядов'
+              value={size.h === 0 ? ITEM_MAX_H + 1 : size.h}
+              text={size.h === 0 ? 'вся' : String(size.h)}
+              min={1}
+              max={ITEM_MAX_H + 1}
+              onChange={(v) => apply(setLook(pad, item.id, { size: { w: size.w || 1, h: v > ITEM_MAX_H ? 0 : v } }))}
+            />
             {block && <p className='text-xs text-muted-foreground'>Сетка блока «{block.title}»: {block.square && !block.fixed ? 'колонки — автоматически' : `${block.cols} колонок`}{block.square ? '' : `, ряд ${block.cell} px`}.</p>}
           </div>
           <div className='space-y-1.5'>

@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { bestSquare, fitCell, SQUARE_STRETCH, syncedSide, fitRow, ITEM_GAP, itemSpan, packRows, PAD_COLS, PAD_GAP, PAD_ROW, type PadBp, padBpForWidth, type PadDef, type PadItemDef, type PadSaved, type PadSize, resolvePad, type ResolvedBlock, type ResolvedPad, toSaved } from '@/lib/pad'
+import { bestSquare, fitCell, fullHeightCols, SQUARE_STRETCH, syncedSide, fitRow, ITEM_GAP, itemSpan, packRows, PAD_COLS, PAD_GAP, PAD_ROW, type PadBp, padBpForWidth, type PadDef, type PadItemDef, type PadSaved, type PadSize, resolvePad, type ResolvedBlock, type ResolvedPad, toSaved } from '@/lib/pad'
 import type { SceneColor } from '@/lib/smarthome'
 import { cn } from '@/lib/utils'
 import { useLayoutEdit } from '@/components/layout/layout-edit'
@@ -135,6 +135,24 @@ export function BlockItems({ block, pad, items, render, editing, narrow, wrap, f
   const nCols = best ? best.cols : block.cols
   const list = sizes.map((x) => ({ ...x, span: itemSpan(x.size, nCols) }))
   const rows = packRows(list.map((x) => x.span), nCols)
+  // столбцы во всю высоту (h = 0): у левого края — если элемент в первой половине списка, иначе у правого;
+  // место задано явно (ряд и колонка), остальные элементы обтекают их плотной укладкой
+  const fullCols = fullHeightCols(list.map((x) => x.span), nCols)
+  const fullAt = new Map<string, number>()
+  if (fullCols) {
+    let left = 1
+    let right = nCols + 1
+    list.forEach((x, i) => {
+      if (x.span.h !== 0) return
+      if (i < list.length / 2) {
+        fullAt.set(x.id, left)
+        left += x.span.w
+      } else {
+        right -= x.span.w
+        fullAt.set(x.id, right)
+      }
+    })
+  }
   const uniform = best && sizes.every((x) => x.size.w === 1 && x.size.h === 1) ? best.side : null
   const report = sync?.report
   useLayoutEffect(() => {
@@ -156,10 +174,12 @@ export function BlockItems({ block, pad, items, render, editing, narrow, wrap, f
         data-block-items={block.id}
         style={{ gridTemplateColumns: cols, gridAutoRows: `${cellH}px`, gridAutoFlow: 'row dense', gap: ITEM_GAP, alignContent: spread ? 'space-evenly' : undefined }}
       >
-        {list.map(({ id, it, span }, i) => {
+        {list.map(({ id, it, span: sp }, i) => {
           const look = pad.look[id]
+          const col = fullAt.get(id)
+          const span = sp.h === 0 ? { w: sp.w, h: col ? Math.max(1, rows) : 1 } : sp
           const node = render(it, { span, label: look?.label, color: look?.color, editing, narrow, cell })
-          const style = { gridColumn: `span ${span.w}`, gridRow: `span ${span.h}` }
+          const style = col ? { gridColumn: `${col} / span ${span.w}`, gridRow: `1 / span ${span.h}` } : { gridColumn: `span ${span.w}`, gridRow: `span ${span.h}` }
           return wrap ? (
             <div key={id} style={style} className='min-w-0'>
               {wrap(id, node, span, i)}

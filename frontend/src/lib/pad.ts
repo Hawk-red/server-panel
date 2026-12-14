@@ -5,7 +5,8 @@
 // режиме «Изменить раскладку» — то и в обычном виде). Три варианта по ширине области блоков: wide (12 колонок),
 // mid (8), narrow (одна колонка, только порядок, высота по содержимому). Каждый вариант хранится отдельно.
 //
-// Блок — своя сетка элементов: cols колонок, ряд cell px. Элемент занимает w×h ячеек (w = 0 — во всю ширину блока).
+// Блок — своя сетка элементов: cols колонок, ряд cell px. Элемент занимает w×h ячеек (w = 0 — во всю ширину блока,
+// h = 0 — во всю высоту: столбец у края блока на все ряды, остальное обтекает его — фейдер яркости LED).
 // Порядок элементов — плотная укладка (grid-auto-flow: dense). Элемент можно перенести в другой блок, спрятать
 // (лоток «Скрытые»), поменять подпись, цвет и размер — это «вид» (look), команды элемента не трогаются.
 // Блок-виджет (громкость, графики) — один элемент на весь блок; его можно двигать и тянуть за уголок, но не наполнять.
@@ -30,7 +31,7 @@ export const padBpForWidth = (px: number): PadBp => (px >= PAD_BP_MIN.wide ? 'wi
 export const padHeight = (h: number) => h * PAD_ROW + (h - 1) * PAD_GAP
 
 export type PadSize = { w: number; h: number }
-export const SIZE_PRESETS = { S: { w: 1, h: 1 }, M: { w: 2, h: 1 }, L: { w: 2, h: 2 }, ROW: { w: 0, h: 1 } } as const satisfies Record<string, PadSize>
+export const SIZE_PRESETS = { S: { w: 1, h: 1 }, M: { w: 2, h: 1 }, L: { w: 2, h: 2 }, ROW: { w: 0, h: 1 }, COL: { w: 1, h: 0 } } as const satisfies Record<string, PadSize>
 export type SizePreset = keyof typeof SIZE_PRESETS
 export const ITEM_MAX_W = 8
 export const ITEM_MAX_H = 6
@@ -252,7 +253,7 @@ function cleanLook(l: PadItemLook): PadItemLook {
   const out: PadItemLook = {}
   if (typeof l.label === 'string' && l.label.trim()) out.label = l.label.trim().slice(0, 40)
   if (l.color) out.color = l.color
-  if (l.size) out.size = { w: clamp(l.size.w, 0, ITEM_MAX_W), h: clamp(l.size.h, 1, ITEM_MAX_H) }
+  if (l.size) out.size = { w: clamp(l.size.w, 0, ITEM_MAX_W), h: clamp(l.size.h, 0, ITEM_MAX_H) }
   return out
 }
 
@@ -440,9 +441,20 @@ export function resetBlock(r: ResolvedPad, def: PadDef, id: string): ResolvedPad
   return out
 }
 
-/** Итоговый размер элемента в ячейках блока (w = 0 — во всю ширину) */
+/** Итоговый размер элемента в ячейках блока (w = 0 — во всю ширину). h = 0 (во всю высоту) остаётся 0 — число рядов
+ *  известно только после укладки остальных (packRows), высоту такому элементу ставит сетка блока */
 export function itemSpan(size: PadSize, cols: number): { w: number; h: number } {
-  return { w: size.w === 0 ? cols : Math.min(Math.max(1, size.w), cols), h: Math.min(Math.max(1, size.h), ITEM_MAX_H) }
+  const w = size.w === 0 ? cols : Math.min(Math.max(1, size.w), cols)
+  if (size.h === 0 && size.w !== 0) return { w, h: 0 }
+  return { w, h: Math.min(Math.max(1, size.h), ITEM_MAX_H) }
+}
+
+/** Столбцы «во всю высоту» (h = 0): сколько колонок у края блока они занимают; остальным остаётся cols − full.
+ *  Если на обычные элементы колонок не остаётся — такие элементы ведут себя как обычные 1 ряд */
+export function fullHeightCols(spans: { w: number; h: number }[], cols: number): number {
+  const full = spans.filter((s) => s.h === 0).reduce((a, s) => a + Math.max(1, s.w), 0)
+  const rest = spans.some((s) => s.h !== 0)
+  return full && (!rest || full < cols) ? Math.min(full, cols) : 0
 }
 
 /** Предустановка размера, которой соответствует size (или null — «свой») */
@@ -452,9 +464,13 @@ export function presetOf(size: PadSize): SizePreset | null {
 }
 
 /** Сколько рядов займут элементы блока при плотной укладке (grid-auto-flow: row dense) — для подгонки ячейки по высоте */
-export function packRows(spans: { w: number; h: number }[], cols: number): number {
+export function packRows(spansIn: { w: number; h: number }[], cols: number): number {
+  const full = fullHeightCols(spansIn, cols)
+  // столбцы во всю высоту стоят у края, остальные укладываются в оставшиеся колонки
+  const spans = full ? spansIn.filter((s) => s.h !== 0) : spansIn.map((s) => (s.h === 0 ? { ...s, h: 1 } : s))
+  if (full) cols -= full
   const busy = new Set<string>()
-  let rows = 0
+  let rows = full ? 1 : 0
   for (const sp of spans) {
     const w = Math.min(Math.max(1, sp.w), cols)
     const h = Math.max(1, sp.h)
@@ -496,7 +512,7 @@ export function bestSquare(sizes: PadSize[], box: { w: number; h: number }, max:
   const n = sizes.length
   if (!n || box.w <= 0 || box.h <= 0) return { cols: 1, side: 16, rows: 0, colW: 16, rowH: 16 }
   const widest = Math.max(1, ...sizes.map((s) => s.w))
-  const area = sizes.reduce((a, s) => a + Math.max(1, s.w) * Math.max(1, s.h), 0)
+  const area = sizes.reduce((a, s) => a + Math.max(1, s.w) * Math.max(1, s.h), 0) + sizes.filter((s) => s.h === 0).length * 2
   let best = { cols: 1, side: 0, rows: 0, colW: 0, rowH: 0, cover: -1 }
   for (let c = 1; c <= Math.max(1, Math.min(max, Math.max(widest, area))); c++) {
     const spans = sizes.map((s) => itemSpan(s, c))
