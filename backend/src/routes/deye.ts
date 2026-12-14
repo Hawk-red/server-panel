@@ -67,7 +67,7 @@ export const DEYE_VIEW_IDS = [
 type DeyeTileView = { label: string; icon: string; color: string }
 
 // Подмена чтения HA в тестах — тот же приём, что ledDeps.api в led.ts
-export const deyeDeps: { read?: typeof readDeyeStates; history?: typeof fetchHistory } = {}
+export const deyeDeps: { read?: typeof readDeyeStates; history?: typeof fetchHistory; grid?: typeof fetchGrid; now?: () => number } = {}
 
 // История для спарклайнов под числом каждой плитки (редизайн 2026-12-10, см. docs/universal-tab.md): берётся
 // не из HA (там только текущее значение), а напрямую из ~/deye-monitor — отдельный systemd-сервис, который
@@ -86,6 +86,9 @@ type DeyeHistoryRow = {
   load_frequency: number
   daily_battery_charge_kwh: number
   daily_battery_discharge_kwh: number
+  // с 2026-12-14 (deye-monitor 668ecd9): напряжение и частота СЕТИ, откалиброваны по истории (reg150/reg79)
+  grid_voltage_l1?: number | null
+  grid_frequency?: number | null
 }
 // pvPower сюда не входит — панелей нет, плитки для него нет (см. DEYE_VIEW_IDS)
 const HISTORY_FIELD: Partial<Record<keyof typeof ENTITY, keyof DeyeHistoryRow>> = {
@@ -128,14 +131,52 @@ async function fetchHistory(hours: DeyeHistoryHours | 1): Promise<DeyeHistoryRow
   return (await res.json()) as DeyeHistoryRow[]
 }
 
-// poller.py пишет раз в 2–3 с — за 24 ч в readings ~33 тыс. строк. Для графика это избыточно, поэтому на
-// периодах в часах берём каждую N-ю строку (прореживание, не усреднение) — не больше HISTORY_MAX_POINTS точек.
+// poller.py пишет раз в 2–3 с — за 24 ч в readings ~33 тыс. строк. Для графика это избыточно: на периодах в
+// часах строки усредняются по интервалам времени (period/HISTORY_MAX_POINTS), ВЫРОВНЕННЫМ по эпохе. Раньше бралась
+// каждая N-я строка от начала окна — при каждом обновлении (раз в 30 с) выбирались другие строки, и форма линий
+// заметно дёргалась; у выровненных интервалов уже прошедшие точки от обновления к обновлению не меняются.
+// Самая свежая строка добавляется отдельной точкой — правый край графика = «сейчас».
 // Живой режим «5 мин» — без прореживания: deye-monitor отдаёт минимум час, отсюда вырезаются последние 5 минут
 const HISTORY_MAX_POINTS = 300
 
-async function loadHistory(period: DeyePeriod): Promise<Record<keyof typeof ENTITY, number[]> & { ts: number[] }> {
-  const out = {} as Record<keyof typeof ENTITY, number[]> & { ts: number[] }
+/** Средние по выровненным интервалам bucket секунд (+ последняя строка как есть) */
+export function bucketRows(rows: DeyeHistoryRow[], bucket: number): DeyeHistoryRow[] {
+  if (bucket <= 1 || rows.length < 2) return rows
+  const out: DeyeHistoryRow[] = []
+  let cur: DeyeHistoryRow[] = []
+  const flush = () => {
+    if (!cur.length) return
+    const avg = {} as Record<string, number>
+    for (const k of Object.keys(cur[0])) {
+      const vals = cur.map((r) => (r as unknown as Record<string, unknown>)[k]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+      if (vals.length) avg[k] = vals.reduce((a, b) => a + b, 0) / vals.length
+    }
+    avg.ts = Math.round(avg.ts)
+    out.push(avg as unknown as DeyeHistoryRow)
+    cur = []
+  }
+  let key = Math.floor(rows[0].ts / bucket)
+  for (const r of rows) {
+    const k = Math.floor(r.ts / bucket)
+    if (k !== key) {
+      flush()
+      key = k
+    }
+    cur.push(r)
+  }
+  flush()
+  const last = rows[rows.length - 1]
+  if (out[out.length - 1].ts < last.ts) out.push(last)
+  return out
+}
+
+type HistoryOut = Record<keyof typeof ENTITY | 'gridVoltage' | 'gridFrequency', number[]> & { ts: number[] }
+
+async function loadHistory(period: DeyePeriod): Promise<HistoryOut> {
+  const out = {} as HistoryOut
   out.ts = []
+  out.gridVoltage = []
+  out.gridFrequency = []
   for (const key of Object.keys(ENTITY) as (keyof typeof ENTITY)[]) out[key] = []
   try {
     const get = deyeDeps.history ?? fetchHistory
@@ -146,9 +187,7 @@ async function loadHistory(period: DeyePeriod): Promise<Record<keyof typeof ENTI
       rows = all.filter((r) => r.ts >= since)
     } else {
       const all = await get(period)
-      const step = Math.max(1, Math.ceil(all.length / HISTORY_MAX_POINTS))
-      // + последняя строка всегда: шаг идёт от начала, и без неё правый край графиков («сейчас») отставал
-      rows = step === 1 ? all : all.filter((_, i) => i % step === 0 || i === all.length - 1)
+      rows = bucketRows(all, Math.ceil((period * 3600) / HISTORY_MAX_POINTS))
     }
     // ts — реальные метки времени точек: по ним фронт ставит шкалу настоящих часов и курсор
     out.ts = rows.map((r) => r.ts)
@@ -156,10 +195,67 @@ async function loadHistory(period: DeyePeriod): Promise<Record<keyof typeof ENTI
       const col = HISTORY_FIELD[key]
       if (col) out[key] = rows.map((r) => Number(r[col]) || 0)
     }
+    out.gridVoltage = rows.map((r) => Number(r.grid_voltage_l1) || 0)
+    out.gridFrequency = rows.map((r) => Number(r.grid_frequency) || 0)
   } catch {
     // deye-monitor недоступен — графики просто пустые, текущие значения (loadStatus ниже) от этого не страдают
   }
   return out
+}
+
+// ─── Свет есть / света нет (2026-12-14) ────────────────────────────────────────────────────────────────────
+// Признак — напряжение сети (reg150 инвертора, откалибровано по истории за 3 недели: 200–245 V при сети,
+// 0–3 V без неё; совпадает с «из сети > 0» и с частотой сети). Интервалы считает deye-monitor по своей базе
+// (GET /api/grid, poller.grid_intervals) — панель ничего не держит в памяти, после перезапуска картина та же.
+type MonitorGrid = { on: boolean | null; since: number | null; since_exact: boolean; voltage: number | null; frequency: number | null; outages: [number, number | null][] }
+async function fetchGrid(hours: number): Promise<MonitorGrid> {
+  const res = await fetch(`http://127.0.0.1:8097/api/grid?hours=${hours}`, { signal: AbortSignal.timeout(5000) })
+  if (!res.ok) throw new Error(`deye-monitor grid HTTP ${res.status}`)
+  return (await res.json()) as MonitorGrid
+}
+const GRID_HOURS = 48 // хватает на «с какого момента» (отключения у владельца — до ~8 ч) и на график 24 ч
+
+/** Полночь по Киеву для момента t (секунды) — граница «сегодня» */
+export function kyivMidnight(t: number): number {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(t * 1000))
+  const n = (type: string) => Number(parts.find((p) => p.type === type)?.value)
+  const local = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second')) / 1000
+  return t - (local - Math.floor(local / 86400) * 86400)
+}
+
+export type DeyeGrid = {
+  available: boolean
+  on: boolean | null
+  /** с какого момента текущее состояние; sinceExact=false — состояние держится дольше окна (48 ч) */
+  since: number | null
+  sinceExact: boolean
+  voltage: number | null
+  frequency: number | null
+  /** отключения за 48 ч: [начало, конец]; конец null — света нет до сих пор */
+  outages: [number, number | null][]
+  /** за сегодня (с полуночи по Киеву): сколько отключений задело день и сколько секунд без света */
+  today: { count: number; offSeconds: number }
+}
+const NO_GRID: DeyeGrid = { available: false, on: null, since: null, sinceExact: false, voltage: null, frequency: null, outages: [], today: { count: 0, offSeconds: 0 } }
+
+async function loadGrid(): Promise<DeyeGrid> {
+  try {
+    const g = await (deyeDeps.grid ?? fetchGrid)(GRID_HOURS)
+    const now = Math.floor((deyeDeps.now ?? Date.now)() / 1000)
+    const day = kyivMidnight(now)
+    let count = 0
+    let off = 0
+    for (const [s, e] of g.outages) {
+      const end = e ?? now
+      if (end < day) continue
+      count++
+      off += end - Math.max(s, day)
+    }
+    return { available: g.on !== null, on: g.on, since: g.since, sinceExact: g.since_exact, voltage: g.voltage, frequency: g.frequency, outages: g.outages, today: { count, offSeconds: off } }
+  } catch {
+    // deye-monitor недоступен или ещё старой версии (без /api/grid) — плитка покажет «нет данных»
+    return NO_GRID
+  }
 }
 
 async function loadStatus(): Promise<DeyeStatus> {
@@ -196,6 +292,9 @@ export async function deyeRoutes(app: FastifyInstance) {
     if (period !== LIVE) audit({ ip: req.clientIp, user: 'admin', action: 'deye.history', details: { hours: period }, result: 'ok' })
     return loadHistory(period)
   })
+
+  // свет есть/нет — опрашивается раз в 10 с, в журнал не пишем (как живой режим истории)
+  app.get('/api/deye/grid', async () => loadGrid())
 
   app.get('/api/deye/period', async () => {
     const saved = getSetting<unknown>('deye.historyHours', DEFAULT_HISTORY_HOURS)

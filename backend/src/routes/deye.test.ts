@@ -125,10 +125,11 @@ describe('GET /api/deye/history (спарклайны плиток, редиза
     assert.deepEqual(body.pvPower, [])
   })
 
+  // строки в разных 144-секундных интервалах (12 ч / 300) — прореживание их не сливает
   it('реальные строки — раскладывает по тем же ключам, что /api/deye/status, pvPower всегда пустой', async () => {
     deyeDeps.history = async () => [
       { ts: 1, pv_power_total: 0, battery_power: -100, battery_soc: 80, battery_voltage: 53, battery_current: -2, battery_temp: 25, grid_power: 10, ups_load_power: 300, load_power: 999, load_frequency: 50, daily_battery_charge_kwh: 1, daily_battery_discharge_kwh: 2 },
-      { ts: 2, pv_power_total: 0, battery_power: -120, battery_soc: 81, battery_voltage: 53.1, battery_current: -2.1, battery_temp: 25, grid_power: 12, ups_load_power: 310, load_power: 999, load_frequency: 50, daily_battery_charge_kwh: 1, daily_battery_discharge_kwh: 2 },
+      { ts: 1000, pv_power_total: 0, battery_power: -120, battery_soc: 81, battery_voltage: 53.1, battery_current: -2.1, battery_temp: 25, grid_power: 12, ups_load_power: 310, load_power: 999, load_frequency: 50, daily_battery_charge_kwh: 1, daily_battery_discharge_kwh: 2 },
     ]
     const r = await getHistory()
     deyeDeps.history = undefined
@@ -152,13 +153,29 @@ describe('GET /api/deye/history (спарклайны плиток, редиза
     const r = await getHistory()
     deyeDeps.history = undefined
     const body = JSON.parse(r.body)
-    // ≤ 301: HISTORY_MAX_POINTS + последняя строка, которая добавляется всегда (см. тест ниже); шаг 4 → 250 + 1
-    assert.ok(body.batteryPower.length <= 301 && body.batteryPower.length >= 240, `ожидали 240–301 точку, получили ${body.batteryPower.length}`)
-    // прореживание через каждую N-ю строку, а не усреднение — значения из исходного ряда, не искажены
-    assert.equal(body.batteryPower[0], 0)
-    // ts — настоящие метки времени точек, той же длины, что и остальные массивы (для подписей на графике)
+    // ≤ 301: HISTORY_MAX_POINTS + последняя строка, которая добавляется всегда (см. тест ниже)
+    assert.ok(body.batteryPower.length <= 301, `не больше 301 точки, получили ${body.batteryPower.length}`)
+    // средние по интервалам 144 с (12 ч / 300), выровненным по эпохе: 0…143 → среднее 71.5
+    assert.equal(body.batteryPower[0], 71.5)
+    // ts — метки времени точек (среднее по интервалу), той же длины, что и остальные массивы
     assert.equal(body.ts.length, body.batteryPower.length)
-    assert.equal(body.ts[0], 0)
+    assert.equal(body.ts[0], 72)
+  })
+
+  it('прореживание стабильно: новые строки не меняют уже прошедшие точки (форма линий не дёргается)', async () => {
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({
+      ts: 1_000_000 + i * 3, pv_power_total: 0, battery_power: (i * 37) % 101, battery_soc: 0, battery_voltage: 0, battery_current: 0,
+      battery_temp: 0, grid_power: 0, ups_load_power: 0, load_power: 0, load_frequency: 0, daily_battery_charge_kwh: 0, daily_battery_discharge_kwh: 0,
+    }))
+    deyeDeps.history = async () => rows(5000)
+    const a = JSON.parse((await getHistory()).body)
+    deyeDeps.history = async () => rows(5013)
+    const b = JSON.parse((await getHistory()).body)
+    deyeDeps.history = undefined
+    // все полные интервалы, кроме последнего (он ещё дописывается) и добавленной «сейчас», совпадают
+    const k = a.ts.length - 2
+    assert.deepEqual(b.ts.slice(0, k), a.ts.slice(0, k))
+    assert.deepEqual(b.batteryPower.slice(0, k), a.batteryPower.slice(0, k))
   })
 
   it('прореживание не теряет самую свежую точку (правый край графика = «сейчас»)', async () => {
@@ -174,6 +191,64 @@ describe('GET /api/deye/history (спарклайны плиток, редиза
     const body = JSON.parse(r.body)
     assert.equal(body.ts.at(-1), 998)
     assert.equal(body.batteryPower.at(-1), 998)
+  })
+
+  it('напряжение и частота сети — в истории (gridVoltage/gridFrequency), старые строки без них — 0', async () => {
+    deyeDeps.history = async () => [
+      { ts: 1, pv_power_total: 0, battery_power: 0, battery_soc: 0, battery_voltage: 0, battery_current: 0, battery_temp: 0, grid_power: 0, ups_load_power: 0, load_power: 0, load_frequency: 50, daily_battery_charge_kwh: 0, daily_battery_discharge_kwh: 0, grid_voltage_l1: 230.4, grid_frequency: 49.98 },
+      { ts: 1000, pv_power_total: 0, battery_power: 0, battery_soc: 0, battery_voltage: 0, battery_current: 0, battery_temp: 0, grid_power: 0, ups_load_power: 0, load_power: 0, load_frequency: 50, daily_battery_charge_kwh: 0, daily_battery_discharge_kwh: 0 },
+    ]
+    const body = JSON.parse((await getHistory()).body)
+    deyeDeps.history = undefined
+    assert.deepEqual(body.gridVoltage.slice(-2), [230.4, 0])
+    assert.deepEqual(body.gridFrequency.slice(-2), [49.98, 0])
+  })
+})
+
+describe('GET /api/deye/grid (свет есть / света нет)', () => {
+  const getGrid = () => app.inject({ method: 'GET', url: '/api/deye/grid', cookies: { [SESSION_COOKIE]: SID } })
+  // 14.12.2026 10:00 по Киеву (UTC+2) = 08:00 UTC; полночь по Киеву = 13.12 22:00 UTC
+  const NOW = Date.UTC(2026, 11, 14, 8, 0, 0)
+  const MIDNIGHT = Date.UTC(2026, 11, 13, 22, 0, 0) / 1000
+  it('без входа — 401', async () => {
+    assert.equal((await app.inject({ method: 'GET', url: '/api/deye/grid' })).statusCode, 401)
+  })
+  it('deye-monitor недоступен или без /api/grid — available: false, не 500', async () => {
+    deyeDeps.grid = async () => {
+      throw new Error('404')
+    }
+    const r = await getGrid()
+    deyeDeps.grid = undefined
+    assert.equal(r.statusCode, 200)
+    assert.equal(JSON.parse(r.body).available, false)
+  })
+  it('света нет сейчас: с какого момента; за сегодня — отключения, задевшие день, и время без света с полуночи', async () => {
+    deyeDeps.now = () => NOW
+    deyeDeps.grid = async (h) => {
+      assert.equal(h, 48)
+      return {
+        on: false, since: MIDNIGHT + 6 * 3600, since_exact: true, voltage: 1.2, frequency: 0,
+        outages: [
+          [MIDNIGHT - 30 * 3600, MIDNIGHT - 27 * 3600], // вчера — не считается
+          [MIDNIGHT - 2 * 3600, MIDNIGHT + 1 * 3600], // через полночь — считается только 1 ч сегодня
+          [MIDNIGHT + 6 * 3600, null], // идёт сейчас: 06:00 → 10:00 = 4 ч
+        ],
+      }
+    }
+    const body = JSON.parse((await getGrid()).body)
+    deyeDeps.grid = undefined
+    deyeDeps.now = undefined
+    assert.equal(body.available, true)
+    assert.equal(body.on, false)
+    assert.equal(body.since, MIDNIGHT + 6 * 3600)
+    assert.deepEqual(body.today, { count: 2, offSeconds: 5 * 3600 })
+    assert.equal(body.outages.length, 3)
+  })
+  it('полночь по Киеву — и зимой, и летом', async () => {
+    const { kyivMidnight } = await import('./deye.js')
+    assert.equal(kyivMidnight(NOW / 1000), MIDNIGHT)
+    // 1 июля 00:30 по Киеву (UTC+3) = 30.06 21:30 UTC → полночь 30.06 21:00 UTC
+    assert.equal(kyivMidnight(Date.UTC(2026, 5, 30, 21, 30) / 1000), Date.UTC(2026, 5, 30, 21, 0) / 1000)
   })
 })
 
