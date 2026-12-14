@@ -1,8 +1,9 @@
-// Боковое меню «как экран Домой» (чистая логика без React): id разделов, цвета значков, короткие подписи,
-// какие разделы на рейке, а какие в папке «Ещё». Хранится общим механизмом порядка страниц: /api/layout/sidebar —
+// Боковое меню (чистая логика без React): id разделов, цвета значков, короткие подписи; группы, порядок и скрытые
+// (меню по группам — ниже, «меню по группам»). Прежний формат — какие разделы на рейке, а какие в папке «Ещё» — остался
+// для переноса сохранённого владельцем. Хранится общим механизмом порядка страниц: /api/layout/sidebar —
 // список id, где всё до маркера «more» — на рейке (по порядку), после — в «Ещё». Одинаково на iPad, телефоне и десктопе.
 // Новые разделы (которых нет в сохранённом списке) попадают в «Ещё»; пустой список — вид по умолчанию.
-import { applyOrder } from './layout-order'
+import { applyOrder, moveItem } from './layout-order'
 
 export const NAV_LAYOUT_PAGE = 'sidebar'
 export const MORE = 'more'
@@ -86,3 +87,149 @@ export function moveNav(split: NavSplit, id: string, to: 'visible' | 'more'): Na
   const more = split.more.filter((x) => x !== id)
   return to === 'visible' ? { visible: [...visible, id], more } : { visible, more: [id, ...more] }
 }
+
+/* ---------- меню по группам (с 2026-12-14): столбец строк, подгруппы со сворачиванием ----------
+   Хранится в /api/nav-menu (ключ nav.menu): { v: 2, groups: [{ id, title, items }], hidden }. Пока его не сохраняли —
+   переносится прежний /layout/sidebar: «Ещё» → скрытые, порядок рейки — порядок внутри групп. Скрытые — папка «Ещё»
+   внизу меню (свёрнута по умолчанию), из неё разделы так же открываются. */
+
+export type NavGroup = { id: string; title: string; items: string[] }
+export type Menu = { groups: NavGroup[]; hidden: string[] }
+export type StoredMenu = { v: 2; groups?: NavGroup[]; hidden?: string[] }
+/** id «контейнера» скрытых разделов (в перетаскивании и в состоянии свёрнутости) */
+export const HIDDEN = 'hidden'
+export const HIDDEN_TITLE = 'Ещё'
+
+// Группы по умолчанию. «Пульт» — все вкладки /media-control (порядок — /layout/media-tabs); раздел, которого здесь
+// нет (новый), попадает в «Прочее»
+export const DEFAULT_GROUPS: NavGroup[] = [
+  { id: 'pult', title: 'Пульт', items: [] },
+  { id: 'media', title: 'Медиа', items: ['media', 'torrents'] },
+  { id: 'server', title: 'Сервер', items: ['overview', 'system', 'disks', 'docker', 'updates', 'backups', 'git', 'sites'] },
+  { id: 'net', title: 'Сеть', items: ['internet', 'wireless', 'network', 'adguard'] },
+  { id: 'security', title: 'Безопасность и доступ', items: ['access', 'security', 'audit'] },
+  { id: 'misc', title: 'Прочее', items: ['smarthome', 'homeassistant', 'notifications', 'telegram', 'ai'] },
+]
+const MISC = 'misc'
+
+/** Группа раздела по умолчанию (туда он возвращается из «Ещё» переключателем) */
+export const homeGroup = (id: string) => (id.startsWith('tab-') ? 'pult' : (DEFAULT_GROUPS.find((g) => g.items.includes(id))?.id ?? MISC))
+
+export function defaultMenu(all: string[], mediaOrder: string[] = []): Menu {
+  const tabs = applyOrder(
+    all.filter((id) => id.startsWith('tab-')).map((id) => ({ id })),
+    mediaOrder.map((t) => `tab-${t}`)
+  ).map((t) => t.id)
+  const known = new Set(all)
+  const groups = DEFAULT_GROUPS.map((g) => ({ ...g, items: g.id === 'pult' ? tabs : g.items.filter((id) => known.has(id)) }))
+  const placed = new Set(groups.flatMap((g) => g.items))
+  const misc = groups.find((g) => g.id === MISC)!
+  misc.items.push(...all.filter((id) => !placed.has(id)))
+  return { groups, hidden: [] }
+}
+
+/** Новые разделы (нет нигде) — в конец своей группы по умолчанию, если её нет — в последнюю */
+function placeNew(m: Menu, all: string[]): Menu {
+  const placed = new Set([...m.groups.flatMap((g) => g.items), ...m.hidden])
+  const groups = m.groups.map((g) => ({ ...g, items: [...g.items] }))
+  for (const id of all) {
+    if (placed.has(id)) continue
+    const g = groups.find((x) => x.id === homeGroup(id)) ?? groups[groups.length - 1]
+    g.items.push(id)
+  }
+  return { groups, hidden: m.hidden }
+}
+
+/**
+ * Меню для показа. all — все разделы; stored — /api/nav-menu (null — ещё не сохраняли); oldSaved — прежний
+ * /layout/sidebar (рейка, маркер «more», «Ещё»); mediaOrder — /layout/media-tabs.
+ */
+export function resolveMenu(all: string[], stored: StoredMenu | null | undefined, oldSaved: string[] = [], mediaOrder: string[] = []): Menu {
+  const known = new Set(all)
+  if (stored?.groups?.length) {
+    const seen = new Set<string>()
+    const keep = (ids: string[] = []) => ids.filter((id) => known.has(id) && !seen.has(id) && (seen.add(id), true))
+    const ids = new Set<string>()
+    const groups = stored.groups
+      .filter((g) => g.id && !ids.has(g.id) && g.id !== HIDDEN && (ids.add(g.id), true))
+      .map((g) => ({ id: g.id, title: g.title.trim() || DEFAULT_GROUPS.find((d) => d.id === g.id)?.title || 'Группа', items: keep(g.items) }))
+    return placeNew({ groups, hidden: keep(stored.hidden) }, all)
+  }
+  const def = defaultMenu(all, mediaOrder)
+  // Перенос прежнего меню (рейка/«Ещё»): только если новое ещё не сохраняли (сброс сохраняет { v: 2 })
+  if (!stored && oldSaved.includes(MORE)) {
+    const old = resolveNav(all, oldSaved, mediaOrder)
+    const rank = new Map(old.visible.map((id, i) => [id, i]))
+    const hidden = new Set(old.more)
+    const groups = def.groups.map((g) => ({
+      ...g,
+      items: g.items.filter((id) => !hidden.has(id)).sort((a, b) => (rank.get(a) ?? 1e3) - (rank.get(b) ?? 1e3)),
+    }))
+    return { groups, hidden: old.more }
+  }
+  return def
+}
+
+const sameMenu = (a: Menu, b: Menu) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Для сохранения: совпадает с видом по умолчанию — { v: 2 } (новые значения по умолчанию подхватятся сами) */
+export function encodeMenu(m: Menu, all: string[], mediaOrder: string[] = []): StoredMenu {
+  return sameMenu(m, defaultMenu(all, mediaOrder)) ? { v: 2 } : { v: 2, groups: m.groups, hidden: m.hidden }
+}
+
+/** Где лежит раздел: id группы или HIDDEN; undefined — нигде */
+export function containerOf(m: Menu, id: string): string | undefined {
+  if (m.hidden.includes(id)) return HIDDEN
+  return m.groups.find((g) => g.items.includes(id))?.id
+}
+
+const itemsOf = (m: Menu, c: string) => (c === HIDDEN ? m.hidden : m.groups.find((g) => g.id === c)?.items)
+
+/** Переставить раздел в контейнер (группу или HIDDEN) на место index (за пределами — в конец) */
+export function moveTo(m: Menu, id: string, to: string, index = Infinity): Menu {
+  if (!itemsOf(m, to)) return m
+  const strip = (ids: string[]) => ids.filter((x) => x !== id)
+  const insert = (ids: string[]) => {
+    const out = strip(ids)
+    out.splice(Math.max(0, Math.min(index, out.length)), 0, id)
+    return out
+  }
+  return {
+    groups: m.groups.map((g) => ({ ...g, items: g.id === to ? insert(g.items) : strip(g.items) })),
+    hidden: to === HIDDEN ? insert(m.hidden) : strip(m.hidden),
+  }
+}
+
+/** Переключатель «показывать в меню»: скрыть — в конец «Ещё»; показать — в конец своей группы (или первой) */
+export function setShown(m: Menu, id: string, shown: boolean): Menu {
+  if (!shown) return moveTo(m, id, HIDDEN)
+  if (!m.hidden.includes(id)) return m
+  const home = m.groups.find((g) => g.id === homeGroup(id)) ?? m.groups[0]
+  return home ? moveTo(m, id, home.id) : m
+}
+
+export function moveGroup(m: Menu, from: number, to: number): Menu {
+  return { ...m, groups: moveItem(m.groups, from, to) }
+}
+
+export const NAV_GROUP_TITLE_MAX = 40
+/** Переименовать группу; пустое название — прежнее */
+export function renameGroup(m: Menu, id: string, title: string): Menu {
+  // eslint-disable-next-line no-control-regex -- убрать управляющие символы (сервер их не примет)
+  const t = title.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, NAV_GROUP_TITLE_MAX)
+  return t ? { ...m, groups: m.groups.map((g) => (g.id === id ? { ...g, title: t } : g)) } : m
+}
+
+/* ---------- свёрнутые группы: на каждом устройстве свои (localStorage), «Ещё» по умолчанию свёрнута ---------- */
+export const NAV_COLLAPSED_KEY = 'nav.collapsed'
+export type Collapsed = Record<string, boolean>
+export function parseCollapsed(raw: string | null): Collapsed {
+  try {
+    const v = raw ? JSON.parse(raw) : {}
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+    return Object.fromEntries(Object.entries(v).filter(([k, x]) => typeof x === 'boolean' && /^[a-z0-9-]{1,40}$/.test(k))) as Collapsed
+  } catch {
+    return {}
+  }
+}
+export const isCollapsed = (c: Collapsed, id: string) => c[id] ?? id === HIDDEN

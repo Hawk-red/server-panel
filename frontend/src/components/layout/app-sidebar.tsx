@@ -41,8 +41,8 @@ export function AppSidebar() {
             «Развернуть меню» в самом верху. Шапки на «Пульте» больше нет, поэтому разворачивать меню надо из него самого */}
         <ExpandWhenCollapsed />
       </SidebarHeader>
-      {/* Разделы — значками «как экран Домой» (home-nav.tsx); пункты внизу — в той же прокрутке: на iPad рейка
-          с подписями выше экрана, а отдельно закреплённый низ отнимал бы место у разделов */}
+      {/* Разделы — столбцом по группам (home-nav.tsx); пункты внизу — в той же прокрутке: на iPad список выше
+          экрана, а отдельно закреплённый низ отнимал бы место у разделов */}
       <SidebarContent className='[scrollbar-width:none] group-data-[collapsible=icon]:overflow-y-auto'>
         <HomeNav />
         {/* Пользователь, оформление, «Изменить меню», перезапуск — спокойнее разделов: серые подложки под значками */}
@@ -56,7 +56,8 @@ export function AppSidebar() {
             <SidebarMenuItem>
               <ConfigDrawer sidebar />
             </SidebarMenuItem>
-            <SidebarMenuItem>
+            {/* в правке пункта нет («Готово» — одна, вверху меню) */}
+            <SidebarMenuItem className='empty:hidden'>
               <HomeNavEditButton />
             </SidebarMenuItem>
           </SidebarMenu>
