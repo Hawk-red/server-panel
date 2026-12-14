@@ -94,7 +94,7 @@ const PAD_LOOK = {
       type: 'object',
       required: ['w', 'h'],
       additionalProperties: false,
-      properties: { w: { type: 'integer', minimum: 0, maximum: 8 }, h: { type: 'integer', minimum: 1, maximum: 6 } },
+      properties: { w: { type: 'integer', minimum: 0, maximum: 8 }, h: { type: 'integer', minimum: 0, maximum: 6 } },
     },
   },
 }
@@ -117,8 +117,10 @@ export type PadState = {
 export const UNIVERSAL_PAD_BACKUP = 'pad.universal.bak-20261214'
 const UNIVERSAL_DEFAULT_GEOMETRY: Record<string, { cols: number; cell: number }> = { tv: { cols: 4, cell: 96 }, rx: { cols: 4, cell: 96 }, sw: { cols: 4, cell: 96 } }
 const OLD_LED = new Set(['led', 'ledc'])
+const OLD_LED_ITEMS = new Set(['led.sens', 'led.colors', 'led.bri'])
 export function migrateUniversalPad(p: PadState): PadState | null {
-  const old = !!p.blocks?.some((b) => b.id === 'ledc' || (b.id === 'led' && b.items.some((i) => i.startsWith('led.') && i !== 'led.block')))
+  // старые элементы, которых нет в новом блоке LED (с 2026-12-14, вторая правка, его кнопки снова элементы движка: led.light, led.mid…)
+  const old = !!p.blocks?.some((b) => b.id === 'ledc' || (b.id === 'led' && b.items.some((i) => OLD_LED_ITEMS.has(i))))
   if (!old && !p.wide?.some((g) => g.id === 'ledc') && !p.mid?.some((g) => g.id === 'ledc')) return null
   const out: PadState = { v: 1 }
   if (p.blocks) out.blocks = p.blocks.filter((b) => !OLD_LED.has(b.id)).map((b) => ({ ...b, ...(UNIVERSAL_DEFAULT_GEOMETRY[b.id] ?? {}) }))
@@ -127,6 +129,22 @@ export function migrateUniversalPad(p: PadState): PadState | null {
   const hidden = p.hidden?.filter((id) => !id.startsWith('led.'))
   if (hidden) out.hidden = hidden
   if (p.look) out.look = Object.fromEntries(Object.entries(p.look).filter(([id]) => !id.startsWith('led.')))
+  return out
+}
+
+/** UNIVERSAL, вторая правка 2026-12-14: LED и «Громкость» были блоками-виджетами (один элемент led.block / volume на весь
+ *  блок), теперь их кнопки — элементы движка (двигаются, прячутся, меняют размер), «Выключатели» — квадраты. Сохранённое
+ *  с виджетами переводим один раз: места блоков — по умолчанию (новая раскладка без пустот), виджеты убираем из блоков
+ *  (новые элементы встанут туда сами), остальное владельца — как было. Старое — в резерв UNIVERSAL_WIDGETS_BACKUP. */
+export const UNIVERSAL_WIDGETS_BACKUP = 'pad.universal.bak-20261214-2'
+export function migrateUniversalWidgets(p: PadState): PadState | null {
+  const widget = (b: { id: string; items: string[] }) => (b.id === 'led' && b.items.includes('led.block')) || (b.id === 'volume' && b.items.includes('volume'))
+  if (!p.blocks?.some(widget)) return null
+  const out: PadState = { v: 1 }
+  out.blocks = p.blocks.map((b) => ({ ...b, items: b.items.filter((i) => i !== 'led.block' && i !== 'volume'), ...(UNIVERSAL_DEFAULT_GEOMETRY[b.id] ?? {}) }))
+  if (p.gone?.length) out.gone = p.gone
+  if (p.hidden) out.hidden = p.hidden
+  if (p.look) out.look = p.look
   return out
 }
 
@@ -177,6 +195,15 @@ export function migrateMarantzPad(p: PadState): PadState | null {
         .filter(([, l]) => Object.keys(l).length > 0),
     )
   return out
+}
+
+/** Разовые переводы сохранённого при чтении (по порядку), у каждого свой резерв */
+const PAD_MIGRATIONS: Record<string, { run: (p: PadState) => PadState | null; backup: string }[]> = {
+  universal: [
+    { run: migrateUniversalPad, backup: UNIVERSAL_PAD_BACKUP },
+    { run: migrateUniversalWidgets, backup: UNIVERSAL_WIDGETS_BACKUP },
+  ],
+  marantz: [{ run: migrateMarantzPad, backup: MARANTZ_PAD_BACKUP }],
 }
 
 /** Проверки сверх схемы: блоки в пределах сетки и без перекрытий, блок и элемент встречаются один раз */
@@ -297,18 +324,18 @@ export async function layoutRoutes(app: FastifyInstance) {
   app.get<{ Params: { page: string } }>('/api/pad/:page', async (req, reply) => {
     if (!PAGE_RE.test(req.params.page)) return reply.code(400).send({ message: 'некорректное имя страницы' })
     const pad = getSetting<PadState | null>(`pad.${req.params.page}`, null)
-    const mig = req.params.page === 'universal' ? { run: migrateUniversalPad, backup: UNIVERSAL_PAD_BACKUP } : req.params.page === 'marantz' ? { run: migrateMarantzPad, backup: MARANTZ_PAD_BACKUP } : null
-    if (mig && pad) {
-      const next = mig.run(pad)
-      if (next) {
-        // резерв — только первый раз (повторный перевод не затирает исходник владельца)
-        if (getSetting<PadState | null>(mig.backup, null) === null) setSetting(mig.backup, pad)
-        setSetting(`pad.${req.params.page}`, next)
-        audit({ ip: req.clientIp, user: 'admin', action: 'settings.pad', target: req.params.page, details: { migrate: '2026-12-14', backup: mig.backup }, result: 'ok' })
-        return { pad: next }
-      }
+    const migs = PAD_MIGRATIONS[req.params.page] ?? []
+    let cur = pad
+    for (const mig of cur ? migs : []) {
+      const next = mig.run(cur as PadState)
+      if (!next) continue
+      // резерв — только первый раз (повторный перевод не затирает исходник владельца)
+      if (getSetting<PadState | null>(mig.backup, null) === null) setSetting(mig.backup, cur)
+      setSetting(`pad.${req.params.page}`, next)
+      audit({ ip: req.clientIp, user: 'admin', action: 'settings.pad', target: req.params.page, details: { migrate: '2026-12-14', backup: mig.backup }, result: 'ok' })
+      cur = next
     }
-    return { pad }
+    return { pad: cur }
   })
 
   app.put<{ Params: { page: string }; Body: PadState }>(

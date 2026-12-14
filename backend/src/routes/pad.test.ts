@@ -211,3 +211,34 @@ describe('MARANTZ: перевод старой раскладки с «Друг�
     assert.deepEqual(getSetting('pad.marantz.bak-20261214', null), OLD)
   })
 })
+
+describe('UNIVERSAL: перевод сохранённого с блоками-виджетами LED и «Громкость» (2026-12-14, вторая правка)', () => {
+  const OLD = {
+    v: 1,
+    blocks: [
+      { id: 'tv', title: 'Телик', items: ['tv.uni-6'], cols: 3, cell: 96 },
+      { id: 'sw', title: 'Свет', items: ['sw.a'], cols: 4, cell: 64 },
+      { id: 'led', title: 'LED', items: ['led.block'], cols: 1, cell: 48 },
+      { id: 'volume', title: 'Громкость', items: ['volume'], cols: 1, cell: 48 },
+    ],
+    hidden: ['tv.uni-10'],
+    look: { 'tv.uni-6': { label: 'ТВ' } },
+    wide: [{ id: 'tv', x: 0, y: 0, w: 4, h: 6 }, { id: 'sw', x: 0, y: 6, w: 8, h: 4 }, { id: 'led', x: 0, y: 10, w: 8, h: 11 }, { id: 'volume', x: 8, y: 0, w: 4, h: 21 }],
+    narrow: ['tv', 'led'],
+  }
+  it('места блоков — по умолчанию, виджеты убраны из блоков, остальное владельца как было; старое — в резерв', async () => {
+    setSetting('pad.universal', OLD)
+    const r = (await get('universal')).json().pad
+    assert.equal(r.wide, undefined)
+    assert.equal(r.narrow, undefined)
+    assert.deepEqual(r.blocks.find((b: { id: string }) => b.id === 'led').items, [])
+    assert.deepEqual(r.blocks.find((b: { id: string }) => b.id === 'volume').items, [])
+    assert.deepEqual(r.blocks[0], { id: 'tv', title: 'Телик', items: ['tv.uni-6'], cols: 4, cell: 96 })
+    assert.deepEqual(r.hidden, ['tv.uni-10'])
+    assert.deepEqual(r.look, OLD.look)
+    assert.deepEqual(getSetting('pad.universal.bak-20261214-2', null), OLD)
+    const n = audits().length
+    await get('universal')
+    assert.equal(audits().length, n, 'второй раз не переводит')
+  })
+})
