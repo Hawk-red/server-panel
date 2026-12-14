@@ -26,7 +26,7 @@ import {
 } from '@dnd-kit/core'
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowDown, ArrowUp, Check, ChevronDown, EyeOff, GripVertical, MoreHorizontal, MoveDiagonal2, Plus, RotateCcw } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, EyeOff, GripVertical, MoreHorizontal, MoveDiagonal2, Plus, RotateCcw, X } from 'lucide-react'
 import {
   addBlock,
   BLOCK_CELL,
@@ -37,8 +37,6 @@ import {
   itemSpan,
   mergeBlocks,
   moveTo,
-  PAD_BP_TITLE,
-  fitRow,
   PAD_COLS,
   PAD_GAP,
   PAD_MAX_H,
@@ -60,7 +58,6 @@ import {
   unhide,
   whereIs,
 } from '@/lib/pad'
-import { useFitHeight } from '@/lib/use-fit-height'
 import { SCENE_COLORS, type SceneColor } from '@/lib/smarthome'
 import { cn } from '@/lib/utils'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -81,9 +78,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SCENE_BG, SCENE_COLOR_LABEL } from '@/features/smarthome/scene-style'
 import { buzz } from '@/features/receiver/use-hold'
-import { BlockItems, effectiveSize, type PadBlockAction, type PadPageProps, type PadRender } from './pad-page'
+import { BlockFrame, BlockItems, effectiveSize, type PadBlockAction, type PadPageProps, type PadRender } from './pad-page'
 
 const HIDDEN = 'hidden'
+const SWITCH_SLOP = 16
 const blkId = (id: string) => `blk:${id}`
 const SIZE_TITLE: Record<SizePreset, string> = { S: 'S', M: 'M', L: 'L', ROW: 'Во всю ширину', COL: 'Во всю высоту' }
 
@@ -96,7 +94,9 @@ type Props = {
   /** высота ряда страницы (подогнана под экран в PadPage) */
   rowPx: number
   render: PadRender
+  renderTitle?: PadPageProps['renderTitle']
   renderTools?: PadPageProps['renderTools']
+  bareBlocks?: string[]
   blockActions?: PadPageProps['blockActions']
   saving: boolean
   onSave: (p: ResolvedPad | null) => void
@@ -133,7 +133,7 @@ function EditItem({ id, index, children, onOpen, title }: { id: string; index: n
 function DropZone({ id, children, className, empty }: { id: string; children: React.ReactNode; className?: string; empty?: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id: blkId(id) })
   return (
-    <div ref={setNodeRef} className={cn('flex flex-col rounded-xl transition-colors', empty && 'min-h-12', isOver && 'bg-info/10', className)}>
+    <div ref={setNodeRef} className={cn('flex min-h-0 flex-col rounded-xl transition-colors', empty && 'min-h-12', isOver && 'bg-info/10', className)}>
       {children}
     </div>
   )
@@ -280,7 +280,7 @@ const stop = { onPointerDown: (e: React.SyntheticEvent) => e.stopPropagation(), 
 
 /** Название блока прямо в шапке правки: касание — поле ввода; Enter или уход с поля — сохранить; пусто — название по
  *  умолчанию. Нажатие в поле не начинает перетаскивание блока (за шапку тащится только вне поля). */
-function TitleInput({ block, fallback, onRename }: { block: ResolvedBlock; fallback: string; onRename: (v: string) => void }) {
+function TitleInput({ block, fallback, onRename, compact }: { block: ResolvedBlock; fallback: string; onRename: (v: string) => void; compact?: boolean }) {
   const [text, setText] = useState<string | null>(null)
   const done = () => {
     if (text === null) return
@@ -307,7 +307,10 @@ function TitleInput({ block, fallback, onRename }: { block: ResolvedBlock; fallb
         }
       }}
       {...stop}
-      className='h-9 min-w-0 flex-1 cursor-text rounded-lg border border-dashed border-info/40 bg-transparent px-2 text-sm font-semibold outline-none hover:border-info focus:border-solid focus:border-ring focus:bg-background'
+      className={cn(
+        'min-w-0 flex-1 cursor-text rounded-lg border border-dashed border-info/40 bg-transparent outline-none hover:border-info focus:border-solid focus:border-ring focus:bg-background',
+        compact ? 'h-7 px-1.5 text-xs font-extrabold tracking-wide text-info uppercase focus:normal-case' : 'h-9 px-2 text-sm font-semibold',
+      )}
     />
   )
 }
@@ -340,7 +343,7 @@ function NameDialog({ title, initial, onSave, onClose }: { title: string; initia
 }
 
 /** Меню блока (⋯): сетка элементов, объединение, сброс, удаление пустого, действия страницы */
-function BlockMenu({ block, pad, def, extra, onChange, onRename }: { block: ResolvedBlock; pad: ResolvedPad; def: PadDef; extra: PadBlockAction[]; onChange: (p: ResolvedPad) => void; onRename: () => void }) {
+function BlockMenu({ block, pad, def, extra, onChange, onRename, small }: { block: ResolvedBlock; pad: ResolvedPad; def: PadDef; extra: PadBlockAction[]; onChange: (p: ResolvedPad) => void; onRename: () => void; small?: boolean }) {
   const others = pad.blocks.filter((b) => b.id !== block.id && !b.widget)
   const keep = (e: Event) => e.preventDefault()
   // у квадратного блока без ручной сетки колонок число подбирается само — «больше/меньше» считаем от того, что на экране
@@ -350,7 +353,7 @@ function BlockMenu({ block, pad, def, extra, onChange, onRename }: { block: Reso
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type='button' size='icon' variant='ghost' className='size-10 shrink-0' aria-label={`Меню блока «${block.title}»`} onPointerDown={(e) => e.stopPropagation()}>
+        <Button type='button' size='icon' variant='ghost' className={cn('shrink-0', small ? 'size-8 rounded-lg' : 'size-10')} aria-label={`Меню блока «${block.title}»`} {...stop}>
           <MoreHorizontal className='size-5' />
         </Button>
       </DropdownMenuTrigger>
@@ -422,7 +425,7 @@ function BlockMenu({ block, pad, def, extra, onChange, onRename }: { block: Reso
   )
 }
 
-export default function PadEditor({ def, pad, items, bp, width, rowPx, render, renderTools, blockActions, saving, onSave, onDone }: Props) {
+export default function PadEditor({ def, pad, items, bp, width, rowPx, render, renderTitle, renderTools, bareBlocks = [], blockActions, saving, onSave, onDone }: Props) {
   const [draft, setDraft] = useState(pad)
   const [dragging, setDragging] = useState<string | null>(null)
   // откуда взяли элемент: блок, куда он переехал при перетаскивании (другой), подсвечивается как приёмник
@@ -441,12 +444,10 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
     onSave(p)
   }
   const narrow = bp === 'narrow'
-  // Сетка в режиме правки — тоже в экран: высота ряда по месту, оставшемуся под тулбаром и лотком «Скрытые»
-  // (иначе уголок нижних блоков, например капсулы, уезжал под край экрана и до него надо было листать)
-  const gridRef = useRef<HTMLDivElement>(null)
-  const editH = useFitHeight(gridRef)
-  const rowsTotal = narrow ? 0 : draft[bp as 'wide' | 'mid'].reduce((m, p) => Math.max(m, p.y + p.h), 0)
-  const editRow = editH && !narrow ? Math.min(rowPx, fitRow(editH, rowsTotal)) : rowPx
+  // WYSIWYG: сетка правки — та же высота ряда, что в обычном виде (rowPx из PadPage), ничего служебного над ней нет;
+  // панель правки — плавающая капсула внизу, «Скрытые» — шторка снизу поверх страницы
+  const [tray, setTray] = useState(false)
+  const [folded, setFolded] = useState(false)
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -455,21 +456,33 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
   )
   const collision: CollisionDetection = (args) => {
     const within = pointerWithin(args)
+    // «Скрытые» (кнопка капсулы или шторка) лежат поверх блоков — они главнее того, что под ними
+    const hiddenHit = within.find((c) => c.id === blkId(HIDDEN))
+    if (hiddenHit) return [hiddenHit]
     return within.length ? within : closestCenter(args)
   }
   const containerOf = (id: string, p: ResolvedPad): string | null => (id.startsWith('blk:') ? id.slice(4) : whereIs(p, id))
 
   const onDragStart = (e: DragStartEvent) => {
+    lastSwitch.current = null
     setDragging(String(e.active.id))
     setDragFrom(whereIs(draft, String(e.active.id)))
     buzz()
   }
+  // Переход в другой блок меняет укладку (автоподбор квадратов, выравнивание стороны между блоками) — под пальцем может
+  // оказаться соседний блок, и элемент прыгал бы туда-обратно бесконечно. Следующий переход — только когда палец
+  // сдвинулся от места прошлого перехода хотя бы на SWITCH_SLOP px.
+  const lastSwitch = useRef<{ x: number; y: number } | null>(null)
   const onDragOver = (e: DragOverEvent) => {
     if (!e.over) return
     const id = String(e.active.id)
     const from = containerOf(id, draft)
     const to = containerOf(String(e.over.id), draft)
     if (!from || !to || from === to) return
+    const last = lastSwitch.current
+    // «Скрытые» лежат поверх блоков и главнее их (collision) — туда можно сразу, перескоков не бывает
+    if (to !== HIDDEN && last && Math.hypot(e.delta.x - last.x, e.delta.y - last.y) < SWITCH_SLOP) return
+    lastSwitch.current = { x: e.delta.x, y: e.delta.y }
     if (to === HIDDEN) return setDraft(hide(draft, id))
     const target = draft.blocks.find((b) => b.id === to)
     if (!target || target.widget) return
@@ -501,7 +514,7 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
     }
     return (
       <SortableContext items={b.items} strategy={rectSortingStrategy}>
-        <DropZone id={b.id} empty={b.items.length === 0} className={narrow ? undefined : 'h-full'}>
+        <DropZone id={b.id} empty={b.items.length === 0} className={narrow ? undefined : 'flex-1'}>
           <BlockItems
             block={b}
             pad={draft}
@@ -515,7 +528,7 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
               </EditItem>
             )}
           />
-          {b.items.length === 0 && <p className='p-3 text-center text-xs text-muted-foreground'>Пустой блок — перетащите сюда элементы</p>}
+          {b.items.length === 0 && <p className='pointer-events-none absolute inset-x-0 top-1/2 p-3 text-center text-xs text-muted-foreground'>Пустой блок — перетащите сюда элементы</p>}
         </DropZone>
       </SortableContext>
     )
@@ -545,6 +558,44 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
     </div>
   )
 
+  const dropTarget = (b: ResolvedBlock) => !!dragging && b.id !== dragFrom && b.items.includes(dragging)
+  /** Блок в правке на сетке — та же рамка, что в обычном виде (BlockFrame); ручка, название, инструменты и ⋯ — накладкой
+   *  поверх строки заголовка (у «голого» блока — плашкой в верхнем углу), пунктир — outline, размер не меняется */
+  const gridBlock = (b: ResolvedBlock) => {
+    const bare = bareBlocks.includes(b.id) || !!b.widget
+    const controls = (
+      <div
+        className={cn(
+          'pad-drag absolute z-20 flex cursor-grab touch-none items-center gap-0.5 select-none active:cursor-grabbing',
+          bare ? 'inset-x-1 top-1 h-8 rounded-xl border border-info/50 bg-background/85 pe-0.5 shadow-sm backdrop-blur' : '-inset-x-1 -top-1 -bottom-1 rounded-lg bg-card',
+        )}
+        data-block-controls={b.id}
+      >
+        <GripVertical className='size-4 shrink-0 text-info' aria-hidden />
+        <TitleInput block={b} fallback={def.blocks.find((x) => x.id === b.id)?.title ?? b.title} onRename={(v) => commit(renameBlock(draft, b.id, v))} compact />
+        <span className='flex shrink-0 items-center normal-case' {...stop}>
+          {renderTools?.(b)}
+        </span>
+        <BlockMenu block={b} pad={draft} def={def} extra={blockActions?.(b) ?? []} onChange={commit} onRename={() => setNaming({ id: b.id })} small />
+      </div>
+    )
+    return (
+      <BlockFrame
+        block={b}
+        widget={!!b.widget}
+        bare={bare}
+        heading={renderTitle && !b.widget ? renderTitle(b) : b.title}
+        titleOverlay={bare ? undefined : controls}
+        data-edit-block={b.id}
+        data-drop-target={dropTarget(b) ? '' : undefined}
+        className={cn('h-full outline-2 -outline-offset-2 outline-info/60 outline-dashed transition-shadow', dropTarget(b) && 'bg-info/10 ring-4 ring-info/60 outline-solid outline-info')}
+        overlay={bare ? controls : <span />}
+      >
+        {blockBody(b)}
+      </BlockFrame>
+    )
+  }
+
   const layout: Layout = useMemo(
     () => (narrow ? [] : draft[bp as 'wide' | 'mid'].map((p) => ({ i: p.id, x: p.x, y: p.y, w: p.w, h: p.h, minW: 1, minH: 2, maxH: PAD_MAX_H }))),
     [draft, bp, narrow],
@@ -564,26 +615,20 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
 
   return (
     <div data-pad-editing>
-      <div className='sticky top-0 z-30 -mx-1 mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-info/50 bg-background/95 px-3 py-2 text-sm shadow-sm backdrop-blur'>
-        <span className='me-auto min-w-0'>
-          <b>Изменить раскладку</b> · {PAD_BP_TITLE[bp]}
-          {!narrow && ` (${PAD_COLS[bp as 'wide' | 'mid']} колонок)`}
-          <span className='hidden text-muted-foreground lg:inline'> — блок за полоску, размер — уголок; элемент — удержать и перетащить, касание — настройки</span>
-          {saving && <span className='ms-2 text-muted-foreground'>сохраняю…</span>}
-        </span>
-        <Button type='button' variant='outline' className='h-10 rounded-full' onClick={() => setNaming({ id: null })}>
-          <Plus /> Новый блок
-        </Button>
-        <Button type='button' variant='outline' className='h-10 rounded-full' onClick={() => setConfirmReset(true)}>
-          <RotateCcw /> Сбросить страницу
-        </Button>
-        <Button type='button' className='h-10 rounded-full px-5' onClick={onDone}>
-          Готово
-        </Button>
-      </div>
-
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => (setDragging(null), setDraft(pad))}>
-        <HiddenTray pad={draft} titleOf={titleOf} onReturn={(id) => commit(unhide(draft, def, id))} />
+        <EditDock
+          count={draft.hidden.length}
+          tray={tray}
+          folded={folded}
+          saving={saving}
+          dragging={!!dragging}
+          onTray={setTray}
+          onFold={setFolded}
+          onAdd={() => setNaming({ id: null })}
+          onReset={() => setConfirmReset(true)}
+          onDone={onDone}
+        />
+        {tray && <HiddenTray pad={draft} titleOf={titleOf} dragging={!!dragging} onClose={() => setTray(false)} onReturn={(id) => commit(unhide(draft, def, id))} />}
 
         {narrow ? (
           <div className='flex flex-col gap-3'>
@@ -609,11 +654,11 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
             })}
           </div>
         ) : (
-          <div ref={gridRef} className='[&_.react-grid-placeholder]:rounded-2xl [&_.react-grid-placeholder]:!bg-info/40'>
+          <div className='[&_.react-grid-placeholder]:rounded-2xl [&_.react-grid-placeholder]:!bg-info/40'>
             <ReactGridLayout
               width={width}
               layout={layout}
-              gridConfig={{ cols: PAD_COLS[bp as 'wide' | 'mid'], rowHeight: editRow, margin: [PAD_GAP, PAD_GAP], containerPadding: [0, 0] }}
+              gridConfig={{ cols: PAD_COLS[bp as 'wide' | 'mid'], rowHeight: rowPx, margin: [PAD_GAP, PAD_GAP], containerPadding: [0, 0] }}
               dragConfig={{ enabled: !dragging, handle: '.pad-drag', threshold: 4 }}
               resizeConfig={{
                 enabled: !dragging,
@@ -634,14 +679,16 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
             >
               {layout.map((l) => {
                 const b = draft.blocks.find((x) => x.id === l.i) as ResolvedBlock
-                return <div key={l.i}>{blockCard(b, true)}</div>
+                return <div key={l.i}>{gridBlock(b)}</div>
               })}
             </ReactGridLayout>
           </div>
         )}
 
         <DragOverlay dropAnimation={null}>
-          {active && activeBlock ? (
+          {active && !activeBlock ? (
+            <div className='rounded-full border bg-background px-4 py-2 text-sm shadow-2xl'>+ {titleOf(active.id)}</div>
+          ) : active && activeBlock ? (
             <div className='rotate-2 opacity-90 shadow-2xl' style={{ width: 120, height: Math.max(48, activeBlock.cell) }}>
               {render(active, { span: itemSpan(effectiveSize(draft, active), activeBlock.cols), label: draft.look[active.id]?.label, color: draft.look[active.id]?.color, editing: true, narrow })}
             </div>
@@ -677,30 +724,113 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
   )
 }
 
-/** Лоток «Скрытые»: касание возвращает элемент в его блок; сюда же можно перетащить элемент, чтобы спрятать */
-function HiddenTray({ pad, titleOf, onReturn }: { pad: ResolvedPad; titleOf: (id: string) => string; onReturn: (id: string) => void }) {
-  const { setNodeRef, isOver } = useDroppable({ id: blkId(HIDDEN) })
-  const [open, setOpen] = useState(true)
+/** Плавающая капсула правки внизу экрана (не сдвигает раскладку): «Готово», «Сбросить», «+ Блок», «Скрытые (N)».
+ *  Сворачивается до «Готово». Пока «Скрытые» закрыты, их кнопка — зона сброса: перетащите элемент сюда, чтобы спрятать. */
+function EditDock({ count, tray, folded, saving, dragging, onTray, onFold, onAdd, onReset, onDone }: {
+  count: number
+  tray: boolean
+  folded: boolean
+  saving: boolean
+  dragging: boolean
+  onTray: (v: boolean) => void
+  onFold: (v: boolean) => void
+  onAdd: () => void
+  onReset: () => void
+  onDone: () => void
+}) {
+  if (tray) return null
   return (
-    <div ref={setNodeRef} data-hidden-tray className={cn('mb-3 rounded-2xl border border-dashed px-3 py-2 transition-colors', isOver && 'border-info bg-info/10')}>
-      <button type='button' className='flex w-full items-center gap-2 text-sm font-semibold' onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+    <div
+      data-edit-dock
+      role='toolbar'
+      aria-label='Изменить раскладку'
+      className='fixed bottom-[calc(env(safe-area-inset-bottom)+12px)] left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-info/50 bg-background/80 p-1.5 shadow-xl backdrop-blur-md'
+    >
+      {!folded && (
+        <>
+          <HiddenButton count={count} dragging={dragging} onClick={() => onTray(true)} />
+          <Button type='button' variant='ghost' className='h-11 rounded-full' onClick={onAdd}>
+            <Plus /> Блок
+          </Button>
+          <Button type='button' variant='ghost' className='h-11 rounded-full' onClick={onReset}>
+            <RotateCcw /> Сбросить
+          </Button>
+        </>
+      )}
+      <Button type='button' className='h-11 rounded-full px-5' onClick={onDone} data-edit-done>
+        {saving ? 'Сохраняю…' : 'Готово'}
+      </Button>
+      <Button type='button' size='icon' variant='ghost' className='size-11 rounded-full' onClick={() => onFold(!folded)} aria-label={folded ? 'Развернуть панель правки' : 'Свернуть панель правки'}>
+        {folded ? <ChevronUp /> : <ChevronDown />}
+      </Button>
+    </div>
+  )
+}
+
+function HiddenButton({ count, dragging, onClick }: { count: number; dragging: boolean; onClick: () => void }) {
+  const { setNodeRef, isOver } = useDroppable({ id: blkId(HIDDEN) })
+  return (
+    <Button
+      ref={setNodeRef}
+      type='button'
+      variant='ghost'
+      className={cn('h-11 rounded-full', dragging && 'ring-2 ring-info/60', isOver && 'bg-info/20 ring-info')}
+      onClick={onClick}
+      data-hidden-open
+    >
+      <EyeOff /> Скрытые ({count})
+    </Button>
+  )
+}
+
+/** Шторка «Скрытые» снизу поверх страницы (страница не сдвигается): элемент перетаскивается отсюда в любой блок,
+ *  касание — вернуть в его блок; сюда же можно бросить элемент, чтобы спрятать. Пока тащат — опускается до заголовка. */
+function HiddenTray({ pad, titleOf, dragging, onClose, onReturn }: { pad: ResolvedPad; titleOf: (id: string) => string; dragging: boolean; onClose: () => void; onReturn: (id: string) => void }) {
+  const { setNodeRef, isOver } = useDroppable({ id: blkId(HIDDEN) })
+  return (
+    <div
+      ref={setNodeRef}
+      data-hidden-tray
+      className={cn(
+        'fixed inset-x-0 bottom-0 z-40 mx-auto max-w-4xl rounded-t-3xl border border-b-0 bg-background/95 px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+12px)] shadow-2xl backdrop-blur-md transition-transform duration-200',
+        dragging && 'translate-y-[calc(100%-56px)]',
+        isOver && 'border-info bg-info/15',
+      )}
+    >
+      <div className='flex h-11 items-center gap-2 text-sm font-semibold'>
         <EyeOff className='size-4 text-muted-foreground' aria-hidden />
         Скрытые <span className='text-muted-foreground'>({pad.hidden.length})</span>
-        <span className='ms-auto text-xs font-normal text-muted-foreground'>сюда можно перетащить, касание — вернуть</span>
-        <ChevronDown className={cn('size-4 transition-transform', !open && '-rotate-90')} aria-hidden />
-      </button>
-      {open && (
-        <SortableContext items={[]} strategy={rectSortingStrategy}>
-          <div className='mt-2 flex flex-wrap gap-2'>
-            {pad.hidden.length === 0 && <span className='text-xs text-muted-foreground'>Пусто</span>}
-            {pad.hidden.map((id) => (
-              <button key={id} type='button' data-hidden-item={id} className='h-10 rounded-full border bg-muted/50 px-4 text-sm hover:bg-muted' onClick={() => onReturn(id)} aria-label={`Вернуть «${titleOf(id)}»`}>
-                + {titleOf(id)}
-              </button>
-            ))}
-          </div>
-        </SortableContext>
-      )}
+        <span className='ms-2 hidden text-xs font-normal text-muted-foreground sm:inline'>перетащите на страницу или коснитесь — вернуть; сюда — спрятать</span>
+        <Button type='button' size='icon' variant='ghost' className='ms-auto size-10 rounded-full' onClick={onClose} aria-label='Закрыть «Скрытые»'>
+          <X />
+        </Button>
+      </div>
+      <SortableContext items={pad.hidden} strategy={rectSortingStrategy}>
+        <div className='flex max-h-[32vh] flex-wrap gap-2 overflow-y-auto pb-1'>
+          {pad.hidden.length === 0 && <span className='text-xs text-muted-foreground'>Пусто</span>}
+          {pad.hidden.map((id) => (
+            <HiddenChip key={id} id={id} title={titleOf(id)} onReturn={() => onReturn(id)} />
+          ))}
+        </div>
+      </SortableContext>
     </div>
+  )
+}
+
+function HiddenChip({ id, title, onReturn }: { id: string; title: string; onReturn: () => void }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useSortable({ id })
+  return (
+    <button
+      ref={setNodeRef}
+      type='button'
+      data-hidden-item={id}
+      className={cn('h-10 touch-manipulation rounded-full border bg-muted/50 px-4 text-sm hover:bg-muted', isDragging && 'opacity-30')}
+      {...attributes}
+      {...listeners}
+      onClick={onReturn}
+      aria-label={`Вернуть «${title}»`}
+    >
+      + {title}
+    </button>
   )
 }

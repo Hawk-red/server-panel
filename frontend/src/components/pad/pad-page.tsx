@@ -1,6 +1,7 @@
 // Вкладка «Пульта» на движке раскладки (lib/pad.ts): блоки на сетке с настоящей высотой рядов, внутри — свои сетки
-// элементов. Обычный вид — CSS grid, ровно та же геометрия, что в режиме «Изменить раскладку» (react-grid-layout с
-// тем же рядом и зазором), поэтому что видно при правке — то и будет. Редактор со стилями грузится отдельно.
+// элементов. Обычный вид — CSS grid. Режим «Изменить раскладку» (2026-12-15) — ТОЧНО тот же вид (WYSIWYG): та же высота
+// ряда и зазор в react-grid-layout, те же карточки блоков (BlockFrame) и сетки элементов; всё служебное правки — накладки
+// (пунктир, ручки, уголки) и плавающая капсула внизу экрана, ничего не сдвигается. Редактор со стилями грузится отдельно.
 // Хранение — pad.<страница> (GET/PUT /api/pad/:page), сохранение по отпусканию, оптимистично.
 import { createContext, lazy, Suspense, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -184,7 +185,7 @@ export function BlockItems({ block, pad, items, render, editing, narrow, wrap, f
           const node = render(it, { span, label: look?.label, color: look?.color, editing, narrow, cell })
           const style = col ? { gridColumn: `${col} / span ${span.w}`, gridRow: `1 / span ${span.h}` } : { gridColumn: `span ${span.w}`, gridRow: `span ${span.h}` }
           return wrap ? (
-            <div key={id} style={style} className='min-w-0'>
+            <div key={id} style={style} className='min-w-0' data-pad-item={id}>
               {wrap(id, node, span, i)}
             </div>
           ) : (
@@ -195,6 +196,37 @@ export function BlockItems({ block, pad, items, render, editing, narrow, wrap, f
         })}
       </div>
     </div>
+  )
+}
+
+/** Рамка блока — одна и та же в обычном виде и в правке (WYSIWYG): карточка, строка заголовка (если блок не «голый»),
+ *  тело. В правке title — накладка поверх строки заголовка той же высоты; overlay — накладки на весь блок. */
+export function BlockFrame({ block, widget, bare, heading, titleOverlay, overlay, className, children, ...rest }: {
+  block: ResolvedBlock
+  widget: boolean
+  bare?: boolean
+  heading: React.ReactNode
+  titleOverlay?: React.ReactNode
+  overlay?: React.ReactNode
+  className?: string
+  children: React.ReactNode
+} & React.HTMLAttributes<HTMLElement>) {
+  return (
+    <section
+      aria-label={block.title}
+      data-pad-block={block.id}
+      className={cn('relative flex min-h-0 min-w-0 flex-col', !overlay && 'overflow-hidden', !widget && 'rounded-2xl border bg-card p-2', className)}
+      {...rest}
+    >
+      {!bare && !widget && (
+        <h2 className='relative mb-1.5 shrink-0 truncate px-1 text-xs font-extrabold tracking-wide text-info uppercase'>
+          <span className={cn(titleOverlay ? 'invisible' : undefined)}>{heading}</span>
+          {titleOverlay}
+        </h2>
+      )}
+      <div className={cn('flex min-h-0 flex-1 flex-col', overlay && 'overflow-hidden')}>{children}</div>
+      {overlay}
+    </section>
   )
 }
 
@@ -211,18 +243,13 @@ export function BlockView({ block, pad, items, render, renderTitle, bare, narrow
 }) {
   const widget = block.widget ? items.get(block.items[0] ?? '') : undefined
   return (
-    <section
-      aria-label={block.title}
-      data-pad-block={block.id}
-      className={cn('flex min-h-0 min-w-0 flex-col overflow-hidden', !widget && 'rounded-2xl border bg-card p-2', className)}
-    >
-      {!bare && !widget && <h2 className='mb-1.5 shrink-0 truncate px-1 text-xs font-extrabold tracking-wide text-info uppercase'>{renderTitle ? renderTitle(block) : block.title}</h2>}
+    <BlockFrame block={block} widget={!!widget} bare={bare} heading={renderTitle ? renderTitle(block) : block.title} className={className}>
       {widget ? (
         <div className='min-h-0 flex-1'>{render(widget, { span: { w: 0, h: 0 }, editing: false, narrow })}</div>
       ) : (
         <BlockItems block={block} pad={pad} items={items} render={render} editing={false} narrow={narrow} />
       )}
-    </section>
+    </BlockFrame>
   )
 }
 
@@ -254,7 +281,9 @@ export function PadPage({ def, render, renderTitle, renderTools, blockActions, b
           width={width}
           rowPx={rowPx}
           render={render}
+          renderTitle={renderTitle}
           renderTools={renderTools}
+          bareBlocks={bareBlocks}
           blockActions={blockActions}
           saving={saving}
           onSave={(p: ResolvedPad | null) => save(p ? toSaved(p) : { v: 1 })}
