@@ -6,7 +6,7 @@
 // необязательное — ниже,
 // ненужное — в «Скрытых» (MUTE: есть на капсуле; M.C. STEREO и PURE DIRECT). Правила — по команде, а не по id плитки,
 // чтобы работать и на собственном наборе владельца.
-import type { PadBlockDef, PadDef, PadGridItem, PadItemDef, PadSaved, PadSize } from '@/lib/pad'
+import type { PadBlockDef, PadDef, PadItemDef, PadSaved, PadSize } from '@/lib/pad'
 import { UNI_COLUMNS, type UniButtonView, type UniColumn, type UniData } from '@/lib/universal-pad'
 
 export const UNIVERSAL_PAD_PAGE = 'universal'
@@ -84,25 +84,20 @@ export function universalDef(data: UniData | undefined, ext: UniPadExt[] = []): 
   return { page: UNIVERSAL_PAD_PAGE, blocks: [...UNI_BLOCKS, ...ext.flatMap((e) => e.blocks), VOLUME_BLOCK], items, hidden, narrow: ['tv', 'sw', 'rx', 'led', 'volume'], migrate: migrateLedc }
 }
 
-/** Сохранённое до 2026-12-14 (два блока «LED лента» led и «LED цвет» ledc): единый блок LED встаёт на место большего из
- *  двух (обычно ledc 4×11), чтобы не сжаться в бывшую полосу плиток и не оставить дыру. Только для показа — сохранённое на
- *  сервере не меняется, пока владелец сам не поправит раскладку («Сбросить страницу» — новая раскладка по умолчанию) */
+/** Сохранённое до 2026-12-14 (два блока «LED лента» led и «LED цвет» ledc). Сервер переводит его сам при первом чтении
+ *  (routes/layout.ts migrateUniversalPad, старое — в резерв pad.universal.bak-20261214); здесь то же для показа на случай
+ *  старого ответа: расположение и размеры блоков — по умолчанию, остальное владельца (скрытые, подписи, цвета) — как было */
+const UNI_GEOMETRY = new Map(UNI_BLOCKS.map((b) => [b.id, { cols: b.cols, cell: b.cell }]))
 export function migrateLedc(saved: PadSaved): PadSaved {
-  const has = (l?: PadGridItem[]) => !!l?.some((i) => i.id === 'ledc')
-  if (!has(saved.wide) && !has(saved.mid) && !saved.blocks?.some((b) => b.id === 'ledc')) return saved
-  const fix = (l?: PadGridItem[]) => {
-    if (!l || !has(l)) return l
-    const led = l.find((i) => i.id === 'led')
-    const c = l.find((i) => i.id === 'ledc')!
-    const big = !led || c.w * c.h >= led.w * led.h ? c : led
-    return [...l.filter((i) => i.id !== 'led' && i.id !== 'ledc'), { ...big, id: 'led' }]
-  }
+  const old = !!saved.blocks?.some((b) => b.id === 'ledc' || (b.id === 'led' && b.items.some((i) => i.startsWith('led.') && i !== 'led.block')))
+  if (!old && !saved.wide?.some((g) => g.id === 'ledc') && !saved.mid?.some((g) => g.id === 'ledc')) return saved
+  const led = (id: string) => id === 'led' || id === 'ledc'
   return {
-    ...saved,
-    blocks: saved.blocks?.filter((b) => b.id !== 'ledc'),
-    wide: fix(saved.wide),
-    mid: fix(saved.mid),
-    narrow: saved.narrow?.filter((id) => id !== 'ledc'),
+    v: 1,
+    blocks: saved.blocks?.filter((b) => !led(b.id)).map((b) => ({ ...b, ...(UNI_GEOMETRY.get(b.id) ?? {}) })),
+    gone: saved.gone?.filter((id) => !led(id)),
+    hidden: saved.hidden?.filter((id) => !id.startsWith('led.')),
+    look: saved.look && Object.fromEntries(Object.entries(saved.look).filter(([id]) => !id.startsWith('led.'))),
   }
 }
 

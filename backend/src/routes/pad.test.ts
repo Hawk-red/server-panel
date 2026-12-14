@@ -124,3 +124,50 @@ describe('/api/pad/:page', () => {
     assert.equal(padProblem(PAD as never), null)
   })
 })
+
+describe('UNIVERSAL: перевод старой раскладки с блоками «LED лента» и «LED цвет» (2026-12-14)', () => {
+  const OLD = {
+    v: 1,
+    blocks: [
+      { id: 'tv', title: 'TV', items: ['tv.uni-6'], cols: 3, cell: 96 },
+      { id: 'sw', title: 'Свет', items: ['sw.a', 'sw.b'], cols: 3, cell: 96 },
+      { id: 'b-1', title: 'Кино', items: ['rx.in-tv'], cols: 3, cell: 64 },
+      { id: 'led', title: 'LED лента', items: ['led.light', 'led.dark'], cols: 3, cell: 96 },
+      { id: 'ledc', title: 'LED цвет', items: ['led.colors'], cols: 4, cell: 40 },
+    ],
+    hidden: ['tv.uni-10', 'led.sens'],
+    look: { 'tv.uni-6': { label: 'ТВ', color: 'green' }, 'led.light': { label: 'Лента' } },
+    wide: [
+      { id: 'tv', x: 0, y: 0, w: 4, h: 10 },
+      { id: 'sw', x: 0, y: 10, w: 4, h: 7 },
+      { id: 'led', x: 0, y: 17, w: 4, h: 4 },
+      { id: 'ledc', x: 4, y: 10, w: 4, h: 11 },
+    ],
+    narrow: ['tv', 'led', 'ledc'],
+  }
+  it('при чтении: старое — в резерв, расположение по умолчанию, прочие настройки владельца остаются', async () => {
+    setSetting('pad.universal', OLD)
+    const r = (await get('universal')).json().pad
+    assert.equal(r.wide, undefined)
+    assert.equal(r.mid, undefined)
+    assert.equal(r.narrow, undefined)
+    assert.deepEqual(r.blocks.map((b: { id: string }) => b.id), ['tv', 'sw', 'b-1'])
+    assert.deepEqual(r.blocks[1], { id: 'sw', title: 'Свет', items: ['sw.a', 'sw.b'], cols: 4, cell: 96 }, 'подпись и состав блока свои, размеры — новые')
+    assert.deepEqual(r.blocks[2], OLD.blocks[2], 'свой блок не тронут')
+    assert.deepEqual(r.hidden, ['tv.uni-10'])
+    assert.deepEqual(r.look, { 'tv.uni-6': { label: 'ТВ', color: 'green' } })
+    assert.deepEqual(getSetting('pad.universal', null), r, 'переведённое сохранено')
+    assert.deepEqual(getSetting('pad.universal.bak-20261214', null), OLD, 'исходник в резерве')
+    assert.match(audits().at(-1)!.details, /migrate/)
+  })
+  it('повторно не переводит и резерв не затирает; новое сохранённое не трогает; другие страницы — как есть', async () => {
+    const n = audits().length
+    const again = (await get('universal')).json().pad
+    assert.equal(audits().length, n)
+    setSetting('pad.universal', { ...again, blocks: [...again.blocks, { id: 'ledc', title: 'x', items: [], cols: 4, cell: 40 }] })
+    await get('universal')
+    assert.deepEqual(getSetting('pad.universal.bak-20261214', null), OLD)
+    setSetting('pad.media', OLD)
+    assert.deepEqual((await get('media')).json().pad, OLD)
+  })
+})

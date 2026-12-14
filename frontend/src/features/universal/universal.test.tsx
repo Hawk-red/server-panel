@@ -280,14 +280,22 @@ describe('UNIVERSAL: сохранённая раньше раскладка с �
     ],
     narrow: ['tv', 'led', 'ledc'],
   }
-  it('блок LED встаёт на место большего из двух старых, «LED цвет» исчезает; новое сохранённое не трогается', () => {
+  it('старое: расположение по умолчанию, LED-блоки и led.* убраны, исходное не мутируется; новое сохранённое не трогается', () => {
     const m = migrateLedc(OLD)
-    assert.deepEqual(m.wide?.find((i) => i.id === 'led'), { id: 'led', x: 4, y: 10, w: 4, h: 11 })
-    assert.ok(!m.wide?.some((i) => i.id === 'ledc') && !m.blocks?.some((b) => b.id === 'ledc') && !m.narrow?.includes('ledc'))
-    assert.deepEqual(m.wide?.find((i) => i.id === 'tv'), { id: 'tv', x: 0, y: 0, w: 4, h: 10 }, 'остальное как было')
+    assert.equal(m.wide, undefined)
+    assert.equal(m.narrow, undefined)
+    assert.deepEqual(m.blocks, [])
+    assert.equal(OLD.wide?.length, 3, 'исходное не мутируется')
     const fresh: PadSaved = { v: 1, wide: [{ id: 'led', x: 0, y: 10, w: 8, h: 11 }] }
     assert.equal(migrateLedc(fresh), fresh)
-    assert.equal(OLD.wide?.length, 3, 'исходное не мутируется')
+  })
+  it('старое сохранённое показывается раскладкой по умолчанию: выключатели полосой, LED на две колонки', () => {
+    const r = resolvePad(universalDef(UNI_DATA, [LED_PAD]), { ...OLD, blocks: [{ id: 'sw', title: 'Свет', items: [], cols: 3, cell: 96 }, ...OLD.blocks!] })
+    assert.deepEqual(r.wide.find((i) => i.id === 'sw'), { id: 'sw', x: 0, y: 6, w: 8, h: 4 })
+    assert.deepEqual(r.wide.find((i) => i.id === 'led'), { id: 'led', x: 0, y: 10, w: 8, h: 11 })
+    const sw = r.blocks.find((b) => b.id === 'sw')!
+    assert.equal(sw.title, 'Свет')
+    assert.equal(sw.cols, 4)
   })
   it('движок: LED — один блок-виджет с новым элементом, старые элементы led.* отброшены', () => {
     const def = universalDef(UNI_DATA, [LED_PAD])

@@ -110,6 +110,26 @@ export type PadState = {
   narrow?: string[]
 }
 
+/** Вкладка UNIVERSAL до 2026-12-14 хранила два блока LED («LED лента» led с плитками и «LED цвет» ledc). С единым
+ *  блоком LED и новой раскладкой (TV и MARANTZ рядом, «Выключатели» полосой, LED под ними) старое расположение не
+ *  годится: переводим один раз — расположение и размеры блоков по умолчанию, остальное владельца (скрытые плитки,
+ *  подписи, цвета, состав и названия блоков, свои блоки) как было. Старое значение — в резерв UNIVERSAL_PAD_BACKUP. */
+export const UNIVERSAL_PAD_BACKUP = 'pad.universal.bak-20261214'
+const UNIVERSAL_DEFAULT_GEOMETRY: Record<string, { cols: number; cell: number }> = { tv: { cols: 4, cell: 96 }, rx: { cols: 4, cell: 96 }, sw: { cols: 4, cell: 96 } }
+const OLD_LED = new Set(['led', 'ledc'])
+export function migrateUniversalPad(p: PadState): PadState | null {
+  const old = !!p.blocks?.some((b) => b.id === 'ledc' || (b.id === 'led' && b.items.some((i) => i.startsWith('led.') && i !== 'led.block')))
+  if (!old && !p.wide?.some((g) => g.id === 'ledc') && !p.mid?.some((g) => g.id === 'ledc')) return null
+  const out: PadState = { v: 1 }
+  if (p.blocks) out.blocks = p.blocks.filter((b) => !OLD_LED.has(b.id)).map((b) => ({ ...b, ...(UNIVERSAL_DEFAULT_GEOMETRY[b.id] ?? {}) }))
+  const gone = p.gone?.filter((id) => !OLD_LED.has(id))
+  if (gone?.length) out.gone = gone
+  const hidden = p.hidden?.filter((id) => !id.startsWith('led.'))
+  if (hidden) out.hidden = hidden
+  if (p.look) out.look = Object.fromEntries(Object.entries(p.look).filter(([id]) => !id.startsWith('led.')))
+  return out
+}
+
 /** Проверки сверх схемы: блоки в пределах сетки и без перекрытий, блок и элемент встречаются один раз */
 export function padProblem(p: PadState): string | null {
   for (const bp of ['wide', 'mid'] as const) {
@@ -227,7 +247,18 @@ export async function layoutRoutes(app: FastifyInstance) {
 
   app.get<{ Params: { page: string } }>('/api/pad/:page', async (req, reply) => {
     if (!PAGE_RE.test(req.params.page)) return reply.code(400).send({ message: 'некорректное имя страницы' })
-    return { pad: getSetting<PadState | null>(`pad.${req.params.page}`, null) }
+    const pad = getSetting<PadState | null>(`pad.${req.params.page}`, null)
+    if (req.params.page === 'universal' && pad) {
+      const next = migrateUniversalPad(pad)
+      if (next) {
+        // резерв — только первый раз (повторный перевод не затирает исходник владельца)
+        if (getSetting<PadState | null>(UNIVERSAL_PAD_BACKUP, null) === null) setSetting(UNIVERSAL_PAD_BACKUP, pad)
+        setSetting('pad.universal', next)
+        audit({ ip: req.clientIp, user: 'admin', action: 'settings.pad', target: 'universal', details: { migrate: '2026-12-14', backup: UNIVERSAL_PAD_BACKUP }, result: 'ok' })
+        return { pad: next }
+      }
+    }
+    return { pad }
   })
 
   app.put<{ Params: { page: string }; Body: PadState }>(
