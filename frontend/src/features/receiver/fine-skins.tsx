@@ -280,7 +280,8 @@ export function FaderLevel(p: FineLevelProps & { orientation: 'v' | 'h' }) {
       {...gesture}
     >
       {/* шкала */}
-      {fineTicks(p.range).map((t) => {
+      {/* горизонтально (задержка в узком блоке «Звук») подписи через одну — иначе «150» и «200» слипаются */}
+      {fineTicks(p.range).filter((_, i, all) => v || all.length <= 3 || i % 2 === 0).map((t) => {
         const f = fracOf(t, p.range)
         return (
           <span
