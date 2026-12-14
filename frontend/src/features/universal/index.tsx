@@ -172,7 +172,8 @@ export function UniversalTab() {
         def={def}
         render={render}
         bareBlocks={vol.bare}
-        renderTitle={(b) => led.renderTitle(b) ?? vol.renderTitle(b) ?? b.title}
+        renderTitle={(b) => led.renderTitle(b) ?? b.title}
+        renderTools={(b) => led.renderTools(b) ?? vol.renderTools(b)}
         blockActions={(blk) => {
           const c = column(blk.id)
           if (!c || !data) return []

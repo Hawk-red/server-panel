@@ -551,6 +551,12 @@ export function LedItem({ c, id, look, cell, named }: { c: Ctx; id: string; look
 }
 
 /** Заголовок блока LED (и в обычном виде, и в шапке режима правки): название, вид, переключатель вида */
+/** Шапка блока в правке раскладки: только переключатель вида (название — поле ввода движка) */
+export function LedTools() {
+  const { skin, setSkin } = useLedSkin()
+  return <LedSkinSwitch skin={skin} onSkin={setSkin} />
+}
+
 export function LedTitle({ title, c }: { title: string; c: Ctx }) {
   const { skin, setSkin } = useLedSkin()
   return (

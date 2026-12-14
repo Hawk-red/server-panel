@@ -9,7 +9,7 @@ import type { PadBlockDef, PadItemDef, ResolvedBlock } from '@/lib/pad'
 import type { LedSkin } from '@/lib/led-skin'
 import type { PadItemCtx } from '@/components/pad/pad-page'
 import { LED_COLOR_PRESETS } from './led-card'
-import { LedItem, LedTitle, useLedCtx, useLedSkin } from './led-block'
+import { LedItem, LedTitle, LedTools, useLedCtx, useLedSkin } from './led-block'
 import type { UniPadExt } from './universal-layout'
 
 const S = { w: 1, h: 1 }
@@ -53,5 +53,6 @@ export function useLedPad() {
     return <LedItem c={c} id={item.id} look={{ label: ctx.label, color: ctx.color }} cell={ctx.cell} named={skin === 'c'} />
   }
   const renderTitle = (b: ResolvedBlock): React.ReactNode | undefined => (b.id === 'led' ? <LedTitle title={b.title} c={c} /> : undefined)
-  return { ext, render, renderTitle, skin }
+  const renderTools = (b: ResolvedBlock): React.ReactNode | undefined => (b.id === 'led' ? <LedTools /> : undefined)
+  return { ext, render, renderTitle, renderTools, skin }
 }

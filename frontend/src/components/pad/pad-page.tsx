@@ -34,6 +34,9 @@ export type PadPageProps = {
   render: PadRender
   /** заголовок блока вместо его названия (например «Режим звука: Dolby HD») */
   renderTitle?: (block: ResolvedBlock) => React.ReactNode
+  /** в правке раскладки — инструменты в шапке блока справа от поля названия (переключатели вида и т.п.);
+   *  само название в правке — всегда поле ввода, renderTitle там не используется */
+  renderTools?: (block: ResolvedBlock) => React.ReactNode
   blockActions?: (block: ResolvedBlock) => PadBlockAction[]
   /** блоки без строки заголовка в обычном виде (виджеты со своим заголовком) */
   bareBlocks?: string[]
@@ -223,7 +226,7 @@ export function BlockView({ block, pad, items, render, renderTitle, bare, narrow
   )
 }
 
-export function PadPage({ def, render, renderTitle, blockActions, bareBlocks = [], footer }: PadPageProps) {
+export function PadPage({ def, render, renderTitle, renderTools, blockActions, bareBlocks = [], footer }: PadPageProps) {
   const edit = useLayoutEdit()
   const editing = Boolean(edit?.editing)
   const { saved, save, saving } = usePad(def.page)
@@ -251,7 +254,7 @@ export function PadPage({ def, render, renderTitle, blockActions, bareBlocks = [
           width={width}
           rowPx={rowPx}
           render={render}
-          renderTitle={renderTitle}
+          renderTools={renderTools}
           blockActions={blockActions}
           saving={saving}
           onSave={(p: ResolvedPad | null) => save(p ? toSaved(p) : { v: 1 })}

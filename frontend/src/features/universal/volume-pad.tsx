@@ -145,11 +145,10 @@ export function useVolumePad() {
     }
     return null
   }
-  // переключатель вида регулятора — в заголовке блока (виден в режиме правки; в обычном виде блок без заголовка)
-  const renderTitle = (b: ResolvedBlock): React.ReactNode | undefined =>
+  // переключатель вида регулятора — в шапке блока в правке раскладки (в обычном виде блок без заголовка)
+  const renderTools = (b: ResolvedBlock): React.ReactNode | undefined =>
     b.id === 'volume' ? (
-      <span className='flex min-w-0 items-center gap-2'>
-        <span className='truncate'>{b.title}</span>
+      <>
         {/* компактный список вместо чипов: в шапке блока шириной в треть экрана пять чипов не помещаются */}
         <select
           aria-label='Вид регулятора громкости'
@@ -159,7 +158,7 @@ export function useVolumePad() {
           onPointerDown={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
-          className='ml-auto h-10 shrink-0 rounded-lg border bg-background px-2 text-sm font-semibold tracking-normal normal-case'
+          className='h-10 max-w-32 shrink-0 rounded-lg border bg-background px-2 text-sm font-semibold tracking-normal normal-case'
         >
           {VOLUME_SKINS.map((v) => (
             <option key={v} value={v}>
@@ -167,9 +166,9 @@ export function useVolumePad() {
             </option>
           ))}
         </select>
-      </span>
+      </>
     ) : undefined
-  return { ext, render, renderTitle, bare: ['volume'] }
+  return { ext, render, renderTools, bare: ['volume'] }
 }
 
 /** Число громкости: живое значение протяжки, пока оно есть; цвет — ручной или по уровню (как на капсуле) */

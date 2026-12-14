@@ -96,7 +96,7 @@ type Props = {
   /** высота ряда страницы (подогнана под экран в PadPage) */
   rowPx: number
   render: PadRender
-  renderTitle?: PadPageProps['renderTitle']
+  renderTools?: PadPageProps['renderTools']
   blockActions?: PadPageProps['blockActions']
   saving: boolean
   onSave: (p: ResolvedPad | null) => void
@@ -276,6 +276,42 @@ function ItemDialog({ item, pad, onChange, onClose }: { item: PadItemDef; pad: R
   )
 }
 
+const stop = { onPointerDown: (e: React.SyntheticEvent) => e.stopPropagation(), onMouseDown: (e: React.SyntheticEvent) => e.stopPropagation(), onTouchStart: (e: React.SyntheticEvent) => e.stopPropagation() }
+
+/** Название блока прямо в шапке правки: касание — поле ввода; Enter или уход с поля — сохранить; пусто — название по
+ *  умолчанию. Нажатие в поле не начинает перетаскивание блока (за шапку тащится только вне поля). */
+function TitleInput({ block, fallback, onRename }: { block: ResolvedBlock; fallback: string; onRename: (v: string) => void }) {
+  const [text, setText] = useState<string | null>(null)
+  const done = () => {
+    if (text === null) return
+    const v = text.trim() || fallback
+    setText(null)
+    if (v !== block.title) onRename(v)
+  }
+  return (
+    <input
+      value={text ?? block.title}
+      maxLength={40}
+      aria-label={`Название блока «${block.title}»`}
+      title='Коснитесь, чтобы переименовать; пусто — название по умолчанию'
+      data-block-title={block.id}
+      onFocus={(e) => (setText(block.title), e.currentTarget.select())}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={done}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') {
+          setText(null)
+          const el = e.currentTarget
+          requestAnimationFrame(() => el.blur())
+        }
+      }}
+      {...stop}
+      className='h-9 min-w-0 flex-1 cursor-text rounded-lg border border-dashed border-info/40 bg-transparent px-2 text-sm font-semibold outline-none hover:border-info focus:border-solid focus:border-ring focus:bg-background'
+    />
+  )
+}
+
 function NameDialog({ title, initial, onSave, onClose }: { title: string; initial: string; onSave: (v: string) => void; onClose: () => void }) {
   const [v, setV] = useState(initial)
   return (
@@ -386,9 +422,11 @@ function BlockMenu({ block, pad, def, extra, onChange, onRename }: { block: Reso
   )
 }
 
-export default function PadEditor({ def, pad, items, bp, width, rowPx, render, renderTitle, blockActions, saving, onSave, onDone }: Props) {
+export default function PadEditor({ def, pad, items, bp, width, rowPx, render, renderTools, blockActions, saving, onSave, onDone }: Props) {
   const [draft, setDraft] = useState(pad)
   const [dragging, setDragging] = useState<string | null>(null)
+  // откуда взяли элемент: блок, куда он переехал при перетаскивании (другой), подсвечивается как приёмник
+  const [dragFrom, setDragFrom] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [naming, setNaming] = useState<{ id: string | null } | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -423,6 +461,7 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
 
   const onDragStart = (e: DragStartEvent) => {
     setDragging(String(e.active.id))
+    setDragFrom(whereIs(draft, String(e.active.id)))
     buzz()
   }
   const onDragOver = (e: DragOverEvent) => {
@@ -485,14 +524,22 @@ export default function PadEditor({ def, pad, items, bp, width, rowPx, render, r
   const header = (b: ResolvedBlock, handle: boolean, extra?: React.ReactNode) => (
     <div className={cn('flex h-12 shrink-0 items-center gap-1 rounded-t-2xl bg-info/10 ps-2 select-none', handle && 'pad-drag cursor-grab touch-none active:cursor-grabbing')}>
       {handle && <GripVertical className='size-6 shrink-0 text-info' aria-hidden />}
-      <span className='min-w-0 flex-1 truncate text-sm font-semibold'>{renderTitle && !b.widget ? renderTitle(b) : b.title}</span>
+      <TitleInput block={b} fallback={def.blocks.find((x) => x.id === b.id)?.title ?? b.title} onRename={(v) => commit(renameBlock(draft, b.id, v))} />
+      {renderTools?.(b)}
       {extra}
       <BlockMenu block={b} pad={draft} def={def} extra={blockActions?.(b) ?? []} onChange={commit} onRename={() => setNaming({ id: b.id })} />
     </div>
   )
 
   const blockCard = (b: ResolvedBlock, handle: boolean, extra?: React.ReactNode) => (
-    <div data-edit-block={b.id} className='flex h-full flex-col overflow-hidden rounded-2xl border-2 border-dashed border-info/60 bg-card'>
+    <div
+      data-edit-block={b.id}
+      data-drop-target={dragging && b.id !== dragFrom && b.items.includes(dragging) ? '' : undefined}
+      className={cn(
+        'flex h-full flex-col overflow-hidden rounded-2xl border-2 border-dashed border-info/60 bg-card transition-shadow',
+        dragging && b.id !== dragFrom && b.items.includes(dragging) && 'border-solid border-info bg-info/10 ring-4 ring-info/50',
+      )}
+    >
       {header(b, handle, extra)}
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden p-2'>{blockBody(b)}</div>
     </div>
