@@ -4,8 +4,8 @@
   "project": "sftpgo",
   "image": "drakkan/sftpgo:latest",
   "danger": false,
-  "warning": "Обменник файлов (https://api.pulsdev.net/files/) будет недоступен 10–30 секунд; идущая загрузка гостя прервётся. Перед обновлением делается копия базы /opt/sftpgo/data.",
-  "rollback_warning": "Откат вернёт прежний образ SFTPGo. Копия базы (/opt/sftpgo/data) сохраняется, но автоматически не разворачивается.",
+  "warning": "Обменник файлов (https://api.pulsdev.net/files/) будет недоступен 10–30 секунд; идущая загрузка гостя прервётся. Перед обновлением контейнер коротко останавливается и делается копия базы /opt/sftpgo/data. Новая версия при первом запуске сама обновляет базу (2.8.0: из 2.7.x — поддерживается). Русский перевод веб-клиента пересобирается из нового образа автоматически.",
+  "rollback_warning": "Откат вернёт прежний образ SFTPGo И копию базы /opt/sftpgo/data на момент перед обновлением (после обновления база уже в новой схеме, прежняя версия на ней может не запуститься). Пользователи, ссылки и настройки, изменённые после обновления, будут потеряны; сами файлы гостей (/srv/exchange) не трогаются. Текущая база не удаляется, а откладывается рядом.",
   "health": {
     "checks": [
       { "type": "http", "url": "http://127.0.0.1:8080/healthz", "status": [200] },
@@ -19,7 +19,13 @@
   "backup_required": true,
   "backup_max_gb": 1,
   "backup_keep": 3,
-  "rollback_restore_backup": false,
+  "rollback_restore_backup": true,
   "require_mounts": ["/mnt/hdd1tb"],
-  "min_free_gb": 1
+  "min_free_gb": 1,
+  "locale_overlay": {
+    "src": "exchange/locale-ru.json",
+    "translations": "locale-ru.json",
+    "image_path": "/usr/share/sftpgo/static/locales/en/translation.json",
+    "out": "/opt/sftpgo/locales/en/translation.json"
+  }
 }

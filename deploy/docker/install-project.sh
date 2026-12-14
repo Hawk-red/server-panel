@@ -55,12 +55,25 @@ install -d -o root -g root -m 755 "$CONF/docker" "$CONF/docker/$NAME"
 install -o root -g root -m 644 "$SRC" "$CONF/docker/$NAME/compose.yaml"
 SHA=$(sha256sum "$CONF/docker/$NAME/compose.yaml" | cut -d' ' -f1)
 echo "   $CONF/docker/$NAME/compose.yaml  sha256=$SHA"
+# Перевод поверх файла образа (locale_overlay, SFTPGo): root-копия строк рядом с compose, хэш — в белый список.
+# После правки deploy/exchange/locale-ru.json установку надо повторить (помощник откажется от файла с другим хэшем).
+LO_SRC=$(python3 -I -c 'import json,sys; print((json.load(open(sys.argv[1])).get("locale_overlay") or {}).get("src", ""))' "$META")
+LO_SHA=""
+if [[ -n "$LO_SRC" ]]; then
+  LO_NAME=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["locale_overlay"]["translations"])' "$META")
+  [[ "$LO_NAME" =~ ^[A-Za-z0-9_.-]+$ && -f "$DIR/../$LO_SRC" ]] || { echo "locale_overlay: нет файла $DIR/../$LO_SRC или недопустимое имя" >&2; exit 1; }
+  install -o root -g root -m 644 "$DIR/../$LO_SRC" "$CONF/docker/$NAME/$LO_NAME"
+  LO_SHA=$(sha256sum "$CONF/docker/$NAME/$LO_NAME" | cut -d' ' -f1)
+  echo "   $CONF/docker/$NAME/$LO_NAME  sha256=$LO_SHA (перевод)"
+fi
 
 echo "== 4. Запись в белый список"
-python3 -I - "$PROJECTS" "$META" "$NAME" "$SHA" <<'PY'
+python3 -I - "$PROJECTS" "$META" "$NAME" "$SHA" "$LO_SHA" <<'PY'
 import json, os, sys
-p, meta, name, sha = sys.argv[1:5]
+p, meta, name, sha, lo_sha = sys.argv[1:6]
 d = json.load(open(p)); m = json.load(open(meta)); m["sha256"] = sha
+if m.get("locale_overlay"):
+    m["locale_overlay"].pop("src", None); m["locale_overlay"]["sha256"] = lo_sha
 d.setdefault("projects", {})[name] = m
 open(p + ".tmp", "w").write(json.dumps(d, ensure_ascii=False, indent=1) + "\n")
 os.chmod(p + ".tmp", 0o644); os.replace(p + ".tmp", p)

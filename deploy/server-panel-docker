@@ -13,6 +13,7 @@
   3. pull     — docker compose pull <сервис> (контейнер ещё работает)
   4. recreate — docker compose up -d --no-deps --pull never <сервис> (БЕЗ down, -v и --remove-orphans);
                 контейнер, созданный через `docker run`, переименовывается и останавливается, а после успеха удаляется
+     (для проектов с locale_overlay — перед пересозданием перевод собирается из НОВОГО образа, при откате — из прежнего)
   5. health   — контейнер работает, не перезапускается, healthcheck/HTTP/TCP/DNS-проверки держатся N секунд подряд
   при провале — автооткат на сохранённый образ (шаг rollback) и повторная проверка.
 rollback возвращает метку :latest на сохранённый образ и пересоздаёт контейнер так же (без pull).
@@ -538,6 +539,102 @@ def check_compose_matches(job, p, name):
     job.log("compose-файл проверен: хэш, имя контейнера и образ совпадают с белым списком")
 
 
+# ---------- перевод поверх файла образа (locale_overlay, SFTPGo) ----------
+# Обменник монтирует свой translation.json поверх английского файла образа: английский из ТЕКУЩЕГО образа + наши строки.
+# После смены образа файл надо пересобрать из нового образа (иначе новые строки показались бы именами ключей), при откате —
+# из прежнего. Делает это сам помощник (root), без внешних скриптов: строки — из root-копии в каталоге проекта (хэш в белом
+# списке), запись — в существующий файл через цепочку openat без символических ссылок, в каталог root без записи для других.
+# Ошибка здесь не останавливает обновление: остаётся прежний перевод, в журнале — предупреждение.
+LOCALE_MAX = 8 * 1024 * 1024
+
+
+def _open_out(path):
+    """Открыть существующий файл на запись: без символических ссылок на всём пути, каталог файла — root без записи для других."""
+    parts = [x for x in path.split("/") if x]
+    if not path.startswith("/") or not parts or any(x in (".", "..") for x in parts):
+        raise Fail(f"недопустимый путь {path}")
+    fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for comp in parts[:-1]:
+            nfd = os.open(comp, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nfd
+        st = os.fstat(fd)
+        if st.st_uid != OWNER or st.st_mode & 0o022:
+            raise Fail(f"каталог {os.path.dirname(path)}: владелец не root или доступен на запись другим")
+        out = os.open(parts[-1], os.O_WRONLY | os.O_NOFOLLOW, dir_fd=fd)
+    finally:
+        os.close(fd)
+    st = os.fstat(out)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != OWNER or st.st_nlink != 1:
+        os.close(out)
+        raise Fail(f"{path}: не обычный файл root")
+    return out
+
+
+def overlay_merge(base, tr):
+    """Строки tr (ключи через точку) поверх base — только там, где в base есть строка. Возвращает (применено, устаревшие)."""
+    applied, stale = 0, []
+    for key, text in tr.items():
+        if key.startswith("_") or not isinstance(text, str):
+            continue
+        node = base
+        parts = key.split(".")
+        for x in parts[:-1]:
+            node = node.get(x) if isinstance(node, dict) else None
+            if node is None:
+                break
+        if isinstance(node, dict) and isinstance(node.get(parts[-1]), str):
+            node[parts[-1]] = text
+            applied += 1
+        else:
+            stale.append(key)
+    return applied, stale
+
+
+def locale_overlay(job, p, image_id, write=True):
+    lo = p.get("locale_overlay")
+    if not lo:
+        return True
+    try:
+        src = f"{p['_dir']}/{lo['translations']}"
+        if "/" in lo["translations"]:
+            raise Fail("translations — только имя файла в каталоге проекта")
+        check_secure(src, "файл перевода")
+        with open(src, "rb") as f:
+            raw = f.read()
+        if hashlib.sha256(raw).hexdigest() != lo.get("sha256"):
+            raise Fail("файл перевода не совпадает с хэшем из белого списка")
+        tr = json.loads(raw.decode("utf8"))
+        try:
+            r = subprocess.run([DOCKER, "run", "--rm", "--network", "none", "--entrypoint", "cat", image_id, lo["image_path"]],
+                               capture_output=True, timeout=120, env=docker_env())
+        except subprocess.TimeoutExpired:
+            raise Fail("таймаут чтения файла из образа")
+        if r.returncode != 0 or len(r.stdout) > LOCALE_MAX:
+            raise Fail("не удалось прочитать файл из образа: " + r.stderr.decode("utf8", "replace").strip()[-200:])
+        base = json.loads(r.stdout.decode("utf8"))
+        if not isinstance(base, dict) or not isinstance(tr, dict):
+            raise Fail("перевод: ожидался JSON-объект")
+        applied, stale = overlay_merge(base, tr)
+        data = json.dumps(base, ensure_ascii=False, indent=2).encode("utf8")
+        if len(data) > LOCALE_MAX:
+            raise Fail("перевод слишком большой")
+        if write:
+            fd = _open_out(lo["out"])
+            try:
+                os.ftruncate(fd, 0)
+                os.write(fd, data)
+            finally:
+                os.close(fd)
+        job.log(f"перевод {'собран' if write else 'проверен (dry-run)'} из образа {image_id[7:19]}: переведено {applied} строк, "
+                f"нет в этой версии {len(stale)}" + (f" ({', '.join(stale[:5])}…)" if stale else ""))
+        return True
+    except (Fail, OSError, ValueError, KeyError, UnicodeDecodeError) as e:
+        job.log(f"ВНИМАНИЕ: перевод не обновлён ({e}) — остаётся прежний файл; пересобрать: deploy/exchange/build-locale.py")
+        return False
+
+
 # ---------- пересоздание ----------
 def recreate(job, p, name, force=False):
     """compose up -d --no-deps --pull never <сервис>. Для контейнера, созданного не через этот compose, — с переименованием."""
@@ -709,6 +806,7 @@ def do_update(job, p, name):
                 cap = int(float(p.get("backup_max_gb", 2)) * 1024**3)
                 sz = tree_size(real, cap)
                 job.log(f"каталог копии {src}: " + (f"больше {cap / 1024**3:.0f} ГБ — {'обновление будет отклонено' if p.get('backup_required') else 'копия будет пропущена'}" if sz > cap else f"{sz / 1e6:.0f} МБ, свободно {shutil.disk_usage(BACKUPS if os.path.isdir(BACKUPS) else '/').free / 1e9:.0f} ГБ"))
+        locale_overlay(job, p, old["id"], write=False)
         job.step("recreate", "skipped", "dry-run: выполнил бы docker compose up -d --no-deps")
         ok = health_wait(job, p, dry=True)
         job.step("health", "ok" if ok else "error", "dry-run: пробный проход текущего контейнера")
@@ -751,6 +849,7 @@ def do_update(job, p, name):
         job.finish("ok", "уже актуально: образ не изменился")
         return
     job.log(f"загружено: {ver_str(new)} ({new['id'][7:19]})")
+    locale_overlay(job, p, new["id"])
     job.step("pull", "ok", f"{ver_str(old)} → {ver_str(new)}")
 
     # 3б. снимок данных при остановленном контейнере (для баз: копия «на лету» может оказаться несогласованной)
@@ -763,6 +862,7 @@ def do_update(job, p, name):
             bdir = backup_paths(job, p, name, ts, strict=True)
         except Fail:
             job.log("снимок не сделан — запускаю контейнер обратно на прежнем образе")
+            locale_overlay(job, p, old["id"])
             run_logged(job, [DOCKER, "start", name], timeout=60)
             run([DOCKER, "rmi", rb_tag])
             raise
@@ -788,6 +888,7 @@ def do_update(job, p, name):
                 s["detail"] = str(e)
         job.save()
         if e.restored:
+            locale_overlay(job, p, old["id"])
             save_state(name, {"lastJob": job.id, "lastStatus": "rolledback"})
             run([DOCKER, "rmi", rb_tag])
             job.finish("rolledback", "не удалось создать новый контейнер, прежний восстановлен и запущен", str(e))
@@ -817,6 +918,7 @@ def auto_rollback(job, p, name, old, rb_tag, old_name, reason, bdir=None):
             job.log("откат = образ + снимок данных: останавливаю контейнер и возвращаю снимок")
             run_logged(job, [DOCKER, "stop", "-t", "60", name], timeout=150)
             restore_backup(job, p, bdir, time.strftime("%Y%m%d-%H%M%S"))
+        locale_overlay(job, p, old["id"])
         recreate_rollback_from_new(job, p, name, old_name)
         if health_wait(job, p):
             if dinspect(old_name):
@@ -907,6 +1009,7 @@ def do_rollback(job, p, name):
             run_logged(job, [DOCKER, "start", name], timeout=60)
             raise
         job.step("restore", "ok")
+    locale_overlay(job, p, rid)
     job.step("recreate", "running")
     recreate_rollback_from_new(job, p, name, f"{name}.sp-old")
     job.step("recreate", "ok")
