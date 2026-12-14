@@ -81,7 +81,9 @@ export type PadBlockDef = {
   stretch?: boolean
 }
 /** narrow — порядок блоков на узком экране по умолчанию (иначе — порядок чтения широкой раскладки) */
-export type PadDef = { page: string; blocks: PadBlockDef[]; items: PadItemDef[]; hidden?: string[]; narrow?: string[] }
+/** migrate — поправка СТАРОГО сохранённого перед показом (страница переделала блоки): на сервер не пишется, пока владелец
+ *  сам что-то не изменит; должна быть чистой и ничего не делать с уже новым сохранённым */
+export type PadDef = { page: string; blocks: PadBlockDef[]; items: PadItemDef[]; hidden?: string[]; narrow?: string[]; migrate?: (saved: PadSaved) => PadSaved }
 
 export type ResolvedBlock = PadBlock & { widget: boolean; custom: boolean; square?: boolean; stretch?: boolean }
 export type ResolvedPad = {
@@ -178,7 +180,8 @@ function defaultBlocks(def: PadDef): ResolvedBlock[] {
 }
 
 /** Итоговая раскладка страницы: описание по умолчанию + сохранённое владельцем */
-export function resolvePad(def: PadDef, saved: PadSaved | null | undefined): ResolvedPad {
+export function resolvePad(def: PadDef, savedIn: PadSaved | null | undefined): ResolvedPad {
+  const saved = savedIn && def.migrate ? def.migrate(savedIn) : savedIn
   const items = new Map(def.items.map((i) => [i.id, i]))
   const defBlocks = new Map(def.blocks.map((b) => [b.id, b]))
   const gone = (saved?.gone ?? []).filter((id) => defBlocks.has(id) && !defBlocks.get(id)?.widget)
