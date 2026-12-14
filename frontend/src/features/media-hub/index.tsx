@@ -6,7 +6,7 @@ import { UgoosTab } from '@/features/ugoos'
 import { UniversalTab } from '@/features/universal'
 import { DeyeTab } from '@/features/universal/deye-tab'
 import { TowerTab } from '@/features/universal/tower-tab'
-import { MEDIA_TAB_TITLES, parseMediaTab, type MediaTab } from '@/lib/media-tabs'
+import { parseMediaTab, type MediaTab } from '@/lib/media-tabs'
 import { RECEIVER_LAYOUT_PAGE } from '@/lib/receiver-layout'
 
 // Порядок блоков, который меняется кнопкой «Изменить порядок» (она в группе «Пульт» бокового меню): у UNIVERSAL — карточки
@@ -29,7 +29,7 @@ export function MediaHubPage({ tab: raw }: { tab?: string }) {
   const tab = parseMediaTab(raw)
   const Tab = TABS[tab]
   return (
-    <Page bare barTitle={`Пульт · ${MEDIA_TAB_TITLES[tab]}`} layoutPage={LAYOUT_PAGE[tab]}>
+    <Page bare layoutPage={LAYOUT_PAGE[tab]}>
       <Tab key={tab} />
     </Page>
   )

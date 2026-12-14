@@ -1,10 +1,12 @@
-import { Link } from '@tanstack/react-router'
+// Выбор вида (Авто / Телефон / Планшет) и переход в ТВ-версию — раздел «Вид» в «Оформлении» (config-drawer.tsx).
+// Раньше — ряд кнопок в шапке страницы; шапку убрали (2026-12-14). Режим хранится на устройстве (lib/view-mode.ts),
+// «Авто» выбирает вид по ширине экрана.
+import { Link, useLocation } from '@tanstack/react-router'
 import { Monitor, Smartphone, Tablet, Tv } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { type ViewMode, useViewMode } from '@/lib/view-mode'
-import { HeaderIconButton } from '@/components/layout/header-icon-button'
-import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { isTvSection } from '@/features/tv/sections'
+import { sidebarData } from '@/components/layout/data/sidebar-data'
 
 const OPTIONS: { mode: ViewMode; label: string; icon: React.ElementType }[] = [
   { mode: 'auto', label: 'Авто', icon: Monitor },
@@ -12,65 +14,56 @@ const OPTIONS: { mode: ViewMode; label: string; icon: React.ElementType }[] = [
   { mode: 'tablet', label: 'Планшет', icon: Tablet },
 ]
 
-const MEDIA_OPTIONS = OPTIONS.filter((o) => o.mode === 'phone' || o.mode === 'tablet')
-
-/** Вертикальное меню режима отображения (для dropdown в телефоне) */
-export function ViewModeItems({ tvLink }: { tvLink: { to: string; params?: Record<string, string> } }) {
-  const { mode, setMode } = useViewMode()
-  return (
-    <>
-      <DropdownMenuLabel className='text-xs text-muted-foreground'>Режим отображения</DropdownMenuLabel>
-      {OPTIONS.map((o) => (
-        <DropdownMenuItem key={o.mode} onClick={() => setMode(o.mode)} className='flex justify-end px-2'>
-          <o.icon className={cn('size-4', mode === o.mode && 'text-primary')} />
-        </DropdownMenuItem>
-      ))}
-      <DropdownMenuSeparator />
-      <Link to={tvLink.to} params={tvLink.params}>
-        <DropdownMenuItem className='flex justify-end px-2'>
-          <Tv className='size-4' />
-        </DropdownMenuItem>
-      </Link>
-    </>
-  )
+/** ТВ-версия текущего раздела: своя (/tv/<раздел>), у остальных — общий /tv */
+function useTvLink(): { to: string; params?: Record<string, string> } {
+  const { pathname } = useLocation()
+  for (const g of sidebarData.navGroups)
+    for (const item of g.items) {
+      const url = String(item.url ?? '')
+      if (!url || url === '/' || !(pathname === url || pathname.startsWith(url + '/'))) continue
+      const slug = url.replace(/^\//, '')
+      if (isTvSection(slug)) return { to: '/tv/$section', params: { section: slug } }
+    }
+  return { to: '/tv' }
 }
 
-/** Горизонтальные кнопки режима отображения (для шапки на всех устройствах). media — компактный вид для «Пультa»: без «Авто» и «ТВ» */
-export function ViewModeBar({ tvLink, media }: { tvLink: { to: string; params?: Record<string, string> }; media?: boolean }) {
-  const { mode, setMode } = useViewMode()
-  const opts = media ? MEDIA_OPTIONS : OPTIONS
+export function ViewModeConfig({ onNavigate }: { onNavigate?: () => void }) {
+  const { mode, setMode, view } = useViewMode()
+  const tv = useTvLink()
+  const now = view === 'phone' ? 'телефон' : view === 'tablet' ? 'планшет' : 'компьютер'
   return (
-    <>
-      {opts.map((o) => (
-        <HeaderIconButton key={o.mode} active={mode === o.mode} aria-label={o.label} aria-pressed={mode === o.mode} onClick={() => setMode(o.mode)}>
-          <o.icon className='size-5 sm:size-6' />
-        </HeaderIconButton>
-      ))}
-      {!media && (
-        <Link to={tvLink.to} params={tvLink.params}>
-          <HeaderIconButton aria-label='Режим ТВ'>
-            <Tv className='size-5 sm:size-6' />
-          </HeaderIconButton>
+    <div data-view-config>
+      <div className='mb-2 text-sm font-semibold text-muted-foreground'>Вид</div>
+      <div className='grid grid-cols-4 gap-2' role='radiogroup' aria-label='Вид страниц'>
+        {OPTIONS.map((o) => (
+          <button
+            key={o.mode}
+            type='button'
+            role='radio'
+            aria-checked={mode === o.mode}
+            onClick={() => setMode(o.mode)}
+            className={cn(
+              'flex flex-col items-center gap-1 rounded-lg border py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              mode === o.mode ? 'border-primary bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-muted'
+            )}
+          >
+            <o.icon className='size-5' aria-hidden />
+            {o.label}
+          </button>
+        ))}
+        <Link
+          to={tv.to}
+          params={tv.params as never}
+          onClick={onNavigate}
+          className='flex flex-col items-center gap-1 rounded-lg border py-2 text-xs text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring'
+        >
+          <Tv className='size-5' aria-hidden />
+          ТВ
         </Link>
-      )}
-    </>
-  )
-}
-
-// Единый переключатель режима отображения (на месте прежней кнопки «Режим ТВ»)
-export function ViewModeSwitch({ tvLink }: { tvLink: { to: string; params?: Record<string, string> } }) {
-  const { mode } = useViewMode()
-  const current = OPTIONS.find((o) => o.mode === mode) ?? OPTIONS[0]
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button variant='outline' size='sm' aria-label='Режим отображения'>
-          <current.icon /> Вид: {current.label}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align='end'>
-        <ViewModeItems tvLink={tvLink} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </div>
+      <p className='mt-1.5 text-xs text-muted-foreground'>
+        {mode === 'auto' ? `Авто — по ширине экрана, сейчас ${now}.` : 'Выбрано вручную на этом устройстве.'} ТВ — отдельная версия для телевизора.
+      </p>
+    </div>
   )
 }

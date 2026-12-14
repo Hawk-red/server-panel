@@ -5,6 +5,8 @@ import { LayoutProvider } from '@/context/layout-provider'
 import { SearchProvider } from '@/context/search-provider'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { AppSidebar } from '@/components/layout/app-sidebar'
+import { MobileMenuButton } from '@/components/layout/mobile-menu-button'
+import { PageToolsProvider } from '@/components/layout/page-tools'
 import { SkipToMain } from '@/components/skip-to-main'
 
 type AuthenticatedLayoutProps = {
@@ -17,12 +19,18 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
     <SearchProvider>
       <LayoutProvider>
         <SidebarProvider defaultOpen={defaultOpen}>
+          <PageToolsProvider>
           <SkipToMain />
           <AppSidebar />
+          {/* шапки нет: на телефоне меню открывает плавающая кнопка (и свайп от края) */}
+          <MobileMenuButton />
           <SidebarInset
             className={cn(
               // Set content container, so we can use container queries
               '@container/content',
+
+              // шапки нет — отступ под вырез/строку состояния iOS берёт сам контейнер (обычно 0)
+              'pt-[env(safe-area-inset-top)]',
 
               // If layout is fixed, set the height
               // to 100svh to prevent overflow
@@ -35,6 +43,7 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
           >
             {children ?? <Outlet />}
           </SidebarInset>
+          </PageToolsProvider>
         </SidebarProvider>
       </LayoutProvider>
     </SearchProvider>

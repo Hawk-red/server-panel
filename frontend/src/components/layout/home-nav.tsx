@@ -60,8 +60,6 @@ import { buzz } from '@/features/receiver/use-hold'
 import { sidebarData } from './data/sidebar-data'
 import type { NavLink } from './types'
 
-/** Место внизу меню под кнопку «Изменить порядок» страниц без шапки (Page bare переносит её сюда порталом) */
-export const PAGE_TOOLS_SLOT = 'sidebar-page-tools'
 const LONG_PRESS_MS = 550
 
 type Tile = { id: string; title: string; short: string; url: string; search?: Record<string, string>; icon: React.ElementType; from: string; to: string }

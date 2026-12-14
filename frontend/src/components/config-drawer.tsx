@@ -1,4 +1,4 @@
-import { type SVGProps } from 'react'
+import { type SVGProps, useState } from 'react'
 import { Root as Radio, Item } from '@radix-ui/react-radio-group'
 import { CircleCheck, RotateCcw, Settings } from 'lucide-react'
 import { IconDir } from '@/assets/custom/icon-dir'
@@ -27,6 +27,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { SidebarMenuButton, useSidebar } from './ui/sidebar'
+import { ViewModeConfig } from './view-mode-switch'
 
 /** Настройки оформления. sidebar — пункт внизу бокового меню (под пользователем) вместо кнопки в шапке */
 export function ConfigDrawer({ sidebar = false }: { sidebar?: boolean } = {}) {
@@ -34,6 +35,7 @@ export function ConfigDrawer({ sidebar = false }: { sidebar?: boolean } = {}) {
   const { resetDir } = useDirection()
   const { resetTheme } = useTheme()
   const { resetLayout } = useLayout()
+  const [open, setOpenSheet] = useState(false)
 
   const handleReset = () => {
     setOpen(true)
@@ -43,7 +45,7 @@ export function ConfigDrawer({ sidebar = false }: { sidebar?: boolean } = {}) {
   }
 
   return (
-    <Sheet>
+    <Sheet open={open} onOpenChange={setOpenSheet}>
       <SheetTrigger asChild>
         {sidebar ? (
           <SidebarMenuButton tooltip='Оформление'>
@@ -60,10 +62,12 @@ export function ConfigDrawer({ sidebar = false }: { sidebar?: boolean } = {}) {
         <SheetHeader className='pb-0 text-start'>
           <SheetTitle>Оформление</SheetTitle>
           <SheetDescription>
-            Тема, вид боковой панели и раскладка страницы.
+            Вид страниц, тема, боковая панель и раскладка.
           </SheetDescription>
         </SheetHeader>
         <div className='space-y-6 overflow-y-auto px-4'>
+          {/* бывший ряд кнопок в шапке страницы */}
+          <ViewModeConfig onNavigate={() => setOpenSheet(false)} />
           <ThemeConfig />
           <SidebarConfig />
           <LayoutConfig />
