@@ -41,14 +41,18 @@ export const inputItemId = (code: string) => `in.${slug(code)}`
 export const modeItemId = (cmd: string) => `ms.${slug(cmd.slice(2))}`
 
 // Места на широком экране (12 колонок, 21 ряд — высота iPad 11″ без прокрутки)
+// Раскладка по умолчанию под iPad Pro 11″ (1194×834): входы и режимы — крупно сверху, «Тонкая настройка» — компактно
+// снизу. Широкий экран (меню панели свёрнуто, 12 колонок): входы | режимы во всю оставшуюся ширину, ниже — меню над быстрым
+// выбором, тонкая настройка, звук; средний (меню панели открыто, 8 колонок — только размеры, места по порядку):
+// входы | режимы, ниже меню | тонкая настройка, затем быстрый выбор | звук. Блоки stretch — плитки растут под высоту блока. Сохранённую раскладку владельца это не меняет — новая видна после «Сбросить страницу».
 export const MARANTZ_BLOCKS: PadBlockDef[] = [
-  { id: 'inputs', title: 'Входы', cols: 2, cell: 48, wide: { x: 0, y: 0, w: 3, h: 11 }, mid: { w: 3, h: 11 } },
-  { id: 'modes', title: 'Режим звука', cols: 4, cell: 42, wide: { x: 3, y: 0, w: 5, h: 6 }, mid: { w: 5, h: 6 } },
-  { id: 'modes2', title: 'Другие режимы', cols: 5, cell: 40, wide: { x: 3, y: 6, w: 5, h: 5 }, mid: { w: 5, h: 5 } },
-  { id: 'nav', title: 'Меню', cols: 5, cell: 44, wide: { x: 8, y: 0, w: 4, h: 7 }, mid: { w: 4, h: 7 } },
-  { id: 'quick', title: 'Быстрый выбор', cols: 3, cell: 56, wide: { x: 8, y: 7, w: 4, h: 4 }, mid: { w: 4, h: 4 } },
-  { id: 'sound', title: 'Звук', cols: 2, cell: 52, wide: { x: 0, y: 11, w: 3, h: 6 }, mid: { w: 4, h: 4 } },
-  { id: 'fine', title: 'Тонкая настройка', cols: 2, cell: 48, wide: { x: 3, y: 11, w: 9, h: 10 }, mid: { w: 8, h: 9 } },
+  { id: 'inputs', title: 'Входы', cols: 2, cell: 48, stretch: true, wide: { x: 0, y: 0, w: 3, h: 11 }, mid: { w: 3, h: 12 } },
+  { id: 'modes', title: 'Режим звука', cols: 4, cell: 42, stretch: true, wide: { x: 3, y: 0, w: 9, h: 6 }, mid: { w: 5, h: 7 } },
+  { id: 'modes2', title: 'Другие режимы', cols: 5, cell: 40, stretch: true, wide: { x: 3, y: 6, w: 9, h: 5 }, mid: { w: 5, h: 5 } },
+  { id: 'nav', title: 'Меню', cols: 5, cell: 44, wide: { x: 0, y: 11, w: 4, h: 7 }, mid: { w: 3, h: 8 } },
+  { id: 'fine', title: 'Тонкая настройка', cols: 2, cell: 48, stretch: true, wide: { x: 4, y: 11, w: 5, h: 10 }, mid: { w: 5, h: 8 } },
+  { id: 'quick', title: 'Быстрый выбор', cols: 3, cell: 56, stretch: true, wide: { x: 0, y: 18, w: 4, h: 3 }, mid: { w: 3, h: 5 } },
+  { id: 'sound', title: 'Звук', cols: 2, cell: 52, stretch: true, wide: { x: 9, y: 11, w: 3, h: 10 }, mid: { w: 5, h: 5 } },
 ]
 
 /** Описание страницы: входы — из живого списка ресивера, остальное — постоянное */
