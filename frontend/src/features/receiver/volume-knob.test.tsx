@@ -60,7 +60,7 @@ describe('регулятор громкости: рендер', () => {
     assert.equal(count(h, /data-fill/g), 1)
     // заливка — слой на всю капсулу, уровень задаёт сдвиг transform (не height: следы края в Safari), форма — clip-path
     assert.match(h, /data-fill[^>]*data-level="0\.867"/)
-    assert.match(h, /data-fill[^>]*transform:translate3d\(0, 13\.3\d*%, 0\)/)
+    assert.match(h, /data-fill[^>]*transform:scaleY\(0\.8667\);transform-origin:50% 100%/)
     assert.doesNotMatch(h, /data-fill[^>]*height:/)
     assert.match(h, /clip-path:inset\(0 round 9999px\)/)
     assert.doesNotMatch(h.slice(h.indexOf('capsule-pill') - 200, h.indexOf('capsule-pill')), /overflow-hidden/)
@@ -130,7 +130,7 @@ describe('регулятор громкости: рендер', () => {
     assert.equal(count(knob, /data-mark="on"/g), 29) // горит вся дуга
     assert.match(knob, /rotate\(135(\.\d+)?deg\)/) // стрелка в конце дуги
     assert.match(html({ st: top, skin: 'mixer' }), /data-fill[^>]*height:100%/)
-    assert.match(html({ st: top, skin: 'capsule' }), /data-fill[^>]*data-level="1"[^>]*translate3d\(0, 0%, 0\)/)
+    assert.match(html({ st: top, skin: 'capsule' }), /data-fill[^>]*data-level="1"[^>]*scaleY\(1\)/)
     // почти у потолка — дуга уже почти вся
     assert.ok(count(html({ st: VOLUME_HIGH, skin: 'knob' }), /data-mark="on"/g) >= 28)
   })

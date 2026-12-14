@@ -192,8 +192,10 @@ export function CapsuleSkin(p: SkinProps) {
   // БАГ (iPad Safari): при быстрой протяжке над заливкой оставались тонкие горизонтальные полосы — следы верхнего края.
   // Причина — перерисовка WebKit: заливка меняла height (в %, с дробными пикселями) внутри overflow:hidden + border-radius,
   // и при частой смене размера обрезанный по скруглению слой перерисовывался не целиком. Теперь заливка — постоянный
-  // слой на всю высоту капсулы, его только сдвигают transform (без перерисовки, на GPU), сдвиг округлён к пикселю
-  // экрана; форму капсулы режет clip-path на контейнере (isolation + свой слой), а не overflow:hidden. Вид тот же.
+  // слой на всю высоту капсулы, его только масштабируют по высоте от низа transform: scaleY (без перерисовки, на GPU),
+  // верхний край округлён к пикселю экрана; форму капсулы режет clip-path на контейнере (isolation + свой слой), а не
+  // overflow:hidden. Вид тот же. Не сдвиг translateY: сдвинутый вниз слой clip-path прячет, но он расширял область
+  // прокрутки страницы (на телефоне VOLUME прокручивалась на 40–50 px) — масштаб из капсулы не выходит.
   const pillRef = useRef<HTMLDivElement>(null)
   const [pillH, setPillH] = useState(0)
   useLayoutEffect(() => {
@@ -206,7 +208,7 @@ export function CapsuleSkin(p: SkinProps) {
     return () => ro.disconnect()
   }, [])
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
-  const shift = pillH > 0 ? `${Math.round((1 - frac) * pillH * dpr) / dpr}px` : `${(1 - frac) * 100}%`
+  const scale = pillH > 0 ? Math.round(frac * pillH * dpr) / dpr / pillH : frac
   return (
     // flex+justify вместо mx-auto/w-full на самой пилюле: ширину пилюли больше не тянет на всю ширину
     // контейнера (в широкой карточке «Громкость» это ломало форму в овал-кляксу) — вместо этого ширина считается
@@ -232,7 +234,7 @@ export function CapsuleSkin(p: SkinProps) {
           data-fill
           data-level={Math.round(frac * 1000) / 1000}
           className='absolute inset-0'
-          style={{ transform: `translate3d(0, ${shift}, 0)`, willChange: 'transform', backfaceVisibility: 'hidden', background: accent, opacity: p.disabled ? 0.35 : 1 }}
+          style={{ transform: `scaleY(${Math.round(scale * 1e4) / 1e4})`, transformOrigin: '50% 100%', willChange: 'transform', backfaceVisibility: 'hidden', background: accent, opacity: p.disabled ? 0.35 : 1 }}
         />
         {/* бейдж-число в углу — как временный HUD iOS, только пока палец на регуляторе (compact/узкий столбец) */}
         {p.active && !p.disabled && !p.fill && (
