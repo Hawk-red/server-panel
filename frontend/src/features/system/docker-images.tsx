@@ -362,7 +362,8 @@ export function DockerImages({ docker, hidden, collapsed, onToggle, onHide }: { 
                     <span className='font-medium'>{d.container}</span>
                     {!d.managed && (
                       <Badge variant='outline' className='text-[10px] font-normal text-muted-foreground' title={d.recreateBlock ?? undefined}>
-                        Нельзя пересоздать{d.composeProject ? '' : ' (нет compose)'}
+                        {/* compose есть — контейнер просто не подключён к помощнику (deploy/docker/install-project.sh <имя>) */}
+                        {d.composeProject ? 'Не подключён к панели' : 'Нельзя пересоздать (нет compose)'}
                       </Badge>
                     )}
                   </div>

@@ -337,7 +337,7 @@ async function liveFor(container: string, c: Cached): Promise<DockerLive> {
   const managed = await managedInfo(container)
   const lock = await lockFor(container)
   const note = container === 'qbittorrent' ? 'обновление — только после завершения закачек' : null
-  const blockReason = c.composeProject ? 'compose-файл есть, но к панели не подключён' : 'нет compose-файла (контейнер создан через docker run)'
+  const blockReason = c.composeProject ? `compose-файл есть, но к панели не подключён: sudo /opt/server-panel/deploy/docker/install-project.sh ${container}` : 'нет compose-файла (контейнер создан через docker run)'
   return {
     managed: managed.managed,
     recreateBlock: managed.managed ? null : blockReason,
