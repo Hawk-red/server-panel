@@ -6,7 +6,7 @@
 // необязательное — ниже,
 // ненужное — в «Скрытых» (MUTE: есть на капсуле; M.C. STEREO и PURE DIRECT). Правила — по команде, а не по id плитки,
 // чтобы работать и на собственном наборе владельца.
-import type { PadBlockDef, PadDef, PadItemDef, PadSize } from '@/lib/pad'
+import type { PadBlockDef, PadDef, PadGridItem, PadItemDef, PadSaved, PadSize } from '@/lib/pad'
 import { UNI_COLUMNS, type UniButtonView, type UniColumn, type UniData } from '@/lib/universal-pad'
 
 export const UNIVERSAL_PAD_PAGE = 'universal'
@@ -48,14 +48,16 @@ const RX_RULES: Record<string, Rule> = {
 }
 const ruleOf = (column: UniColumn, b: { command: string }): Rule | undefined => (column === 'tv' ? TV_RULES[b.command] : column === 'receiver' ? RX_RULES[b.command] : undefined)
 
-// Места на широком экране (12 колонок; высота ряда подгоняется под окно, 21 ряд = вся высота): слева столбцы плиток
-// по 3 квадрата в ряд (TV и Выключатели, MARANTZ и LED), справа капсула громкости на всю высоту
+// Места на широком экране (12 колонок; высота ряда подгоняется под окно, 21 ряд = вся высота), раскладка 2026-12-14:
+// вверху TV и MARANTZ рядом (ниже прежнего: автоподбор даёт 4 квадрата в ряд — TV 4+3, MARANTZ 4+4, без пустых рядов),
+// под ними на ширину двух колонок — «Выключатели» одной полосой (4 плитки в ряд, вытянуты по ширине — не квадраты),
+// ниже — единый блок LED (led-pad.tsx), справа капсула громкости на всю высоту
 export const UNI_BLOCKS: PadBlockDef[] = [
-  { id: 'tv', title: 'TV', cols: 3, cell: 96, square: true, wide: { x: 0, y: 0, w: 4, h: 10 }, mid: { w: 4, h: 10 } },
-  { id: 'rx', title: 'MARANTZ', cols: 3, cell: 96, square: true, wide: { x: 4, y: 0, w: 4, h: 10 }, mid: { w: 4, h: 10 } },
-  { id: 'sw', title: 'Выключатели', cols: 3, cell: 96, square: true, wide: { x: 0, y: 10, w: 4, h: 7 }, mid: { w: 4, h: 7 } },
-  { id: 'volume', title: 'Громкость', cols: 1, cell: 48, wide: { x: 8, y: 0, w: 4, h: 21 }, mid: { w: 4, h: 16 }, widget: true },
+  { id: 'tv', title: 'TV', cols: 4, cell: 96, square: true, wide: { x: 0, y: 0, w: 4, h: 6 }, mid: { w: 4, h: 6 } },
+  { id: 'rx', title: 'MARANTZ', cols: 4, cell: 96, square: true, wide: { x: 4, y: 0, w: 4, h: 6 }, mid: { w: 4, h: 6 } },
+  { id: 'sw', title: 'Выключатели', cols: 4, cell: 96, wide: { x: 0, y: 6, w: 8, h: 4 }, mid: { w: 8, h: 4 } },
 ]
+const VOLUME_BLOCK: PadBlockDef = { id: 'volume', title: 'Громкость', cols: 1, cell: 48, wide: { x: 8, y: 0, w: 4, h: 21 }, mid: { w: 4, h: 26 }, widget: true }
 
 /** Описание страницы по живому набору плиток (новые плитки встают в свой блок) + блоки расширений */
 export function universalDef(data: UniData | undefined, ext: UniPadExt[] = []): PadDef {
@@ -78,7 +80,30 @@ export function universalDef(data: UniData | undefined, ext: UniPadExt[] = []): 
     hidden.push(...(e.hidden ?? []))
   }
   // телефон: по списку владельца — TV, Выключатели, MARANTZ, LED, громкость
-  return { page: UNIVERSAL_PAD_PAGE, blocks: [...UNI_BLOCKS, ...ext.flatMap((e) => e.blocks)], items, hidden, narrow: ['tv', 'sw', 'rx', 'led', 'ledc', 'volume'] }
+  // порядок блоков = порядок укладки на средней ширине: плитки, LED, затем капсула
+  return { page: UNIVERSAL_PAD_PAGE, blocks: [...UNI_BLOCKS, ...ext.flatMap((e) => e.blocks), VOLUME_BLOCK], items, hidden, narrow: ['tv', 'sw', 'rx', 'led', 'volume'], migrate: migrateLedc }
+}
+
+/** Сохранённое до 2026-12-14 (два блока «LED лента» led и «LED цвет» ledc): единый блок LED встаёт на место большего из
+ *  двух (обычно ledc 4×11), чтобы не сжаться в бывшую полосу плиток и не оставить дыру. Только для показа — сохранённое на
+ *  сервере не меняется, пока владелец сам не поправит раскладку («Сбросить страницу» — новая раскладка по умолчанию) */
+export function migrateLedc(saved: PadSaved): PadSaved {
+  const has = (l?: PadGridItem[]) => !!l?.some((i) => i.id === 'ledc')
+  if (!has(saved.wide) && !has(saved.mid) && !saved.blocks?.some((b) => b.id === 'ledc')) return saved
+  const fix = (l?: PadGridItem[]) => {
+    if (!l || !has(l)) return l
+    const led = l.find((i) => i.id === 'led')
+    const c = l.find((i) => i.id === 'ledc')!
+    const big = !led || c.w * c.h >= led.w * led.h ? c : led
+    return [...l.filter((i) => i.id !== 'led' && i.id !== 'ledc'), { ...big, id: 'led' }]
+  }
+  return {
+    ...saved,
+    blocks: saved.blocks?.filter((b) => b.id !== 'ledc'),
+    wide: fix(saved.wide),
+    mid: fix(saved.mid),
+    narrow: saved.narrow?.filter((id) => id !== 'ledc'),
+  }
 }
 
 /** Плитка столбца по id элемента («tv.uni-6» → столбец tv, кнопка uni-6) */

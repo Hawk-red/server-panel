@@ -9,6 +9,9 @@ import { performToggle, withControlState, type SmartHomeData } from '@/lib/smart
 import { filterItems, SOURCE_LABEL, removeButton, stripView, upsertButton, draftButton, uniStatus, uniSwitchState, UNI_COLUMNS, UNI_COLUMN_TITLE, type UniButtonView } from '@/lib/universal-pad'
 import { UniversalPad } from './universal-pad'
 import { RECEIVER_ON, SWITCH_STATES, TV_ON, UNI_DATA, UNI_RECEIVER, UNI_TV } from './universal-mock'
+import { resolvePad, type PadSaved } from '@/lib/pad'
+import { migrateLedc, universalDef } from './universal-layout'
+import { LED_PAD } from './led-pad'
 
 const noop = () => {}
 const st = { receiver: RECEIVER_ON, tv: TV_ON, switches: SWITCH_STATES }
@@ -225,16 +228,33 @@ describe('универсальный пульт: правка состава', (
     assert.match(src, /label: `Добавить кнопку «\$\{UNI_COLUMN_TITLE\[c\]\}»`, onSelect: \(\) => setAdding\(\{ column: c \}\)/)
     assert.match(src, /upsertButton\(data\.columns\[editTile\.column\]\.buttons\.map\(stripView\), v\)/)
   })
-  it('страница — движок раскладки (PadPage): TV, MARANTZ, Выключатели — квадратные блоки; Громкость — блок-виджет на всю высоту; Deye и TOWER — не здесь', () => {
+  it('страница — движок раскладки (PadPage): TV и MARANTZ — квадратные блоки рядом, Выключатели — полоса на две колонки, LED — один блок-виджет; Громкость — блок-виджет на всю высоту; Deye и TOWER — не здесь', () => {
     const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')
     assert.match(src, /<PadPage/)
     assert.ok(!/SortableBlocks/.test(src), 'старого списка блоков нет')
     assert.match(src, /\[container-type:size\][^]*<VolumeControl fit \/>/)
     assert.ok(!/DeyeCard|TowerCard|useTowerPad/.test(src), 'Deye и TOWER — свои вкладки')
     const lay = readFileSync(new URL('./universal-layout.tsx', import.meta.url), 'utf8')
-    for (const id of ['tv', 'rx', 'sw']) assert.match(lay, new RegExp(`id: '${id}'[^\\n]*square: true`), id)
+    for (const id of ['tv', 'rx']) assert.match(lay, new RegExp(`id: '${id}'[^\\n]*square: true[^\\n]*h: 6`), id)
+    assert.match(lay, /id: 'sw'[^\n]*cols: 4[^\n]*wide: \{ x: 0, y: 6, w: 8, h: 4 \}/)
+    assert.ok(!/id: 'sw'[^\n]*square/.test(lay), 'выключатели — полоса, не квадраты')
     assert.match(lay, /id: 'volume'[^\n]*h: 21[^\n]*widget: true/)
+    const led = readFileSync(new URL('./led-pad.tsx', import.meta.url), 'utf8')
+    assert.match(led, /id: 'led'[^\n]*widget: true[^\n]*wide: \{ x: 0, y: 10, w: 8, h: 11 \}/)
+    assert.ok(!/id: 'ledc'/.test(led), 'блока «LED цвет» больше нет — всё в одном блоке LED')
     assert.ok(!/id: 'deye'/.test(lay))
+  })
+  it('блок LED: три вида значками (не цифрами), все функции; отправка по отпусканию, свой цвет — по событию change', () => {
+    const src = readFileSync(new URL('./led-block.tsx', import.meta.url), 'utf8')
+    for (const fn of ["which='light'", "which='dark'", '<Dream', '<Sens', 'usePalette', "k='saturation'", "k='segments'", 'ColorPick']) assert.ok(src.includes(fn), fn)
+    assert.match(src, /SLIDERS = \[\s*\{ k: 'brightness'[^]*\{ k: 'saturation'[^]*\{ k: 'segments'/, 'порядок бегунков: Яркость, Насыщенность, Сегменты')
+    assert.match(src, /'\/led\/remote\/skin'/)
+    assert.match(src, /SKIN_ICON: Record<LedSkin, LucideIcon>/)
+    assert.ok(!/data-led-skin[^>]*>\s*\{s\}/.test(src), 'на кнопках вида — значки, не цифры')
+    assert.match(src, /addEventListener\('change'/)
+    assert.ok(!/type='color'[^>]*onChange/.test(src), 'пикер не шлёт цвет на каждое движение')
+    // кольцо: цвет уходит в onPointerUp (сколько запросов на одно ведение — проверяет Playwright по счётчику POST)
+    assert.match(src, /onPointerUp=\{[^]*?c\.send\(\{ action: 'color', value: hueHex\(h\) \}/)
   })
   it('вкладка сохраняет только модель кнопки и шлёт команды прежними маршрутами', () => {
     const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')
@@ -243,5 +263,48 @@ describe('универсальный пульт: правка состава', (
     assert.match(src, /tvPress\(b\.id, b\.resolved\)/)
     assert.match(src, /'\/smarthome\/ha\/scene'/)
     assert.ok(!/api\.post\('\/receiver/.test(src))
+  })
+})
+
+describe('UNIVERSAL: сохранённая раньше раскладка с блоками «LED лента» и «LED цвет» (2026-12-14)', () => {
+  const OLD: PadSaved = {
+    v: 1,
+    blocks: [
+      { id: 'led', title: 'LED лента', items: ['led.light', 'led.dark', 'led.dream'], cols: 3, cell: 96 },
+      { id: 'ledc', title: 'LED цвет', items: ['led.sens', 'led.colors'], cols: 4, cell: 40 },
+    ],
+    wide: [
+      { id: 'tv', x: 0, y: 0, w: 4, h: 10 },
+      { id: 'led', x: 0, y: 17, w: 4, h: 4 },
+      { id: 'ledc', x: 4, y: 10, w: 4, h: 11 },
+    ],
+    narrow: ['tv', 'led', 'ledc'],
+  }
+  it('блок LED встаёт на место большего из двух старых, «LED цвет» исчезает; новое сохранённое не трогается', () => {
+    const m = migrateLedc(OLD)
+    assert.deepEqual(m.wide?.find((i) => i.id === 'led'), { id: 'led', x: 4, y: 10, w: 4, h: 11 })
+    assert.ok(!m.wide?.some((i) => i.id === 'ledc') && !m.blocks?.some((b) => b.id === 'ledc') && !m.narrow?.includes('ledc'))
+    assert.deepEqual(m.wide?.find((i) => i.id === 'tv'), { id: 'tv', x: 0, y: 0, w: 4, h: 10 }, 'остальное как было')
+    const fresh: PadSaved = { v: 1, wide: [{ id: 'led', x: 0, y: 10, w: 8, h: 11 }] }
+    assert.equal(migrateLedc(fresh), fresh)
+    assert.equal(OLD.wide?.length, 3, 'исходное не мутируется')
+  })
+  it('движок: LED — один блок-виджет с новым элементом, старые элементы led.* отброшены', () => {
+    const def = universalDef(UNI_DATA, [LED_PAD])
+    const r = resolvePad(def, OLD)
+    const led = r.blocks.find((b) => b.id === 'led')!
+    assert.ok(led.widget)
+    assert.deepEqual(led.items, ['led.block'])
+    assert.ok(!r.blocks.some((b) => b.id === 'ledc'))
+    assert.ok(!r.hidden.some((id) => id.startsWith('led.')), 'в «Скрытых» нет мёртвых элементов')
+  })
+  it('без сохранённого — новая раскладка: TV и MARANTZ рядом, полоса выключателей, LED на ширину двух колонок', () => {
+    const r = resolvePad(universalDef(UNI_DATA, [LED_PAD]), null)
+    const at = (id: string) => r.wide.find((i) => i.id === id)
+    assert.deepEqual(at('tv'), { id: 'tv', x: 0, y: 0, w: 4, h: 6 })
+    assert.deepEqual(at('rx'), { id: 'rx', x: 4, y: 0, w: 4, h: 6 })
+    assert.deepEqual(at('sw'), { id: 'sw', x: 0, y: 6, w: 8, h: 4 })
+    assert.deepEqual(at('led'), { id: 'led', x: 0, y: 10, w: 8, h: 11 })
+    assert.deepEqual(at('volume'), { id: 'volume', x: 8, y: 0, w: 4, h: 21 })
   })
 })
