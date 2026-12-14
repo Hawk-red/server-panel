@@ -1,0 +1,22 @@
+# MinimServer — compose для обновления из панели, составлен по `docker inspect minimserver` (14.12.2026) и сверен
+# deploy/docker/compare-inspect.py (0 отличий). Контейнер создан из /home/macmini/audio-streaming/docker-compose.yml
+# (проект audio-streaming, вместе с jellyfin и bubbleupnpserver) — поэтому и здесь проект audio-streaming: тот же
+# контейнер принадлежит обоим файлам, конфликта имён нет. Помощник панели трогает только этот сервис
+# (`up -d --no-deps minimserver`). Подробнее о схеме — комментарий в deploy/docker/jellyfin/compose.yaml.
+#
+# Файл НЕ используется, пока его не установит deploy/docker/install-project.sh minimserver.
+# PATH/LANG/JAVA_* приходят из образа. Музыка — /mnt/flac-usb/music (флешка может быть вынута — проверка require_paths).
+name: audio-streaming
+
+services:
+  minimserver:
+    image: minimworld/minimserver:latest
+    container_name: minimserver
+    hostname: macmini-Macmini
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Kyiv
+    volumes:
+      - /mnt/flac-usb/music:/media/flac:ro
+      - /home/macmini/audio-streaming/minim-config:/opt/minimserver/data

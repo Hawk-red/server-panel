@@ -1,0 +1,20 @@
+# BubbleUPnP Server — compose для обновления из панели, составлен по `docker inspect bubbleupnpserver` (14.12.2026) и
+# сверен deploy/docker/compare-inspect.py (0 отличий). Контейнер создан из /home/macmini/audio-streaming/docker-compose.yml
+# (проект audio-streaming, вместе с jellyfin и minimserver) — поэтому и здесь проект audio-streaming.
+# Помощник панели трогает только этот сервис (`up -d --no-deps bubbleupnpserver`).
+#
+# Файл НЕ используется, пока его не установит deploy/docker/install-project.sh bubbleupnpserver.
+# Пользователь bubble, рабочий каталог, JAVA_* и healthcheck (wget на 58050) приходят из образа.
+name: audio-streaming
+
+services:
+  bubbleupnpserver:
+    image: nventiveux/docker-bubbleupnpserver:latest
+    container_name: bubbleupnpserver
+    hostname: macmini-Macmini
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Kyiv
+    volumes:
+      - /home/macmini/audio-streaming/bubble-config:/home/bubble

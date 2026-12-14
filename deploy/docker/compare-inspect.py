@@ -42,7 +42,8 @@ row("restart", h["RestartPolicy"]["Name"], svc.get("restart"))
 net_c = h["NetworkMode"]
 net_s = svc.get("network_mode") or f"{cfgall['name']}_default"
 row("сеть", "bridge/host" if net_c in ("bridge", "host") and net_c == net_s else net_c, "bridge/host" if net_c == net_s and net_c in ("bridge", "host") else net_s)
-row("user", c.get("User") or None, svc.get("user"))
+# user из образа (USER в Dockerfile) — как env: в compose его повторять не нужно
+row("user", None if (c.get("User") or None) == (ic.get("User") or None) else (c.get("User") or None), svc.get("user"))
 ports_c = sorted(f"{b.get('HostIp') or '*'}:{b['HostPort']}->{k}" for k, v in (h.get("PortBindings") or {}).items() for b in v)
 ports_s = sorted(f"{p.get('host_ip') or '*'}:{p['published']}->{p['target']}/{p.get('protocol', 'tcp')}" for p in svc.get("ports", []))
 row("порты", ports_c, ports_s)

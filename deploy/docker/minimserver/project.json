@@ -1,0 +1,24 @@
+{
+  "service": "minimserver",
+  "container": "minimserver",
+  "project": "audio-streaming",
+  "image": "minimworld/minimserver:latest",
+  "danger": false,
+  "warning": "Прервёт воспроизведение через MinimServer (UPnP-медиасервер недоступен 30–90 секунд, пока заново просматривает библиотеку). Перед обновлением делается копия настроек /home/macmini/audio-streaming/minim-config.",
+  "rollback_warning": "Откат вернёт прежний образ MinimServer И копию настроек на момент перед обновлением: изменения настроек после обновления будут потеряны. Текущий каталог не удаляется, а откладывается рядом.",
+  "health": {
+    "checks": [
+      { "type": "http", "url": "http://127.0.0.1:9790/", "status": [200] }
+    ],
+    "timeout": 180,
+    "stable": 15
+  },
+  "backup": ["/home/macmini/audio-streaming/minim-config"],
+  "backup_stopped": true,
+  "backup_required": true,
+  "backup_max_gb": 2,
+  "backup_keep": 2,
+  "rollback_restore_backup": true,
+  "require_paths": ["/home/macmini/audio-streaming/minim-config", "/mnt/flac-usb/music"],
+  "min_free_gb": 1
+}
