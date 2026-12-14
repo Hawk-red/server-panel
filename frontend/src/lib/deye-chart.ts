@@ -110,3 +110,42 @@ export const maxOf = (arr: number[], now?: number | null) => Math.max(0, ...arr,
 /** Ток: до 10 А — с десятыми, дальше целым */
 export const fmtAmp = (v: number) => `${Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)} A`
 export const fmtVolt = (v: number) => `${v.toFixed(1)} V`
+
+// ─── Живое окно (2026-12-14) ───────────────────────────────────────────────────────────────────────────────
+/** Правый край окна отстаёт от «сейчас» на столько секунд: новые точки (опрос раз в 2.5 с) успевают прийти
+ *  ЗА правым краем и въезжают в окно сами при плавном сдвиге — без рывка и без дорисовки последнего отрезка.
+ *  Периоды в часах — без отставания (точки раз в 2–5 мин, сдвиг за секунду меньше пикселя) */
+export const LIVE_DELAY = 6
+export const windowDelay = (p: DeyePeriod) => (p === 'live' ? LIVE_DELAY : 0)
+/** Сдвиг окна в пикселях за dt секунд при ширине w и окне span */
+export const slidePx = (dt: number, w: number, span: number) => (span > 0 ? (dt * w) / span : 0)
+
+/** Подписи левой шкалы: 0, половина и верх — лёгкие линии сетки с числами слева (вместо безымянного пунктира) */
+export const valueTicks = (top: number) => [0, top / 2, top]
+
+// ─── Свет есть / света нет ─────────────────────────────────────────────────────────────────────────────────
+/** «2 ч 15 мин», «45 мин», «меньше минуты», «1 д 3 ч» */
+export function fmtSpan(sec: number): string {
+  const s = Math.max(0, Math.floor(sec))
+  if (s < 60) return 'меньше минуты'
+  const d = Math.floor(s / 86400)
+  const h = Math.floor((s % 86400) / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  if (d > 0) return `${d} д ${h} ч`
+  if (h > 0) return `${h} ч ${String(m).padStart(2, '0')} мин`
+  return `${m} мин`
+}
+export type GridState = { on: boolean | null; since: number | null; sinceExact: boolean }
+/** «Свет есть 2 ч 15 мин» + «с 04:22» (или «больше 48 ч», если начало за пределами истории) */
+export function presence(g: GridState, now: number): { title: string; since: string } | null {
+  if (g.on == null || g.since == null) return null
+  const word = g.on ? 'Свет есть' : 'Света нет'
+  if (!g.sinceExact) return { title: `${word} больше ${fmtSpan(now - g.since)}`, since: '' }
+  return { title: `${word} ${fmtSpan(now - g.since)}`, since: `с ${clock(g.since)}` }
+}
+/** Интервалы без света, попадающие в окно [t0, t1] (конец null — до сих пор) */
+export function bandsIn(outages: [number, number | null][], t0: number, t1: number, now: number): { from: number; to: number }[] {
+  return outages
+    .map(([s, e]) => ({ from: s, to: e ?? now }))
+    .filter((b) => b.to > t0 && b.from < t1)
+}

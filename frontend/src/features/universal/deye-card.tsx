@@ -8,9 +8,9 @@ import { ArrowDownRight, ArrowUpRight, Battery, BatteryCharging, BatteryFull, Ba
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { applyOrder, moveItem } from '@/lib/layout-order'
-import { type DeyeHistory, type DeyeStatus, type DeyeTileId, type DeyeTileView, type DeyeViewMap } from '@/lib/deye'
+import { type DeyeGrid, type DeyeHistory, type DeyeStatus, type DeyeTileId, type DeyeTileView, type DeyeViewMap } from '@/lib/deye'
 import type { UniButton } from '@/lib/universal-pad'
-import { DEYE_PERIODS, fmtAmp, fmtVolt, maxOf, movingAverage, periodSeconds, periodTitle, splitFlow, tickStep, type DeyePeriod } from '@/lib/deye-chart'
+import { bandsIn, clock, DEYE_PERIODS, fmtAmp, fmtSpan, fmtVolt, maxOf, movingAverage, periodSeconds, periodTitle, presence, splitFlow, tickStep, windowDelay, type DeyePeriod } from '@/lib/deye-chart'
 import { formatPercent, formatPower } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { SceneColor } from '@/lib/smarthome'
@@ -65,19 +65,26 @@ function useDeyePeriod() {
   return { period: fromBody(q.data), settled: !q.isPending, set: (p: DeyePeriod) => mut.mutate(p) }
 }
 
-// Живые 5 минут — сырые точки, обновление каждые 5 с (график сдвигается); периоды в часах — раз в 30 с.
+// Живые 5 минут — сырые точки, обновление раз в 2.5 с (как пишет poller.py; график сам плавно едет между
+// обновлениями, см. deye-chart.tsx); периоды в часах — раз в 30 с.
 // keepPreviousData — при переключении на экране прежний ряд (притушен), а не пустые графики
 function useDeyeHistory(period: DeyePeriod, enabled: boolean) {
   const live = period === 'live'
   const q = useQuery({
     queryKey: ['deye-history', period, live],
     queryFn: async () => (await api.get<DeyeHistory>('/deye/history', { params: live ? { minutes: 5 } : { hours: period } })).data,
-    refetchInterval: live ? 5000 : 30_000,
+    refetchInterval: live ? 2500 : 30_000,
     staleTime: live ? 0 : 15_000,
     placeholderData: keepPreviousData,
     enabled,
   })
   return { data: q.data, stale: q.isPlaceholderData }
+}
+
+/** Свет есть / нет (по напряжению сети, интервалы считает deye-monitor) — раз в 10 с */
+function useDeyeGrid() {
+  const q = useQuery({ queryKey: ['deye-grid'], queryFn: async () => (await api.get<DeyeGrid>('/deye/grid')).data, refetchInterval: 10_000 })
+  return q.data
 }
 
 /** Переключатель периода «5 мин · 6ч · 12ч · 24ч» — группа Button size=sm, активная — default, aria-pressed */
@@ -360,8 +367,8 @@ const CHARGE = SCENE_COLOR_HEX.green
 const DISCHARGE = SCENE_COLOR_HEX.orange
 const TO_GRID = SCENE_COLOR_HEX.cyan
 // Пороги «около нуля» — по реальному шуму в простое: полная батарея держит подзаряд ~39 Вт / ~0.75 А
+// (ток батареи больше не рисуется линией — только числом в шапке, поэтому порога по току нет)
 const BATT_THR_W = 60
-const BATT_THR_A = 1.2
 const GRID_THR_W = 20
 
 /** Рамка группы: внешняя плитка + внутренняя подложка; @container — шапка переносится на узкой ширине */
@@ -407,34 +414,43 @@ function GroupHead({ Icon, title, value, extra, stats, color }: { Icon: IconComp
   )
 }
 
-type GroupProps = { available: boolean; history?: DeyeHistory; data?: DeyeStatus; viewOf: (id: DeyeTileId) => DeyeTileView; period: DeyePeriod }
+type GroupProps = { available: boolean; history?: DeyeHistory; data?: DeyeStatus; viewOf: (id: DeyeTileId) => DeyeTileView; period: DeyePeriod; grid?: DeyeGrid }
 
-/** Общее для трёх графиков: окно, шаг меток, сглаживание (живой режим — сырые точки) */
+/** Общее для трёх графиков: окно, шаг меток, отставание правого края, сглаживание. Живой режим — лёгкое скользящее
+ *  среднее по 4 точкам (шум датчика тока ±1–2 А не выглядит пилой), периоды в часах — по 3 */
 function chartBase(history: DeyeHistory | undefined, period: DeyePeriod) {
-  const win = period === 'live' ? 1 : 3
+  const win = period === 'live' ? 4 : 3
   return {
     ts: history?.ts ?? [],
     span: periodSeconds(period),
     step: tickStep(period),
     live: period === 'live',
+    delay: windowDelay(period),
     sm: (a: number[] | undefined) => movingAverage(a ?? [], win),
   }
 }
 
-/** Батарея: ток заряда и разряда — две серии по модулю от нуля вверх (левая шкала, А), напряжение — тонкая
- *  синяя линия со своей шкалой справа. В шапке — состояние словами с мощностью и током, макс. заряд/разряд */
-function BatteryGroup({ available, history, data, viewOf, period }: GroupProps) {
+/** Мин–макс за период числами: «51.2–53.3 V» (одинаковые — одно число) */
+function rangeText(vals: number[], fmt: (v: number) => string, unit: string): string {
+  const ok = vals.filter((v) => Number.isFinite(v) && v !== 0)
+  if (!ok.length) return ''
+  const lo = fmt(Math.min(...ok))
+  const hi = fmt(Math.max(...ok))
+  return lo === hi ? lo : `${lo.replace(` ${unit}`, '')}–${hi}`
+}
+
+/** Батарея (2026-12-14, переделка по скриншоту владельца): главная величина — мощность, заряд и разряд двумя
+ *  сериями от нуля вверх с заливкой (как «Квартира» и «Сеть»). Ток и напряжение — числами в шапке с мин/макс за
+ *  период, а не линиями поверх: прежняя линия напряжения со шкалой «мин…макс за период» растягивала шум
+ *  53.25↔53.28 V на всю высоту и выглядела пилой. Около нуля (|P| < 60 Вт) — покой, не дрожание цветов */
+function BatteryGroup({ available, history, data, period }: GroupProps) {
   const fill = useContext(DeyeFill)
   const b = chartBase(history, period)
-  const volt = viewOf('deye-battery-voltage')
-  const vColor = SCENE_COLOR_HEX[volt.color]
-  const cur = b.sm(history?.batteryCurrent)
   const pow = b.sm(history?.batteryPower)
-  const volts = b.sm(history?.batteryVoltage)
-  const [ch, dis] = splitFlow(cur, BATT_THR_A, true)
+  const cur = b.sm(history?.batteryCurrent)
+  const volts = history?.batteryVoltage ?? []
   const [pCh, pDis] = splitFlow(pow, BATT_THR_W, true)
   // максимумы — по сырому ряду (сглаживание срезает пики) вместе с текущим значением
-  const [rawCh, rawDis] = splitFlow(history?.batteryCurrent ?? [], BATT_THR_A, true)
   const [rawPCh, rawPDis] = splitFlow(history?.batteryPower ?? [], BATT_THR_W, true)
   const p = data?.batteryPower.value
   const c = data?.batteryCurrent.value
@@ -442,52 +458,58 @@ function BatteryGroup({ available, history, data, viewOf, period }: GroupProps) 
   const v = data?.batteryVoltage.value
   const charging = p != null && p <= -BATT_THR_W
   const discharging = p != null && p >= BATT_THR_W
-  const amp = c == null ? '' : ` · ${fmtAmp(Math.abs(c))}`
   const state: HeadValue = !available || p == null
     ? { text: '—' }
     : charging
-      ? { text: `Заряд ${formatPower(-p)}${amp}`, color: CHARGE }
+      ? { text: `Заряд ${formatPower(-p)}`, color: CHARGE }
       : discharging
-        ? { text: `Разряд ${formatPower(p)}${amp}`, color: DISCHARGE }
+        ? { text: `Разряд ${formatPower(p)}`, color: DISCHARGE }
         : soc != null && soc >= SOC_FULL
-          ? { text: 'Заряжена' }
+          ? { text: 'Заряжена', color: CHARGE }
           : { text: 'Покой' }
-  const maxCh = maxOf(rawCh, charging && c != null ? Math.abs(c) : 0)
-  const maxDis = maxOf(rawDis, discharging && c != null ? Math.abs(c) : 0)
+  const maxCh = maxOf(rawPCh, charging ? -p! : 0)
+  const maxDis = maxOf(rawPDis, discharging ? p! : 0)
   const stats: HeadValue[] = []
-  if (maxCh > 0) stats.push({ text: `макс. заряд ${formatPower(maxOf(rawPCh, charging ? -p! : 0))} · ${fmtAmp(maxCh)}`, color: CHARGE })
-  if (maxDis > 0) stats.push({ text: `макс. разряд ${formatPower(maxOf(rawPDis, discharging ? p! : 0))} · ${fmtAmp(maxDis)}`, color: DISCHARGE })
+  if (maxCh > 0) stats.push({ text: `макс. заряд ${formatPower(maxCh)}`, color: CHARGE })
+  if (maxDis > 0) stats.push({ text: `макс. разряд ${formatPower(maxDis)}`, color: DISCHARGE })
+  const vRange = rangeText(volts, fmtVolt, 'V')
+  const aMax = Math.max(0, ...(history?.batteryCurrent ?? []).map(Math.abs), c != null ? Math.abs(c) : 0)
+  const extra = available && (v != null || c != null) && (
+    <span className='flex flex-wrap items-baseline gap-x-2 text-xs font-medium text-muted-foreground tabular-nums' data-deye-battery-numbers>
+      {v != null && (
+        <span title='Напряжение батареи; в скобках — мин–макс за период'>
+          <span className='text-sm font-semibold text-foreground'>{fmtVolt(v)}</span>
+          {vRange && <span className='ml-1'>({vRange})</span>}
+        </span>
+      )}
+      {c != null && (
+        <span title='Ток батареи; в скобках — наибольший за период'>
+          <span className='text-sm font-semibold text-foreground'>{fmtAmp(Math.abs(c))}</span>
+          {aMax > 0 && <span className='ml-1'>(макс. {fmtAmp(aMax)})</span>}
+        </span>
+      )}
+    </span>
+  )
   return (
     <GroupFrame label='Батарея'>
-      <GroupHead
-        Icon={charging ? BatteryCharging : Battery}
-        title='Батарея'
-        color={charging ? CHARGE : discharging ? DISCHARGE : vColor}
-        value={[state, ...(available && v != null ? [{ text: fmtVolt(v), color: vColor }] : [])]}
-        stats={stats}
-      />
+      <GroupHead Icon={charging ? BatteryCharging : Battery} title='Батарея' color={discharging ? DISCHARGE : CHARGE} value={[state]} extra={extra} stats={stats} />
       <TimeChart
-        label='Батарея: ток заряда и разряда, напряжение'
+        label='Батарея: мощность заряда и разряда'
         ts={b.ts}
         span={b.span}
         step={b.step}
         live={b.live}
+        delay={b.delay}
         fill={fill}
-        floor={5}
+        floor={100}
         series={[
-          { key: 'charge', color: CHARGE, values: ch, axis: 'left' },
-          { key: 'discharge', color: DISCHARGE, values: dis, axis: 'left' },
-          { key: 'volt', color: vColor, values: volts, axis: 'right' },
+          { key: 'charge', color: CHARGE, values: pCh },
+          { key: 'discharge', color: DISCHARGE, values: pDis },
         ]}
-        leftFmt={(x) => `${Math.round(x)} A`}
-        rightFmt={fmtVolt}
+        leftFmt={formatPower}
         tip={(i) => [
-          ch[i] > 0
-            ? { text: `Заряд ${formatPower(pCh[i])} · ${fmtAmp(ch[i])}`, color: CHARGE }
-            : dis[i] > 0
-              ? { text: `Разряд ${formatPower(pDis[i])} · ${fmtAmp(dis[i])}`, color: DISCHARGE }
-              : { text: 'Покой' },
-          { text: fmtVolt(volts[i]), color: vColor },
+          pCh[i] > 0 ? { text: `Заряд ${formatPower(pCh[i])}`, color: CHARGE } : pDis[i] > 0 ? { text: `Разряд ${formatPower(pDis[i])}`, color: DISCHARGE } : { text: 'Покой' },
+          { text: `${fmtAmp(Math.abs(cur[i] ?? 0))} · ${fmtVolt(volts[i] ?? 0)}` },
         ]}
       />
     </GroupFrame>
@@ -515,9 +537,10 @@ function LoadGroup({ available, history, data, viewOf, period }: GroupProps) {
         span={b.span}
         step={b.step}
         live={b.live}
+        delay={b.delay}
         fill={fill}
         floor={100}
-        series={[{ key: 'load', color, values: load, axis: 'left' }]}
+        series={[{ key: 'load', color, values: load }]}
         leftFmt={formatPower}
         tip={(i) => [{ text: `${lv.label} ${formatPower(load[i])}`, color }]}
       />
@@ -525,9 +548,22 @@ function LoadGroup({ available, history, data, viewOf, period }: GroupProps) {
   )
 }
 
-/** Сеть: из сети и в сеть — две серии по модулю от нуля вверх (отдачи в сеть у владельца практически не бывает —
- *  тогда серия «в сеть» не рисуется, но код её поддерживает). Частота — мелким текстом в шапке */
-function NetGroup({ available, history, data, viewOf, period }: GroupProps) {
+/** «Сейчас» для длительностей «свет есть 2 ч 15 мин» — обновляется раз в 15 с (точность — минуты) */
+function useNow(ms = 15_000) {
+  const [now, setNow] = useState(() => Date.now() / 1000)
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now() / 1000), ms)
+    return () => window.clearInterval(id)
+  }, [ms])
+  return now
+}
+
+const GRID_ON = SCENE_COLOR_HEX.green
+const GRID_OFF = SCENE_COLOR_HEX.red
+
+/** Сеть: из сети и в сеть — две серии по модулю от нуля вверх. В шапке — свет есть/нет с какого времени,
+ *  напряжение и частота СЕТИ (не выхода инвертора: тот и без света держит 50 Гц), на графике — полосы без света */
+function NetGroup({ available, history, data, viewOf, period, grid }: GroupProps) {
   const fill = useContext(DeyeFill)
   const b = chartBase(history, period)
   const gv = viewOf('deye-grid-power')
@@ -535,44 +571,118 @@ function NetGroup({ available, history, data, viewOf, period }: GroupProps) {
   const [from, to] = splitFlow(b.sm(history?.gridPower), GRID_THR_W, false)
   const [rawFrom, rawTo] = splitFlow(history?.gridPower ?? [], GRID_THR_W, false)
   const g = data?.gridPower.value
-  const freq = data?.loadFrequency.value
-  const freqOff = freq != null && Math.abs(freq - FREQ_NOMINAL) > FREQ_WARN_DEV
   const exporting = g != null && g <= -GRID_THR_W
   const hasTo = exporting || rawTo.some((x) => x > 0)
-  const state: HeadValue = !available || g == null ? { text: '—' } : g >= GRID_THR_W ? { text: `из сети ${formatPower(g)}`, color } : exporting ? { text: `в сеть ${formatPower(-g)}`, color: TO_GRID } : { text: 'не используется' }
+  const off = grid?.available === true && grid.on === false
+  const now = useNow()
+  const pr = grid?.available ? presence(grid, now) : null
+  // без света главное значение шапки — «Света нет 16 мин», рядом только «с 06:43»; со светом — мощность и зелёная строка
+  const state: HeadValue = off
+    ? { text: pr?.title ?? 'Света нет', color: GRID_OFF }
+    : !available || g == null
+      ? { text: '—' }
+      : g >= GRID_THR_W
+        ? { text: `из сети ${formatPower(g)}`, color }
+        : exporting
+          ? { text: `в сеть ${formatPower(-g)}`, color: TO_GRID }
+          : { text: 'не используется' }
   const stats: HeadValue[] = []
   const mFrom = maxOf(rawFrom, g != null && g > 0 ? g : 0)
   if (mFrom >= GRID_THR_W) stats.push({ text: `макс. из сети ${formatPower(mFrom)}` })
   if (hasTo) stats.push({ text: `макс. в сеть ${formatPower(maxOf(rawTo, exporting ? -g! : 0))}`, color: TO_GRID })
+  const freq = grid?.frequency
+  const freqOff = !off && freq != null && freq > 0 && Math.abs(freq - FREQ_NOMINAL) > FREQ_WARN_DEV
+  const t1 = now - b.delay
+  const bands = grid?.available ? bandsIn(grid.outages, t1 - b.span - 60, t1 + 60, now).map((x) => ({ ...x, color: GRID_OFF, title: `Без света ${clock(x.from)}–${clock(x.to)}` })) : []
+  const volts = history?.gridVoltage
+  const extra = (
+    <>
+      {grid?.available && !off && grid.voltage != null && grid.voltage > 0 && (
+        <span className='text-xs font-medium text-muted-foreground tabular-nums' data-deye-grid-volts title='Напряжение и частота сети (вход инвертора)'>
+          {Math.round(grid.voltage)} V
+          {freq != null && freq > 0 && (
+            <>
+              {' · '}
+              <span style={freqOff ? { color: SCENE_COLOR_HEX.orange } : undefined}>{fmtFreq(freq)}</span>
+            </>
+          )}
+        </span>
+      )}
+      {pr && (
+        <span className='text-xs font-semibold whitespace-nowrap' style={{ color: off ? GRID_OFF : GRID_ON }} data-deye-presence-head>
+          {!off && pr.title}
+          {pr.since && <span className='font-normal text-muted-foreground'>{off ? pr.since : ` (${pr.since})`}</span>}
+        </span>
+      )}
+    </>
+  )
   return (
     <GroupFrame label={gv.label}>
-      <GroupHead
-        Icon={Plug}
-        title={gv.label}
-        color={color}
-        value={[state]}
-        extra={
-          freq != null && (
-            <span className={cn('text-xs font-medium tabular-nums', !freqOff && 'text-muted-foreground')} style={freqOff ? { color: SCENE_COLOR_HEX.orange } : undefined} title={freqOff ? 'Частота вне нормы (больше ±0.2 Гц от 50 Гц)' : 'Частота сети'}>
-              {fmtFreq(freq)}
-            </span>
-          )
-        }
-        stats={stats}
-      />
+      <GroupHead Icon={Plug} title={gv.label} color={off ? GRID_OFF : color} value={[state]} extra={extra} stats={stats} />
       <TimeChart
         label={`${gv.label}: из сети и в сеть`}
         ts={b.ts}
         span={b.span}
         step={b.step}
         live={b.live}
+        delay={b.delay}
         fill={fill}
         floor={100}
-        series={[{ key: 'from', color, values: from, axis: 'left' }, ...(hasTo ? [{ key: 'to', color: TO_GRID, values: to, axis: 'left' as const }] : [])]}
+        bands={bands}
+        series={[{ key: 'from', color, values: from }, ...(hasTo ? [{ key: 'to', color: TO_GRID, values: to }] : [])]}
         leftFmt={formatPower}
-        tip={(i) => [from[i] > 0 ? { text: `Из сети ${formatPower(from[i])}`, color } : to[i] > 0 ? { text: `В сеть ${formatPower(to[i])}`, color: TO_GRID } : { text: 'Сеть не используется' }]}
+        tip={(i) => [
+          from[i] > 0 ? { text: `Из сети ${formatPower(from[i])}`, color } : to[i] > 0 ? { text: `В сеть ${formatPower(to[i])}`, color: TO_GRID } : { text: 'Сеть не используется' },
+          ...(volts && volts.length > i ? [volts[i] >= 150 ? { text: `${Math.round(volts[i])} V` } : { text: 'света нет', color: GRID_OFF }] : []),
+        ]}
       />
     </GroupFrame>
+  )
+}
+
+/** Полночь по Киеву для момента t (по часам Киева — как подписи графиков) */
+function midnightOf(t: number): number {
+  const hm = clock(t, true).split(':').map(Number)
+  return t - (hm[0] * 3600 + hm[1] * 60 + hm[2])
+}
+
+/** Плитка «Свет»: есть / нет с какого времени, итог за сегодня и полоска суток (полночь → сейчас) с отключениями.
+ *  Цвет — по состоянию (есть — зелёный, нет — красный), не по виду плитки */
+function PresenceTile({ grid }: { grid?: DeyeGrid }) {
+  const now = useNow()
+  const pr = grid?.available ? presence(grid, now) : null
+  const off = grid?.on === false
+  const color = !pr ? undefined : off ? GRID_OFF : GRID_ON
+  const day = midnightOf(now)
+  const bands = grid?.available ? bandsIn(grid.outages, day, now, now) : []
+  const pos = (t: number) => `${((Math.max(t, day) - day) / Math.max(1, now - day)) * 100}%`
+  return (
+    <div
+      className='flex flex-col justify-center gap-1 rounded-xl border bg-card px-3 py-2 shadow-sm'
+      style={color ? { borderTopColor: color, borderTopWidth: 2 } : undefined}
+      data-deye-presence={pr ? (off ? 'off' : 'on') : 'none'}
+    >
+      <div className='flex flex-wrap items-baseline gap-x-2'>
+        <span className='flex items-center gap-1.5 text-lg font-bold whitespace-nowrap tabular-nums' style={color ? { color } : undefined}>
+          <Plug className='size-4 shrink-0' />
+          {pr ? pr.title : 'Свет: нет данных'}
+        </span>
+        {pr?.since && <span className='text-sm text-muted-foreground tabular-nums'>{pr.since}</span>}
+      </div>
+      {grid?.available && (
+        <>
+          <div className='text-xs text-muted-foreground tabular-nums' data-deye-today>
+            {grid.today.count ? `Отключений сегодня: ${grid.today.count} · без света ${fmtSpan(grid.today.offSeconds)}` : 'Сегодня без отключений'}
+          </div>
+          {/* сутки с полуночи до сейчас: красное — без света */}
+          <div className='relative h-1.5 w-full overflow-hidden rounded-full' style={{ background: `${GRID_ON}55` }} title='Сегодня с полуночи: красное — без света' aria-hidden>
+            {bands.map((x) => (
+              <span key={x.from} className='absolute inset-y-0' style={{ left: pos(x.from), width: `calc(${pos(x.to)} - ${pos(x.from)})`, background: GRID_OFF }} />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -583,6 +693,7 @@ export function useDeyeParts() {
   const { data, isError } = useDeye()
   const period = useDeyePeriod()
   const { data: history, stale } = useDeyeHistory(period.period, period.settled)
+  const grid = useDeyeGrid()
   const { viewOf, save: saveView, pending: viewPending } = useDeyeView()
   const { order, move } = useDeyeOrder()
   const [editing, setEditing] = useState(false)
@@ -600,7 +711,7 @@ export function useDeyeParts() {
 
   const available = data?.available ?? false
   const openEdit = (id: DeyeTileId, v: DeyeTileView) => setEditTile({ id, b: { id, source: 'switch', command: '', label: v.label, icon: v.icon, color: v.color } })
-  const groupProps: GroupProps = { available, history, data, viewOf, period: period.period }
+  const groupProps: GroupProps = { available, history, data, viewOf, period: period.period, grid }
 
   const smallTile = (id: DeyeTileId): React.ReactNode => {
     const view = viewOf(id)
@@ -673,17 +784,23 @@ export function useDeyeParts() {
       </div>
     </div>
   )
+  // Сверху — плитка «Свет» во всю ширину (не перетаскивается: всегда первая), ниже — четыре мелкие плитки
   const tiles = (fill: boolean) => (
-    <div className={cn('@container', fill && 'h-full')}>
-      {editing ? (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext items={order} strategy={rectSortingStrategy}>
-            {smallTileGrid(fill)}
-          </SortableContext>
-        </DndContext>
-      ) : (
-        smallTileGrid(fill)
-      )}
+    <div className={cn('@container flex flex-col gap-2', fill && 'h-full')}>
+      <div className='shrink-0'>
+        <PresenceTile grid={grid} />
+      </div>
+      <div className={cn(fill && 'min-h-0 flex-1')}>
+        {editing ? (
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={order} strategy={rectSortingStrategy}>
+              {smallTileGrid(fill)}
+            </SortableContext>
+          </DndContext>
+        ) : (
+          smallTileGrid(fill)
+        )}
+      </div>
     </div>
   )
   const dialog = (
