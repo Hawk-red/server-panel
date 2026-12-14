@@ -112,3 +112,8 @@ export function prettyMode(mode: string): string {
     .replace(/ \+ /g, ' + ')
     .replace(/\b(C|M|G|H)$/, (x) => ({ C: 'Cinema', M: 'Music', G: 'Game', H: 'Height' })[x] ?? x)
 }
+
+/** Один блок «Режим звука» (2026-12-14): все режимы одинаковыми плитками — сначала частые (крупные раньше), затем
+ *  остальные по семействам; каждый режим один раз */
+export type ModeTile = { cmd: string; label: string; color: ModeButton['color']; note?: string; hint?: string }
+export const MODE_TILES: ModeTile[] = [...BIG_MODES, ...EXTRA_MODES].filter((m, i, a) => a.findIndex((x) => x.cmd === m.cmd) === i)

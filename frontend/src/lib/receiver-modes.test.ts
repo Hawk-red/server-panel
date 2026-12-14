@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { ALL_MODES, BIG_MODES, EXTRA_MODES, isModeActive, modeTitle, prettyMode } from './receiver-modes.ts'
+import { ALL_MODES, BIG_MODES, EXTRA_MODES, isModeActive, MODE_TILES, modeTitle, prettyMode } from './receiver-modes.ts'
 
 describe('режимы звука MARANTZ', () => {
   it('крупные кнопки — по списку владельца, без Direct', () => {
@@ -48,5 +48,14 @@ describe('режимы звука MARANTZ', () => {
     assert.equal(modeTitle(null, 'ON'), 'Режим звука')
     assert.equal(modeTitle('STEREO', 'STANDBY'), 'Режим звука · ресивер выключен')
     assert.equal(prettyMode('DTS HD MSTR'), 'DTS HD Mstr')
+  })
+})
+
+describe('MODE_TILES — один блок «Режим звука» (2026-12-14)', () => {
+  it('все режимы по разу, частые (крупные) — первыми', () => {
+    const cmds = MODE_TILES.map((m) => m.cmd)
+    assert.equal(new Set(cmds).size, cmds.length, 'без повторов')
+    assert.deepEqual(cmds.slice(0, BIG_MODES.length), BIG_MODES.map((m) => m.cmd))
+    assert.equal(cmds.length, BIG_MODES.length + EXTRA_MODES.length)
   })
 })
