@@ -125,8 +125,14 @@ const parsePeriod = (q: { hours?: unknown; minutes?: unknown }): DeyePeriod => {
   return isHistoryHours(n) ? n : DEFAULT_HISTORY_HOURS
 }
 
-async function fetchHistory(hours: DeyeHistoryHours | 1): Promise<DeyeHistoryRow[]> {
-  const res = await fetch(`http://127.0.0.1:8097/api/history?hours=${hours}`, { signal: AbortSignal.timeout(5000) })
+// 2026-12-15: hours=24 перестал укладываться даже в 30 с (база deye-monitor ~3 ГБ, вся строка с raw_json читалась
+// с диска, а прореживание шло здесь, после выгрузки ~33 тыс. строк). Теперь deye-monitor сам усредняет по bucket
+// секунд в SQL из узкой таблицы samples (ответ ~300 точек, < 1 с), а живой режим берёт ровно minutes=5.
+// Старый deye-monitor эти параметры молча игнорирует — тогда ответ полный, и bucketRows ниже прорежет его как раньше
+type HistoryQuery = { bucket?: number; minutes?: number }
+async function fetchHistory(hours: DeyeHistoryHours | 1, q: HistoryQuery = {}): Promise<DeyeHistoryRow[]> {
+  const extra = (q.bucket ? `&bucket=${q.bucket}` : '') + (q.minutes ? `&minutes=${q.minutes}` : '')
+  const res = await fetch(`http://127.0.0.1:8097/api/history?hours=${hours}${extra}`, { signal: AbortSignal.timeout(5000) })
   if (!res.ok) throw new Error(`deye-monitor history HTTP ${res.status}`)
   return (await res.json()) as DeyeHistoryRow[]
 }
@@ -170,7 +176,11 @@ export function bucketRows(rows: DeyeHistoryRow[], bucket: number): DeyeHistoryR
   return out
 }
 
-type HistoryOut = Record<keyof typeof ENTITY | 'gridVoltage' | 'gridFrequency', number[]> & { ts: number[] }
+type HistoryOut = Record<keyof typeof ENTITY | 'gridVoltage' | 'gridFrequency', number[]> & { ts: number[]; stale?: true }
+
+// Последний удачный ответ по каждому периоду: если deye-monitor не ответил (таймаут 5 с, рестарт службы), графики
+// показывают его (с пометкой stale), а не пустоту. Только в памяти — после рестарта панели первый же опрос его наполнит
+export const deyeHistoryCache = new Map<DeyePeriod, HistoryOut>()
 
 async function loadHistory(period: DeyePeriod): Promise<HistoryOut> {
   const out = {} as HistoryOut
@@ -182,12 +192,13 @@ async function loadHistory(period: DeyePeriod): Promise<HistoryOut> {
     const get = deyeDeps.history ?? fetchHistory
     let rows: DeyeHistoryRow[]
     if (period === LIVE) {
-      const all = await get(1)
+      const all = await get(1, { minutes: DEYE_LIVE_MINUTES })
       const since = Math.floor(Date.now() / 1000) - DEYE_LIVE_MINUTES * 60
       rows = all.filter((r) => r.ts >= since)
     } else {
-      const all = await get(period)
-      rows = bucketRows(all, Math.ceil((period * 3600) / HISTORY_MAX_POINTS))
+      const bucket = Math.ceil((period * 3600) / HISTORY_MAX_POINTS)
+      const all = await get(period, { bucket })
+      rows = bucketRows(all, bucket)
     }
     // ts — реальные метки времени точек: по ним фронт ставит шкалу настоящих часов и курсор
     out.ts = rows.map((r) => r.ts)
@@ -197,8 +208,12 @@ async function loadHistory(period: DeyePeriod): Promise<HistoryOut> {
     }
     out.gridVoltage = rows.map((r) => Number(r.grid_voltage_l1) || 0)
     out.gridFrequency = rows.map((r) => Number(r.grid_frequency) || 0)
+    deyeHistoryCache.set(period, out)
   } catch {
-    // deye-monitor недоступен — графики просто пустые, текущие значения (loadStatus ниже) от этого не страдают
+    // deye-monitor недоступен — последний удачный ряд этого периода, если он был, иначе пустые графики;
+    // текущие значения (loadStatus ниже) от этого не страдают
+    const cached = deyeHistoryCache.get(period)
+    if (cached) return { ...cached, stale: true }
   }
   return out
 }

@@ -12,7 +12,7 @@ process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'sp-deye-'))
 const { default: Fastify } = await import('fastify')
 const { default: cookie } = await import('@fastify/cookie')
 const { db } = await import('../db.js')
-const { deyeRoutes, deyeDeps } = await import('./deye.js')
+const { deyeRoutes, deyeDeps, deyeHistoryCache } = await import('./deye.js')
 const { SESSION_COOKIE } = await import('../auth.js')
 const { config } = await import('../config.js')
 
@@ -113,6 +113,7 @@ describe('GET /api/deye/history (спарклайны плиток, редиза
   })
 
   it('deye-monitor недоступен (history бросает) — все поля пустые массивы, не 500', async () => {
+    deyeHistoryCache.clear()
     deyeDeps.history = async () => {
       throw new Error('ECONNREFUSED')
     }
@@ -304,6 +305,33 @@ describe('/api/deye/history?hours= и /api/deye/period (переключател
       assert.equal(r.statusCode, 200)
       assert.deepEqual(JSON.parse((await getPeriod()).body), { hours: h })
     }
+  })
+  it('прореживание просится у deye-monitor: bucket = период/300 с, живой режим — minutes=5', async () => {
+    const seen: unknown[] = []
+    deyeDeps.history = async (hours, q) => {
+      seen.push([hours, q])
+      return []
+    }
+    for (const q of ['?hours=6', '?hours=24', '?minutes=5']) await getH(q)
+    deyeDeps.history = undefined
+    assert.deepEqual(seen, [[6, { bucket: 72 }], [24, { bucket: 288 }], [1, { minutes: 5 }]])
+  })
+  it('deye-monitor не ответил — последний удачный ряд этого периода с stale, а не пустота', async () => {
+    deyeHistoryCache.clear()
+    const row = { ts: 100, pv_power_total: 0, battery_power: 42, battery_soc: 0, battery_voltage: 0, battery_current: 0, battery_temp: 0, grid_power: 0, ups_load_power: 0, load_power: 0, load_frequency: 0, daily_battery_charge_kwh: 0, daily_battery_discharge_kwh: 0 }
+    deyeDeps.history = async () => [row]
+    const ok = JSON.parse((await getH('?hours=24')).body)
+    deyeDeps.history = async () => {
+      throw new Error('timeout')
+    }
+    const failed = JSON.parse((await getH('?hours=24')).body)
+    const other = JSON.parse((await getH('?hours=6')).body)
+    deyeDeps.history = undefined
+    assert.deepEqual(ok.batteryPower, [42])
+    assert.equal(ok.stale, undefined)
+    assert.deepEqual(failed.batteryPower, [42])
+    assert.equal(failed.stale, true)
+    assert.deepEqual(other.batteryPower, [])
   })
   it('живой режим: minutes=5 — час из deye-monitor, наружу только последние 5 минут, без прореживания', async () => {
     let got: number | undefined
