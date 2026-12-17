@@ -86,6 +86,7 @@ export function PadTile({ label, icon: Icon, color, span, on, active, busy, disa
       <button
         type='button'
         data-pad-tile={dataId}
+        data-hold={repeat || undefined}
         aria-label={label}
         aria-pressed={on === undefined ? (active ? true : undefined) : on}
         aria-disabled={disabled || busy || undefined}

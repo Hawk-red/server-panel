@@ -223,10 +223,12 @@ describe('универсальный пульт: правка состава', (
     assert.equal(socket.source, 'switch')
     assert.equal(draftButton('switch', { command: 'light.lamp', title: 'Лампа' }, []).icon, 'lightbulb')
   })
-  it('экран не меняет набор кнопок пульта (universal.remote.*): только читает его, название и цвет — отдельно (/button-looks)', () => {
+  it('экран: набор кнопок (universal.remote.*) только дополняется — весь столбец + новая; «скрыть» — в «Скрытые» pad.universal; название и цвет — отдельно (/button-looks)', () => {
     const src = readFileSync(new URL('./universal-screen.tsx', import.meta.url), 'utf8')
     assert.match(src, /api\.get<UniData>\('\/universal\/remote'\)/)
-    assert.ok(!/api\.(put|post)<UniData>/.test(src))
+    assert.match(src, /upsertButton\(data\.columns\[newTile\.column\]\.buttons\.map\(stripView\), b\)/)
+    assert.equal(/removeButton/.test(src), false, 'кнопки из набора не удаляются — только скрываются')
+    assert.match(src, /padWithHidden\(data, pad, t\.id, true\)/)
     assert.match(src, /useButtonLooks\('universal'\)/)
   })
   it('вкладка — фиксированный экран по макету (2026-12-17), не движок раскладки; Deye и TOWER — не здесь; модули прежней раскладки на месте', () => {

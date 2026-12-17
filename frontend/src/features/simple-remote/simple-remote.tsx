@@ -52,6 +52,7 @@ export function Key({ k, ctx, className, variant = 'solid', children }: { k: Rem
     <button
       type='button'
       data-key={panel ? undefined : k.id}
+      data-hold={repeat || undefined}
       data-device={panel ? undefined : k.device}
       data-command={panel ? undefined : (cmd ?? '')}
       data-panel={panel ? k.open : undefined}

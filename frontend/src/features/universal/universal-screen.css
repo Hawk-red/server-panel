@@ -7,7 +7,7 @@
   --bg: #060a14; --card: #101a2e; --line: #1c2842; --txt: #eaf0fb; --mut: #8a98b5; --mut2: #66748f;
   --green: #36d986; --red: #ff5a5a; --blue: #4a9bff; --teal: #2dd4bf;
   container-type: size; container-name: uni;
-  width: 100%; position: relative; overflow: hidden; border-radius: 22px;
+  width: 100%; position: relative; overflow: hidden auto; border-radius: 22px;
   padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
   background: radial-gradient(120% 70% at 50% 0%, #0b1426 0%, var(--bg) 60%); color: var(--txt);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -154,6 +154,18 @@
 .u-edit button { width: 40px; height: 40px; border-radius: 12px; background: #1b2742 !important; border: 1px solid #2b3a5c !important; display: grid !important; place-items: center; }
 .u-edit button:disabled { opacity: .35; }
 .u-edit svg { width: 20px; height: 20px; }
+/* TV и Marantz в правке: кнопки видны, на каждой — «скрыть»/«вернуть», в конце «+»; ▲▼ — полоской сверху */
+.uni-app.editing { overflow-y: auto; }
+.u-grp.editing.inline { padding-top: 44px; }
+.u-edit.bar { inset: 4px 6px auto 6px; height: 36px; background: transparent; justify-content: flex-start; }
+.u-edit.bar button { width: 34px; height: 34px; }
+.u-tile.edit { cursor: default; }
+.u-tile.edit.hid { opacity: .4; filter: grayscale(.6); }
+.u-tbadge { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 9px; display: grid !important; place-items: center;
+  background: rgba(6,10,20,.72) !important; border: 1px solid rgba(255,255,255,.25) !important; }
+.u-tbadge svg { width: 15px !important; height: 15px !important; }
+.u-tile.hid .u-tbadge { opacity: 1; }
+.uni-app .u-tile.add { background: #18233a; color: var(--mut); box-shadow: none; border: 1.5px dashed #3b4f7a; }
 .u-editbar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px;
   background: #0b1322; border: 1px solid #26365a; border-radius: 14px; font-size: 12px; color: var(--mut); white-space: nowrap; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
 .u-editbar button { padding: 7px 12px !important; border-radius: 10px; background: #1b2742 !important; color: #cfd8ea !important; font-weight: 800; }
@@ -256,3 +268,10 @@ html[data-uni-screen][data-menu-button] main { padding-top: 0.75rem !important; 
   .u-lcd .eq { height: 14px; }
   .u-lcd .l2 { flex: none; }
 }
+
+/* правка: экран выше окна — прокрутка; полоса «Сбросить / Готово» липнет к низу и идёт после последней группы, не закрывая её */
+.uni-app.editing .u-editbar { position: sticky; left: auto; bottom: 10px; transform: none; width: max-content; max-width: calc(100% - 16px); margin: 10px auto 4px; }
+.uni-app.editing .u-main { height: auto; min-height: 100%; }
+/* кнопок больше, чем помещается (добавили в правке) — экран прокручивается, а не обрезается */
+.uni-app .u-main { min-height: 100%; height: auto; }
+@supports not (height: 1cqh) { .uni-app .u-main { height: 100%; } }

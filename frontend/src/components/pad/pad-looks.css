@@ -1,0 +1,6 @@
+/* Свой цвет кнопки (долгое нажатие, /api/button-looks) поверх цвета пульта — как плитки UNIVERSAL */
+[data-look-color] button {
+  background: linear-gradient(160deg, var(--look-bg), color-mix(in srgb, var(--look-bg) 72%, #000)) !important;
+  color: #fff !important; border-color: transparent !important;
+}
+[data-pad-item] { -webkit-touch-callout: none; }

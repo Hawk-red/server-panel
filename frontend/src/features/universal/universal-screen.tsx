@@ -9,7 +9,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
-import { ArrowDown, ArrowUp, Lightbulb, Menu, Moon, Pipette, Volume1, VolumeX } from 'lucide-react'
+import { ArrowDown, ArrowUp, EyeOff, Lightbulb, Menu, Moon, Pipette, Plus, RotateCcw, Volume1, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { resolveLook, tileBackground, type ButtonLookDefault } from '@/lib/button-looks'
@@ -18,17 +18,18 @@ import type { LedCommand } from '@/lib/led'
 import type { PadSaved } from '@/lib/pad'
 import type { ReceiverFullState } from '@/lib/receiver-remote'
 import { controlStateOf, withControlState, type ControlState, type SmartHomeData, type ToggleResult } from '@/lib/smarthome'
-import type { UniButtonView, UniData } from '@/lib/universal-pad'
+import { stripView, upsertButton, UNI_COLUMN_TITLE, type UniButton, type UniButtonView, type UniColumn, type UniData } from '@/lib/universal-pad'
 import {
   clamp01,
   groupOrder,
   moveGroup,
+  padWithHidden,
   rxActive,
   rxExpect,
   rxLive,
   soundBoard,
   UNI_GROUP_TITLE,
-  uniTiles,
+  uniTileSet,
   UNIVERSAL_SCREEN_PAGE,
   volumeAt,
   wideRows,
@@ -48,6 +49,7 @@ import { useReceiver } from '@/features/receiver/use-receiver'
 import { useVolumeSend } from '@/features/receiver/volume-control/use-volume'
 import { useDuck } from '@/features/receiver/volume-control/use-duck'
 import { useTvPress, useTvStatus } from '@/features/tv-remote/use-tv'
+import { AddDialog, TileDialog } from './dialogs'
 import { LED_COLOR_PRESETS, useLed, useLedColorOrder } from './led-card'
 import './universal-screen.css'
 
@@ -59,8 +61,34 @@ const cls = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).j
 
 // ---------- данные ----------
 const useUniData = () => useQuery({ queryKey: ['universal-remote'], queryFn: async () => (await api.get<UniData>('/universal/remote')).data, staleTime: 60_000 }).data
-/** Прежняя раскладка владельца (pad.universal) — только чтение: порядок кнопок, «Скрытые», цвета */
-const usePadSaved = () => useQuery({ queryKey: ['pad', 'universal'], queryFn: async () => (await api.get<{ pad: PadSaved | null }>('/pad/universal')).data.pad, staleTime: 5 * 60_000 }).data
+/** Прежняя раскладка владельца (pad.universal): порядок кнопок и цвета — только чтение; «Скрытые» — правятся здесь же
+ *  (скрыть / вернуть в «Изменить раскладку»), остальное сохранённое не трогается */
+function usePadSaved() {
+  const qc = useQueryClient()
+  const key = ['pad', 'universal']
+  const q = useQuery({ queryKey: key, queryFn: async () => (await api.get<{ pad: PadSaved | null }>('/pad/universal')).data.pad, staleTime: 5 * 60_000 })
+  const put = useMutation({
+    mutationFn: async (pad: PadSaved) => (await api.put<{ pad: PadSaved | null }>('/pad/universal', pad)).data.pad,
+    onMutate: (pad) => qc.setQueryData(key, pad),
+    onSuccess: (pad) => qc.setQueryData(key, pad),
+    onError: (e) => {
+      toast.error(errText(e, 'Не удалось сохранить «Скрытые»'))
+      void qc.invalidateQueries({ queryKey: key })
+    },
+  })
+  return { pad: q.data, save: put.mutate }
+}
+
+/** Набор кнопок пульта (universal.remote.<столбец>) — как раньше: добавленная кнопка сохраняется весь столбец целиком */
+function useColumnSave() {
+  const qc = useQueryClient()
+  const put = useMutation({
+    mutationFn: async (v: { column: UniColumn; buttons: UniButton[] }) => (await api.put<UniData>(`/universal/remote/${v.column}`, { buttons: v.buttons })).data,
+    onSuccess: (d) => qc.setQueryData(['universal-remote'], d),
+    onError: (e) => toast.error(errText(e, 'Не удалось сохранить пульт')),
+  })
+  return { save: put.mutate, pending: put.isPending }
+}
 
 function useGroupOrder() {
   const qc = useQueryClient()
@@ -111,7 +139,8 @@ function Tile({ t, look, active, waiting, onPress, onLong }: { t: UniTileDef; lo
   )
 }
 
-function Tiles({ tiles, looks, isActive, isWaiting, onPress, onEdit, menu }: {
+type TileEdit = { hidden: UniTileDef[]; onHide: (t: UniTileDef) => void; onShow: (t: UniTileDef) => void; onAdd: () => void }
+function Tiles({ tiles, looks, isActive, isWaiting, onPress, onEdit, menu, edit }: {
   tiles: UniTileDef[]
   looks: ReturnType<typeof useButtonLooks>['looks']
   isActive?: (t: UniTileDef) => boolean
@@ -119,12 +148,45 @@ function Tiles({ tiles, looks, isActive, isWaiting, onPress, onEdit, menu }: {
   onPress: (t: UniTileDef, label: string) => void
   onEdit: (target: LookTarget) => void
   menu?: React.ReactNode
+  /** режим «Изменить раскладку»: «скрыть» на кнопке, скрытые — полупрозрачные с «вернуть», «+» — добавить из набора пульта */
+  edit?: TileEdit
 }) {
+  if (edit) {
+    const one = (t: UniTileDef, hidden: boolean) => {
+      const look = resolveLook(looks, t.id, t.def)
+      const Icon = SCENE_ICON[t.b?.icon ?? 'sparkles'] ?? SCENE_ICON.sparkles
+      return (
+        <div key={t.id} className={cls('u-tile edit', hidden && 'hid')} data-tile={t.id} style={{ background: tileBackground(look.color) }}>
+          <Icon aria-hidden />
+          <span>{look.label}</span>
+          <button
+            type='button'
+            className='u-tbadge'
+            aria-label={hidden ? `Вернуть «${look.label}»` : `Скрыть «${look.label}»`}
+            title={hidden ? 'Вернуть на экран' : 'Скрыть (останется в наборе пульта)'}
+            onClick={() => (hidden ? edit.onShow(t) : edit.onHide(t))}
+          >
+            {hidden ? <RotateCcw aria-hidden /> : <EyeOff aria-hidden />}
+          </button>
+        </div>
+      )
+    }
+    return (
+      <div className='u-tiles'>
+        {tiles.map((t) => one(t, false))}
+        {edit.hidden.map((t) => one(t, true))}
+        <button type='button' className='u-tile add' onClick={edit.onAdd} aria-label='Добавить кнопку из набора пульта' title='Добавить кнопку из набора пульта'>
+          <Plus aria-hidden />
+          <span>Добавить</span>
+        </button>
+      </div>
+    )
+  }
   return (
     <div className='u-tiles'>
       {tiles.map((t) => {
         const look = resolveLook(looks, t.id, t.def)
-        return <Tile key={t.id} t={t} look={look} active={isActive?.(t)} waiting={isWaiting(t)} onPress={() => onPress(t, look.label)} onLong={() => onEdit({ id: t.id, def: t.def, current: look })} />
+        return <Tile key={t.id} t={t} look={look} active={isActive?.(t)} waiting={isWaiting(t)} onPress={() => onPress(t, look.label)} onLong={() => onEdit({ id: t.id, def: t.def, current: look, saved: Boolean(looks?.[t.id]) })} />
       })}
       {menu}
     </div>
@@ -604,10 +666,17 @@ export function UniversalScreen() {
   const hidden = useHidden()
   const edit = useLayoutEdit()
   const editing = Boolean(edit?.editing)
+  // вышли из правки — экран снова с начала (в правке он выше окна и мог быть прокручен)
+  useEffect(() => {
+    if (!editing) ref.current?.scrollTo?.({ top: 0 })
+  }, [editing, ref])
   const { order, saved, save } = useGroupOrder()
 
   const data = useUniData()
-  const pad = usePadSaved()
+  const { pad, save: savePad } = usePadSaved()
+  const colSave = useColumnSave()
+  const [adding, setAdding] = useState<'tv' | 'receiver' | null>(null)
+  const [newTile, setNewTile] = useState<{ column: UniColumn; b: UniButton } | null>(null)
   const { looks, save: saveLook } = useButtonLooks('universal')
   const [target, setTarget] = useState<LookTarget | null>(null)
   const [extraOpen, setExtraOpen] = useState(false)
@@ -618,8 +687,19 @@ export function UniversalScreen() {
   const tvPress = useTvPress(tv.data)
   const v = useVolume()
 
-  const tvTiles = useMemo(() => uniTiles(data, pad, 'tv'), [data, pad])
-  const rxTiles = useMemo(() => uniTiles(data, pad, 'rx'), [data, pad])
+  const tvSet = useMemo(() => uniTileSet(data, pad, 'tv'), [data, pad])
+  const rxSet = useMemo(() => uniTileSet(data, pad, 'rx'), [data, pad])
+  const tvTiles = tvSet.shown
+  const rxTiles = rxSet.shown
+  const tileEdit = (set: { hidden: UniTileDef[] }, column: 'tv' | 'receiver'): TileEdit | undefined =>
+    editing
+      ? {
+          hidden: set.hidden,
+          onHide: (t) => savePad(padWithHidden(data, pad, t.id, true)),
+          onShow: (t) => savePad(padWithHidden(data, pad, t.id, false)),
+          onAdd: () => setAdding(column),
+        }
+      : undefined
   const switches = useMemo(() => (data?.columns.switches.buttons ?? []).filter((b) => b.source === 'switch'), [data])
 
   // плавающая кнопка меню панели не нужна: на телефоне — «Меню» в группе TV (см. universal-screen.css)
@@ -703,24 +783,25 @@ export function UniversalScreen() {
 
   const group = (g: UniGroup, i: number) => {
     let node: React.ReactNode
-    if (g === 'tv') node = <Tiles tiles={tvTiles} looks={looks} isWaiting={(t) => flying.has(t.id)} onPress={pressTv} onEdit={setTarget} menu={menuTile} />
+    if (g === 'tv') node = <Tiles tiles={tvTiles} looks={looks} isWaiting={(t) => flying.has(t.id)} onPress={pressTv} onEdit={setTarget} menu={editing ? null : menuTile} edit={tileEdit(tvSet, 'tv')} />
     else if (g === 'mz')
       node = (
         <>
-          <Tiles tiles={rxTiles} looks={looks} isActive={(t) => rxActive(t, rxShown)} isWaiting={rxWaiting} onPress={pressRx} onEdit={setTarget} />
-          <VolRow v={v} />
+          <Tiles tiles={rxTiles} looks={looks} isActive={(t) => rxActive(t, rxShown)} isWaiting={rxWaiting} onPress={pressRx} onEdit={setTarget} edit={tileEdit(rxSet, 'receiver')} />
+          {!editing && <VolRow v={v} />}
         </>
       )
     else if (g === 'sw') node = <Switches buttons={switches} />
     else if (g === 'snd') node = <SoundLcd rx={rx && { ...rx, power: (power as ReceiverFullState['power']) ?? rx.power }} error={receiver.isError} level={null} />
     else node = <LedGroup extraOpen={extraOpen} setExtraOpen={setExtraOpen} />
+    const inline = g === 'tv' || g === 'mz'
     return (
-      <div key={g} className={cls('u-grp', `g-${g}`, editing && 'editing')} style={{ order: i }} data-group={g}>
-        <div className='u-in' inert={editing || undefined}>
+      <div key={g} className={cls('u-grp', `g-${g}`, editing && 'editing', editing && inline && 'inline')} style={{ order: i }} data-group={g}>
+        <div className='u-in' inert={(editing && !inline) || undefined}>
           {node}
         </div>
         {editing && (
-          <div className='u-edit'>
+          <div className={cls('u-edit', inline && 'bar')}>
             <span>{UNI_GROUP_TITLE[g]}</span>
             <button type='button' aria-label={`Поднять «${UNI_GROUP_TITLE[g]}»`} disabled={i === 0} onClick={() => save(moveGroup(order, g, -1))}>
               <ArrowUp aria-hidden />
@@ -736,7 +817,7 @@ export function UniversalScreen() {
 
   const rows = wideRows(order)
   return (
-    <div ref={ref} className={cls('uni-app', hidden && 'paused', extraOpen && 'xo')} style={{ height: height ?? '100svh' }}>
+    <div ref={ref} className={cls('uni-app', hidden && 'paused', extraOpen && 'xo', editing && 'editing')} style={{ height: height ?? '100svh' }}>
       <div className='u-main'>
         <div className='u-lay'>
           {rows.map((row, ri) => (
@@ -752,7 +833,7 @@ export function UniversalScreen() {
       </div>
       {editing && (
         <div className='u-editbar'>
-          <span>Порядок групп: ▲▼</span>
+          <span>Группы ▲▼ · кнопки: скрыть, «+»</span>
           <button type='button' disabled={!saved} onClick={() => save([])}>
             Сбросить
           </button>
@@ -762,6 +843,31 @@ export function UniversalScreen() {
         </div>
       )}
       <ButtonLookEditor target={target} onClose={() => setTarget(null)} onSave={(id, patch) => saveLook({ id, ...patch })} />
+      {adding && data && (
+        <AddDialog
+          catalog={data.catalog}
+          defaultSource={adding}
+          taken={data.columns[adding].buttons}
+          onClose={() => setAdding(null)}
+          onPick={(b) => {
+            setNewTile({ column: adding, b })
+            setAdding(null)
+          }}
+        />
+      )}
+      {newTile && data && (
+        <TileDialog
+          b={newTile.b}
+          title='Новая кнопка'
+          pending={colSave.pending}
+          onSave={(b) => {
+            colSave.save({ column: newTile.column, buttons: upsertButton(data.columns[newTile.column].buttons.map(stripView), b) })
+            toast.success(`Кнопка «${b.label}» добавлена в «${UNI_COLUMN_TITLE[newTile.column]}»`)
+            setNewTile(null)
+          }}
+          onClose={() => setNewTile(null)}
+        />
+      )}
     </div>
   )
 }

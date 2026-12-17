@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import './theme.css';
+@import '../components/button-look-editor.css';
+@import '../components/pad/pad-looks.css';
 
 @custom-variant dark (&:is(.dark *));
 

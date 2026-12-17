@@ -11,7 +11,7 @@ export function useButtonLooks(page: string) {
   const key = ['button-looks', page]
   const q = useQuery({ queryKey: key, queryFn: async () => (await api.get<Reply>(`/button-looks/${page}`)).data, staleTime: 5 * 60_000 })
   const put = useMutation({
-    mutationFn: async (v: { id: string; label: string | null; color: string | null }) =>
+    mutationFn: async (v: { id: string; label?: string | null; color?: string | null }) =>
       (await api.put<Reply>(`/button-looks/${page}/${encodeURIComponent(v.id)}`, { label: v.label, color: v.color })).data,
     onSuccess: (d) => qc.setQueryData(key, d),
     onError: () => toast.error('Не удалось сохранить кнопку'),

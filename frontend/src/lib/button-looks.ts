@@ -22,10 +22,17 @@ export const resolveLook = (looks: ButtonLooks | undefined, id: string, def: But
   return { label: l?.label ?? def.label, color: l?.color ?? def.color }
 }
 
-/** Тело PUT по итогам редактора: совпадает с исходным — null (сервер удалит), иначе новое значение */
-export function lookPatch(def: ButtonLookDefault, next: { label: string; color: string }): { label: string | null; color: string | null } {
+/** def — исходный вид (label: null — неизвестен: поверх уже сохранено своё); color не задан — цвет не выбран; saved — есть своё */
+export type LookTarget = { id: string; def: { label: string | null; color?: string }; current: { label: string; color?: string }; saved?: boolean }
+export type LookSave = { label?: string | null; color?: string | null }
+
+/** Что отправить: только изменённое; совпало с исходным — null (сервер удалит своё) */
+export function editorPatch(t: LookTarget, next: { label: string; color?: string }): LookSave | null {
+  const out: LookSave = {}
   const label = next.label.trim()
-  return { label: !label || label === def.label ? null : label, color: next.color === def.color ? null : next.color }
+  if (label !== t.current.label) out.label = label === t.def.label ? null : label
+  if (next.color !== t.current.color && next.color) out.color = next.color === t.def.color ? null : next.color
+  return Object.keys(out).length ? out : null
 }
 
 /** Подпись проходит проверку сервера: 1…24 символа (эмодзи — один символ), без < > и управляющих */

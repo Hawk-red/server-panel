@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import type { PadSaved } from '@/lib/pad'
 import type { ReceiverFullState } from '@/lib/receiver-remote'
 import type { UniButtonView, UniData } from '@/lib/universal-pad'
-import { groupOrder, moveGroup, rxActive, rxExpect, rxLive, soundBoard, uniTiles, volumeAt, wideRows } from './universal-screen'
-import { BUTTON_LOOK_PALETTE, labelOk, lookPatch, resolveLook, sceneHex } from './button-looks'
+import { groupOrder, moveGroup, padWithHidden, rxActive, rxExpect, rxLive, soundBoard, uniTiles, uniTileSet, volumeAt, wideRows } from './universal-screen'
+import { BUTTON_LOOK_PALETTE, editorPatch, labelOk, resolveLook, sceneHex } from './button-looks'
 import { settlePending, withoutKeys } from './confirm-pending'
 
 const v = (id: string, source: UniButtonView['source'], command: string, label: string, resolved: string | null, color: UniButtonView['color'] = 'slate'): UniButtonView => ({ id, source, command, label, icon: 'tv', color, resolved, title: label, available: true })
@@ -54,6 +54,21 @@ describe('UNIVERSAL: кнопки TV / Marantz из прежней раскла�
     assert.equal(rx[0].def.color, sceneHex('violet'))
     assert.equal(rx[1].command, 'MSAUTO')
   })
+  it('«скрыть» / «вернуть»: только список «Скрытых», порядок и цвета владельца не трогаются; скрытые видны в правке', () => {
+    assert.deepEqual(uniTileSet(DATA, pad, 'tv').hidden.map((t) => t.id), ['tv.uni-10'])
+    const hid = padWithHidden(DATA, pad, 'tv.uni-7', true)
+    assert.deepEqual(hid.hidden, ['tv.uni-10', 'tv.uni-7'])
+    assert.deepEqual(hid.blocks, pad.blocks)
+    assert.deepEqual(hid.look, pad.look)
+    assert.deepEqual(uniTiles(DATA, hid, 'tv').map((t) => t.id), ['tv.uni-6'])
+    const back = padWithHidden(DATA, hid, 'tv.uni-10', false)
+    assert.deepEqual(back.hidden, ['tv.uni-7'])
+    assert.deepEqual(uniTiles(DATA, back, 'tv').map((t) => t.id), ['tv.uni-6', 'tv.uni-10'])
+    // раскладки ещё не было — «Скрытые» по умолчанию сохраняются вместе с новой
+    const fresh = padWithHidden(DATA, null, 'tv.uni-7', true)
+    assert.equal(fresh.v, 1)
+    assert.ok(fresh.hidden?.includes('tv.uni-7'))
+  })
   it('без сохранённой раскладки — порядок по умолчанию; без данных — пусто', () => {
     assert.ok(uniTiles(DATA, null, 'tv').length >= 2)
     assert.deepEqual(uniTiles(undefined, pad, 'tv'), [])
@@ -92,8 +107,14 @@ describe('Название и цвет кнопки (общий механизм
     const def = { label: 'TV ON', color: '#16a34a' }
     assert.deepEqual(resolveLook({ a: { color: '#eab308' } }, 'a', def), { label: 'TV ON', color: '#eab308' })
     assert.deepEqual(resolveLook(undefined, 'a', def), def)
-    assert.deepEqual(lookPatch(def, { label: ' TV ON ', color: '#16a34a' }), { label: null, color: null })
-    assert.deepEqual(lookPatch(def, { label: 'ТВ', color: '#ef4444' }), { label: 'ТВ', color: '#ef4444' })
+    const t = { id: 'a', def, current: def }
+    assert.equal(editorPatch(t, { label: ' TV ON ', color: '#16a34a' }), null) // ничего не поменяли — не отправляем
+    assert.deepEqual(editorPatch(t, { label: 'ТВ', color: '#ef4444' }), { label: 'ТВ', color: '#ef4444' })
+    // своё уже сохранено, вернули исходное — null (сервер удалит)
+    assert.deepEqual(editorPatch({ id: 'a', def, current: { label: 'ТВ', color: '#ef4444' } }, { label: 'TV ON', color: '#16a34a' }), { label: null, color: null })
+    // пульты: исходный цвет неизвестен, цвет не выбран — только подпись
+    assert.deepEqual(editorPatch({ id: 'k', def: { label: 'OK' }, current: { label: 'OK' } }, { label: 'Ввод' }), { label: 'Ввод' })
+    assert.deepEqual(editorPatch({ id: 'k', def: { label: null }, current: { label: 'Ввод' } }, { label: 'Ввод', color: '#eab308' }), { color: '#eab308' })
   })
   it('подпись: 1…24 символа (эмодзи — символ), без < > и управляющих; палитра — 10 цветов макета', () => {
     assert.equal(labelOk('PS4 Pro ⚽'), true)

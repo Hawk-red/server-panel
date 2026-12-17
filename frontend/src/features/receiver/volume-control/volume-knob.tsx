@@ -81,6 +81,7 @@ export function DuckButton({ value, disabled, onSend, className }: { value: numb
     <button
       type='button'
       aria-label='Заглушить (пока нажато, −12)'
+      data-hold
       disabled={disabled || value === null}
       onPointerDown={duckDown}
       onPointerUp={duckUp}

@@ -13,6 +13,11 @@ import type { SceneColor } from '@/lib/smarthome'
 import { cn } from '@/lib/utils'
 import { useLayoutEdit } from '@/components/layout/layout-edit'
 import { useFitHeight } from '@/lib/use-fit-height'
+import { useButtonLooks } from '@/lib/use-button-looks'
+import type { LookTarget } from '@/lib/button-looks'
+import { ButtonLookEditor } from '@/components/button-look-editor'
+import { LookPress } from './pad-looks'
+import { PadLooksContext, usePadLooks } from './pad-looks-context'
 
 const Editor = lazy(() => import('./pad-editor'))
 
@@ -128,6 +133,7 @@ export function BlockItems({ block, pad, items, render, editing, narrow, wrap, f
   wrap?: (id: string, node: React.ReactNode, span: { w: number; h: number }, index: number) => React.ReactNode
   fit?: boolean
 }) {
+  const btnLooks = usePadLooks()
   const { ref, size } = useBox<HTMLDivElement>()
   const sync = useContext(SquareSyncCtx)
   const sizes = block.items.flatMap((id) => {
@@ -182,12 +188,18 @@ export function BlockItems({ block, pad, items, render, editing, narrow, wrap, f
           const look = pad.look[id]
           const col = fullAt.get(id)
           const span = sp.h === 0 ? { w: sp.w, h: col ? Math.max(1, rows) : 1 } : sp
-          const node = render(it, { span, label: look?.label, color: look?.color, editing, narrow, cell })
+          // своё название с долгого нажатия (/api/button-looks) — поверх подписи из правки раскладки
+          const own = !editing && btnLooks && !(it.canLabel === false && it.canColor === false) ? btnLooks.looks?.[id] : undefined
+          const node = render(it, { span, label: own?.label ?? look?.label, color: look?.color, editing, narrow, cell })
           const style = col ? { gridColumn: `${col} / span ${span.w}`, gridRow: `1 / span ${span.h}` } : { gridColumn: `span ${span.w}`, gridRow: `span ${span.h}` }
           return wrap ? (
             <div key={id} style={style} className='min-w-0' data-pad-item={id}>
               {wrap(id, node, span, i)}
             </div>
+          ) : btnLooks && !editing && !(it.canLabel === false && it.canColor === false) ? (
+            <LookPress key={id} id={id} fallbackLabel={look?.label ?? null} style={style} className='min-w-0' data-pad-item={id}>
+              {node}
+            </LookPress>
           ) : (
             <div key={id} style={style} className='min-w-0' data-pad-item={id}>
               {node}
@@ -257,6 +269,9 @@ export function PadPage({ def, render, renderTitle, renderTools, blockActions, b
   const edit = useLayoutEdit()
   const editing = Boolean(edit?.editing)
   const { saved, save, saving } = usePad(def.page)
+  const btn = useButtonLooks(def.page)
+  const [lookTarget, setLookTarget] = useState<LookTarget | null>(null)
+  const padLooks = useMemo(() => ({ looks: btn.looks, open: setLookTarget }), [btn.looks])
   const pad = useMemo(() => resolvePad(def, saved), [def, saved])
   const items = useMemo(() => new Map(def.items.map((i) => [i.id, i])), [def])
   const { ref, bp, width } = useBp()
@@ -318,7 +333,10 @@ export function PadPage({ def, render, renderTitle, renderTools, blockActions, b
   }
   return (
     <div ref={ref} data-pad-page={def.page} data-pad-bp={bp} data-pad-row={rowPx}>
-      <SquareSyncProvider key={`${bp}:${editing}`}>{body}</SquareSyncProvider>
+      <PadLooksContext.Provider value={padLooks}>
+        <SquareSyncProvider key={`${bp}:${editing}`}>{body}</SquareSyncProvider>
+      </PadLooksContext.Provider>
+      <ButtonLookEditor target={lookTarget} onClose={() => setLookTarget(null)} onSave={(id, patch) => btn.save({ id, ...patch })} />
       {footer && (
         <div ref={footRef} className='mt-3'>
           {footer}

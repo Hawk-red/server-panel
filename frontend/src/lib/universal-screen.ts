@@ -55,20 +55,34 @@ export type UniTileDef = {
 const SLATE = '#475569'
 
 /** Кнопки блока (tv | rx) по прежней раскладке владельца: её порядок, без «Скрытых»; новые кнопки набора — в конце */
-export function uniTiles(data: UniData | undefined, pad: PadSaved | null | undefined, block: 'tv' | 'rx'): UniTileDef[] {
-  if (!data) return []
+export const uniTiles = (data: UniData | undefined, pad: PadSaved | null | undefined, block: 'tv' | 'rx'): UniTileDef[] => uniTileSet(data, pad, block).shown
+
+/** Список «Скрытых» прежней раскладки (pad.universal): сохранённый или по умолчанию (MUTE, M.C. STEREO…) */
+export const uniHidden = (data: UniData | undefined, pad: PadSaved | null | undefined): string[] => pad?.hidden ?? (data ? (universalDef(data).hidden ?? []) : [])
+
+/** Раскладка pad.universal после «скрыть» / «вернуть» кнопку: остальное владельца — как было */
+export function padWithHidden(data: UniData | undefined, pad: PadSaved | null | undefined, id: string, hide: boolean): PadSaved {
+  const cur = uniHidden(data, pad).filter((x) => x !== id)
+  return { ...(pad ?? { v: 1 }), v: 1, hidden: hide ? [...cur, id] : cur }
+}
+
+/** Видимые и скрытые кнопки блока (скрытые — для режима «Изменить раскладку»: вернуть) */
+export function uniTileSet(data: UniData | undefined, pad: PadSaved | null | undefined, block: 'tv' | 'rx'): { shown: UniTileDef[]; hidden: UniTileDef[] } {
+  if (!data) return { shown: [], hidden: [] }
   const column = block === 'tv' ? 'tv' : 'receiver'
   const prefix = `${block}.`
   const def = universalDef(data)
-  const hidden = new Set(pad?.hidden ?? def.hidden ?? [])
+  const hidden = new Set(uniHidden(data, pad))
   const defaultIds = def.items.filter((i) => i.home === block).map((i) => i.id)
   const saved = pad?.blocks?.find((b) => b.id === block)?.items.filter((id) => id.startsWith(prefix))
   const savedElsewhere = new Set((pad?.blocks ?? []).filter((b) => b.id !== block).flatMap((b) => b.items))
   const ids = saved ? [...saved, ...defaultIds.filter((id) => !saved.includes(id) && !savedElsewhere.has(id))] : defaultIds
   const look = pad?.look ?? {}
-  const out: UniTileDef[] = []
+  const shown: UniTileDef[] = []
+  const hid: UniTileDef[] = []
   for (const id of ids) {
-    if (hidden.has(id) || out.some((t) => t.id === id)) continue
+    if (shown.some((t) => t.id === id) || hid.some((t) => t.id === id)) continue
+    const out = hidden.has(id) ? hid : shown
     const extra = UNI_EXTRA.find((x) => x.id === id)
     if (extra) {
       out.push({ id, b: null, command: extra.command, def: { label: look[id]?.label ?? extra.title, color: sceneHex(look[id]?.color) ?? '#3b5bfd' } })
@@ -78,7 +92,7 @@ export function uniTiles(data: UniData | undefined, pad: PadSaved | null | undef
     if (!b) continue
     out.push({ id, b, command: b.resolved, def: { label: look[id]?.label ?? b.label, color: sceneHex(look[id]?.color) ?? sceneHex(b.color) ?? SLATE } })
   }
-  return out
+  return { shown, hidden: hid }
 }
 
 /** Кнопка Marantz «горит»: выбранный вход или звуковой режим (как на прежней вкладке) */
