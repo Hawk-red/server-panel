@@ -411,3 +411,46 @@ describe('/api/deye/view (подпись/значок/цвет плиток Deye
       assert.equal((await putView('deye-battery-soc', body)).statusCode, 400, JSON.stringify(body))
   })
 })
+
+describe('/api/deye/stats, /today, /days (экран Deye, 2026-12-17): прокси к deye-monitor', () => {
+  const calls: string[] = []
+  const auth = { cookies: { [SESSION_COOKIE]: SID } }
+  const inject = (url: string) => app.inject({ method: 'GET', url, ...auth })
+
+  it('без входа — 401', async () => {
+    for (const url of ['/api/deye/stats', '/api/deye/today', '/api/deye/days']) assert.equal((await app.inject({ method: 'GET', url })).statusCode, 401)
+  })
+
+  it('допустимые параметры уходят в deye-monitor как есть, ответ — с available: true', async () => {
+    deyeDeps.monitor = async (p) => (calls.push(p), { echo: p })
+    for (const r of ['6h', '12h', '24h', '7d', '30d']) {
+      const res = await inject(`/api/deye/stats?range=${r}`)
+      assert.equal(res.statusCode, 200)
+      assert.deepEqual(JSON.parse(res.body), { available: true, echo: `/api/stats?range=${r}` })
+    }
+    assert.equal(JSON.parse((await inject('/api/deye/stats')).body).echo, '/api/stats?range=12h')
+    assert.equal(JSON.parse((await inject('/api/deye/today')).body).echo, '/api/today')
+    assert.equal(JSON.parse((await inject('/api/deye/days?days=30')).body).echo, '/api/days?days=30')
+    assert.equal(JSON.parse((await inject('/api/deye/days')).body).echo, '/api/days?days=7')
+  })
+
+  it('мусор в параметрах — 400, в deye-monitor не уходит', async () => {
+    calls.length = 0
+    for (const url of ['/api/deye/stats?range=48h', '/api/deye/stats?range=6h%26x=1', '/api/deye/days?days=14', '/api/deye/days?days=abc']) {
+      assert.equal((await inject(url)).statusCode, 400, url)
+    }
+    assert.equal(calls.length, 0)
+  })
+
+  it('deye-monitor недоступен или старой версии — available: false, не 500', async () => {
+    deyeDeps.monitor = async () => {
+      throw new Error('HTTP 404')
+    }
+    for (const url of ['/api/deye/stats?range=24h', '/api/deye/today', '/api/deye/days?days=7']) {
+      const res = await inject(url)
+      assert.equal(res.statusCode, 200)
+      assert.deepEqual(JSON.parse(res.body), { available: false })
+    }
+    deyeDeps.monitor = undefined
+  })
+})

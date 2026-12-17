@@ -67,7 +67,7 @@ export const DEYE_VIEW_IDS = [
 type DeyeTileView = { label: string; icon: string; color: string }
 
 // Подмена чтения HA в тестах — тот же приём, что ledDeps.api в led.ts
-export const deyeDeps: { read?: typeof readDeyeStates; history?: typeof fetchHistory; grid?: typeof fetchGrid; now?: () => number } = {}
+export const deyeDeps: { read?: typeof readDeyeStates; history?: typeof fetchHistory; grid?: typeof fetchGrid; monitor?: typeof fetchMonitor; now?: () => number } = {}
 
 // История для спарклайнов под числом каждой плитки (редизайн 2026-12-10, см. docs/universal-tab.md): берётся
 // не из HA (там только текущее значение), а напрямую из ~/deye-monitor — отдельный systemd-сервис, который
@@ -273,6 +273,25 @@ async function loadGrid(): Promise<DeyeGrid> {
   }
 }
 
+// ─── Экран Deye (2026-12-17): статистика периода, итог «сегодня», «без света по дням» ─────────────────────────
+// Считает deye-monitor по своей базе (stats.py, только чтение): /api/stats?range, /api/today, /api/days?days.
+// Здесь — только проверка параметров и прокси. deye-monitor недоступен или ещё без этих эндпоинтов —
+// { available: false } (не 500): экран покажет «—», текущие показания (HA) от этого не страдают.
+export const DEYE_STAT_RANGES = ['6h', '12h', '24h', '7d', '30d'] as const
+export const DEYE_DAY_COUNTS = [7, 30] as const
+async function fetchMonitor(pathAndQuery: string): Promise<Record<string, unknown>> {
+  const res = await fetch(`http://127.0.0.1:8097${pathAndQuery}`, { signal: AbortSignal.timeout(8000) })
+  if (!res.ok) throw new Error(`deye-monitor ${pathAndQuery} HTTP ${res.status}`)
+  return (await res.json()) as Record<string, unknown>
+}
+async function proxyMonitor(pathAndQuery: string) {
+  try {
+    return { available: true, ...(await (deyeDeps.monitor ?? fetchMonitor)(pathAndQuery)) }
+  } catch {
+    return { available: false }
+  }
+}
+
 async function loadStatus(): Promise<DeyeStatus> {
   if (!config.ha.token) return EMPTY
   try {
@@ -310,6 +329,21 @@ export async function deyeRoutes(app: FastifyInstance) {
 
   // свет есть/нет — опрашивается раз в 10 с, в журнал не пишем (как живой режим истории)
   app.get('/api/deye/grid', async () => loadGrid())
+
+  // статистика периода и «сегодня» опрашиваются раз в минуту, «по дням» — раз в 5 минут; в журнал не пишем
+  app.get<{ Querystring: { range?: string } }>('/api/deye/stats', async (req, reply) => {
+    const range = req.query.range ?? '12h'
+    if (!(DEYE_STAT_RANGES as readonly string[]).includes(range)) return reply.code(400).send({ message: 'Период: 6h, 12h, 24h, 7d или 30d' })
+    return proxyMonitor(`/api/stats?range=${range}`)
+  })
+
+  app.get('/api/deye/today', async () => proxyMonitor('/api/today'))
+
+  app.get<{ Querystring: { days?: string } }>('/api/deye/days', async (req, reply) => {
+    const days = Number(req.query.days ?? 7)
+    if (!(DEYE_DAY_COUNTS as readonly number[]).includes(days)) return reply.code(400).send({ message: 'Дней: 7 или 30' })
+    return proxyMonitor(`/api/days?days=${days}`)
+  })
 
   app.get('/api/deye/period', async () => {
     const saved = getSetting<unknown>('deye.historyHours', DEFAULT_HISTORY_HOURS)

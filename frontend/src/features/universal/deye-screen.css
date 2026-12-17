@@ -1,0 +1,166 @@
+/* Экран «Deye» — перенос стилей макета владельца deye-mockup.html (17.12.2026). Тёмная тема своя, от темы панели
+   не зависит; всё под .dy-app. Телефон — по умолчанию, iPad — контейнер шире 820 px (@container dyapp). */
+.dy-app {
+  --bg: #060a14; --card: #101a2e; --card2: #0c1526; --line: #1c2842; --txt: #eaf0fb; --mut: #8a98b5; --mut2: #66748f;
+  --green: #36d986; --teal: #2dd4bf; --amber: #ffb23e; --orange: #ff8a3d; --red: #ff5a5a; --blue: #4a9bff; --soc: #b9a7ff;
+  container-type: inline-size; container-name: dyapp;
+  width: 100%; display: flex; padding: 10px; border-radius: 22px; overflow: hidden;
+  background: radial-gradient(120% 70% at 50% 0%, #0b1426 0%, var(--bg) 60%); color: var(--txt);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+.dy-app * { box-sizing: border-box; margin: 0; }
+.dy-app button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
+.dy-app .lay { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+.dy-app .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+
+/* ---------- карточки ---------- */
+.dy-app .kpis { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.dy-app .k { padding: 9px 11px; display: flex; flex-direction: column; gap: 3px; min-width: 0; position: relative; overflow: hidden; }
+.dy-app .kh { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--mut); font-weight: 700; letter-spacing: .3px; white-space: nowrap; }
+.dy-app .kh .r { margin-left: auto; font-weight: 600; letter-spacing: 0; color: var(--mut2); }
+.dy-app .big { font-size: 20px; font-weight: 800; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dy-app .big small { font-size: 12px; font-weight: 700; color: var(--mut); margin-left: 3px; }
+.dy-app .sub { font-size: 10.5px; color: var(--mut2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dy-app .sub b { color: var(--txt); font-weight: 700; }
+.dy-app .k.on { border-color: rgba(54,217,134,.35); background: linear-gradient(135deg, rgba(54,217,134,.10), var(--card) 60%); }
+.dy-app .k.off { border-color: rgba(255,90,90,.45); background: linear-gradient(135deg, rgba(255,90,90,.12), var(--card) 60%); }
+.dy-app .split { display: flex; height: 6px; border-radius: 4px; overflow: hidden; background: #1b2742; margin-top: 3px; flex: none; }
+.dy-app .split i { display: block; height: 100%; }
+.dy-app .legend2 { display: flex; gap: 10px; font-size: 10px; color: var(--mut2); white-space: nowrap; overflow: hidden; }
+.dy-app .legend2 b { font-weight: 800; }
+.dy-app .batrow { display: flex; align-items: center; gap: 9px; }
+.dy-app .batico { flex: none; width: 30px; height: 46px; position: relative; }
+.dy-app .batico .cap { position: absolute; left: 9px; right: 9px; top: 0; height: 4px; border-radius: 2px 2px 0 0; background: #3a4866; }
+.dy-app .batico .body { position: absolute; left: 0; right: 0; top: 4px; bottom: 0; border: 2.5px solid #3a4866; border-radius: 7px; padding: 2px;
+  display: flex; flex-direction: column-reverse; }
+.dy-app .batico .lvl { border-radius: 3px; }
+.dy-app .pct { font-size: 28px; font-weight: 800; line-height: 1; }
+.dy-app .bstate { font-size: 12px; font-weight: 800; }
+.dy-app .bgrid { display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; font-size: 10.5px; color: var(--mut2); margin-top: 2px; white-space: nowrap; }
+.dy-app .bgrid b { color: var(--txt); font-weight: 700; }
+.dy-app .wo { display: none; }
+.dy-app .k .spark { position: absolute; right: 8px; bottom: 8px; width: 46%; height: 22px; }
+.dy-app .tbig { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.dy-app .trend { font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+
+/* ---------- график «Потребление» ---------- */
+.dy-app .chart { flex: 1 1 0; min-height: 0; padding: 9px 9px 6px; display: flex; flex-direction: column; gap: 7px; background: var(--card2); overflow: hidden; }
+.dy-app .ch-head { display: flex; flex-wrap: wrap; row-gap: 6px; align-items: center; gap: 9px; background: #0b1322; border: 1px solid var(--line);
+  border-radius: 13px; padding: 7px 11px; flex: none; }
+.dy-app .dy-menu { width: 28px; height: 28px; border-radius: 9px; background: rgba(255,255,255,.04); border: 1px solid var(--line);
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; flex: none; }
+.dy-app .dy-menu span { width: 13px; height: 2px; border-radius: 2px; background: var(--mut); }
+.dy-app .ch-ico { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; background: rgba(45,212,191,.14); }
+.dy-app .ch-name { font-size: 12.5px; color: var(--mut); font-weight: 600; white-space: nowrap; }
+.dy-app .ch-val { font-size: 19px; font-weight: 800; white-space: nowrap; }
+.dy-app .ch-mm { margin-left: auto; text-align: right; font-size: 10.5px; color: var(--mut); line-height: 1.35; white-space: nowrap; }
+.dy-app .ch-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; row-gap: 6px; flex: none; }
+.dy-app .ch-stats { order: 3; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; font-size: 9.5px; color: var(--mut2);
+  border-top: 1px solid #172138; padding-top: 6px; white-space: nowrap; }
+.dy-app .ch-stats > div { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dy-app .ch-stats b { display: block; color: var(--txt); font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dy-app .cols { display: flex; gap: 7px; align-items: center; }
+.dy-app .cdot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; transition: transform .15s; flex: none; }
+.dy-app .cdot.on { border-color: #fff; transform: scale(1.15); }
+.dy-app .dmid { display: none; }
+/* телефон: значок графика не нужен — рядом кнопка меню; «макс/мин» остаётся в первой строке шапки */
+.dy-app .ch-ico { display: none; }
+.dy-app .keys { display: flex; gap: 6px; font-size: 10.5px; color: var(--mut); flex-wrap: wrap; flex-basis: 100%; }
+.dy-app .keys button { display: flex; align-items: center; gap: 5px; white-space: nowrap; padding: 4px 8px; border-radius: 9px; border: 1px solid var(--line);
+  background: #0b1322; color: var(--mut); }
+.dy-app .keys button.offs { opacity: .35; }
+.dy-app .keys i { width: 10px; height: 10px; border-radius: 3px; }
+.dy-app .keys i.ln { height: 3px; border-radius: 2px; }
+.dy-app .rng { display: flex; gap: 5px; margin-left: auto; flex: none; }
+.dy-app .pill { font-size: 11px; color: var(--mut); background: #0c1627; border: 1px solid var(--line); padding: 5px 9px; border-radius: 9px; font-weight: 600; white-space: nowrap; }
+.dy-app .pill.on { color: #07101f; background: var(--blue); border-color: var(--blue); }
+.dy-app .plot { flex: 1; position: relative; min-height: 80px; touch-action: none; }
+.dy-app .plot svg, .dy-app .dplot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dy-app .plot .empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--mut2); }
+.dy-app .tip { position: absolute; pointer-events: none; background: #0b1322ee; border: 1px solid #2a3858; border-radius: 10px; padding: 7px 10px; font-size: 11.5px;
+  white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,.45); z-index: 3; line-height: 1.5; }
+.dy-app .tip .tt { font-weight: 800; }
+.dy-app .tip span { display: flex; gap: 6px; align-items: center; }
+.dy-app .tip span i { width: 8px; height: 8px; border-radius: 2px; }
+
+/* ---------- «Без света по дням» ---------- */
+.dy-app .days { flex: none; height: 150px; padding: 9px 11px 6px; display: flex; flex-direction: column; background: var(--card2); }
+.dy-app .dh { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; min-width: 0; }
+.dy-app .days .pill { padding: 4px 7px; }
+.dy-app .dh .t { font-size: 12px; font-weight: 800; white-space: nowrap; }
+.dy-app .dsum { display: flex; gap: 9px; font-size: 10px; color: var(--mut2); margin-left: auto; white-space: nowrap; }
+.dy-app .dsum b { color: var(--txt); font-size: 12px; font-weight: 800; margin-right: 2px; }
+.dy-app .dplot { flex: 1; position: relative; min-height: 0; touch-action: none; }
+
+/* ---------- iPad / широкий контейнер ---------- */
+@container dyapp (min-width: 820px) {
+  .dy-app .lay { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr) 220px;
+    grid-template-areas: "k k k k" "c c c c" "d d d d"; }
+  .dy-app .kpis { grid-area: k; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .dy-app .k { padding: 14px 16px; gap: 5px; min-height: 132px; }
+  .dy-app .kh { font-size: 12px; }
+  .dy-app .big { font-size: 30px; }
+  .dy-app .big small { font-size: 15px; }
+  .dy-app .sub { font-size: 12.5px; }
+  .dy-app .legend2 { font-size: 11.5px; }
+  .dy-app .split { height: 8px; }
+  .dy-app .batico { width: 42px; height: 66px; }
+  .dy-app .batico .cap { left: 13px; right: 13px; height: 5px; }
+  .dy-app .batico .body { top: 5px; border-width: 3px; border-radius: 9px; }
+  .dy-app .pct { font-size: 40px; }
+  .dy-app .bstate { font-size: 15px; }
+  .dy-app .bgrid { font-size: 12px; gap: 2px 10px; }
+  .dy-app .k .spark { height: 36px; bottom: 12px; right: 12px; }
+  .dy-app .wo { display: inline; }
+  .dy-app .no { display: none; }
+  .dy-app .trend { font-size: 12px; }
+  .dy-app .chart { grid-area: c; padding: 14px 14px 8px; gap: 10px; }
+  .dy-app .ch-head { padding: 9px 14px; flex-wrap: nowrap; }
+  .dy-app .ch-name { font-size: 14px; }
+  .dy-app .ch-val { font-size: 24px; }
+  .dy-app .ch-mm { font-size: 12px; margin-left: 0; }
+  .dy-app .ch-ico { width: 34px; height: 34px; display: grid; }
+  .dy-app .keys { font-size: 12px; flex-basis: auto; }
+  .dy-app .ch-stats { order: 0; width: auto; flex: 1; display: flex; justify-content: center; gap: 28px; font-size: 11.5px; border: none; padding: 0; }
+  .dy-app .ch-stats > div { overflow: visible; }
+  .dy-app .ch-stats b { font-size: 16px; }
+  .dy-app .cdot { width: 18px; height: 18px; }
+  .dy-app .dmid { display: flex; gap: 18px; font-size: 11.5px; color: var(--mut2); margin-left: 22px; white-space: nowrap; }
+  .dy-app .dmid b { color: var(--txt); font-size: 14px; font-weight: 800; margin-right: 3px; }
+  .dy-app .pill { font-size: 12.5px; padding: 7px 12px; }
+  .dy-app .days { grid-area: d; height: auto; padding: 12px 14px 8px; }
+  .dy-app .dh .t { font-size: 14px; }
+  .dy-app .dsum { font-size: 11.5px; gap: 18px; }
+  .dy-app .dsum b { font-size: 15px; }
+}
+
+/* узкий телефон (контейнер < 380 px, напр. 390×844): заголовок «по дням» короче, крупные числа карточек чуть меньше */
+@container dyapp (max-width: 379px) {
+  .dy-app .dh .t .pd { display: none; }
+  .dy-app .ch-name { display: none; }
+  .dy-app .big { font-size: 18px; }
+  .dy-app .big small { font-size: 11px; margin-left: 2px; }
+}
+
+/* iPad с раскрытым меню панели: контейнер 820–1100 px — 4 колонки уже, чем в макете; шрифты помельче,
+   длинные строки карточек переносятся, а не обрезаются; шапка «по дням» — в две строки при нехватке места */
+@container dyapp (min-width: 820px) and (max-width: 1099px) {
+  .dy-app .k { padding: 12px 13px; }
+  .dy-app .kh .r { display: none; }
+  .dy-app .big { font-size: 24px; white-space: normal; }
+  .dy-app .big small { font-size: 13px; white-space: nowrap; }
+  .dy-app .pct { font-size: 34px; }
+  .dy-app .sub { font-size: 11.5px; white-space: normal; }
+  .dy-app .legend2 { font-size: 11px; flex-wrap: wrap; row-gap: 0; gap: 0 10px; }
+  .dy-app .bgrid { font-size: 11.5px; }
+  .dy-app .ch-stats { gap: 18px; }
+  .dy-app .dh { flex-wrap: wrap; row-gap: 4px; }
+  .dy-app .dmid { margin-left: 8px; gap: 14px; }
+}
+
+/* На экране Deye плавающая кнопка меню панели не нужна: меню открывает кнопка в шапке графика.
+   Вместе с ней убираем и отступ под неё сверху (как на TOWER). */
+html[data-deye-screen] [data-mobile-menu] { display: none; }
+html[data-deye-screen][data-menu-button] main { padding-top: 0.75rem !important; }

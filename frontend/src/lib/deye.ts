@@ -37,14 +37,14 @@ export type DeyeStatus = {
   batteryCurrent: DeyeField
 }
 
-// История за выбранный период (5 мин / 6 / 12 / 24 ч, см. DeyePeriod в lib/deye-chart.ts) — отдельный источник (не HA, см.
+// История за период (старый эндпоинт /api/deye/history; экран Deye с 2026-12-17 берёт /deye/stats, см. lib/deye-screen.ts) — источник не HA, см.
 // backend/src/routes/deye.ts: /api/deye/history читает ~/deye-monitor напрямую), те же ключи, что в
 // DeyeStatus (кроме available). Пустой массив — деye-monitor недоступен или данных пока нет.
 // ts — реальные unix-метки (секунды) каждой точки, тот же индекс, что у остальных массивов; нужны для
-// шкалы настоящих часов и курсора на графиках (deye-chart.tsx) — точки прорежены, интервал не константа
+// шкалы настоящих часов и курсора — точки прорежены, интервал не константа
 export type DeyeHistory = Record<keyof Omit<DeyeStatus, 'available'>, number[]> & { ts: number[]; gridVoltage?: number[]; gridFrequency?: number[] }
 
-// Период графиков (6/12/24 ч и живые 5 минут) — lib/deye-chart.ts (DeyePeriod)
+// Периоды экрана Deye — lib/deye-screen.ts (STAT_RANGES)
 
 // Свет есть / нет (GET /api/deye/grid, 2026-12-14): признак — напряжение сети (откалибровано по истории инвертора),
 // интервалы без света за 48 ч, итог за сегодня с полуночи по Киеву
