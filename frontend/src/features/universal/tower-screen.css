@@ -39,19 +39,21 @@
 .tw-m { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 9px 6px; display: flex; flex-direction: column;
   cursor: pointer; text-align: left; min-width: 0; }
 .tw-m.sel { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
-.tw-m .top { display: flex; align-items: flex-start; gap: 6px; }
+/* название — отдельной строкой на всю ширину; ниже: значение слева, описание справа (на узком телефоне
+   в одной строке с названием описанию не хватает места — рвалось по буквам) */
+.tw-m .top { display: flex; align-items: flex-start; gap: 5px; flex: 1; margin-top: 3px; }
 .tw-m .left { flex: none; }
 .tw-m .h { display: flex; align-items: center; gap: 6px; }
 .tw-m .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .tw-m .lbl { font-size: 10.5px; color: var(--mut); font-weight: 700; white-space: nowrap; }
-.tw-m .v { font-size: 22px; font-weight: 800; line-height: 1; display: block; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.tw-m .v { font-size: 22px; font-weight: 800; line-height: 1; display: block; font-variant-numeric: tabular-nums; }
 .tw-m .u { font-size: 9px; color: var(--mut2); font-weight: 600; display: block; margin-top: 1px; white-space: nowrap; }
-.tw-m .d { flex: 1; min-width: 0; font-size: 11.5px; line-height: 1.22; color: #a3b0c8; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
-.tw-m svg { width: 100%; height: 14px; display: block; margin-top: 4px; }
+.tw-m .d { flex: 1; min-width: 0; font-size: 11px; line-height: 1.2; color: #a3b0c8; font-weight: 500; text-align: right; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }
+.tw-m svg { width: 100%; height: 14px; display: block; margin-top: 4px; flex: none; }
 
 /* график */
 .tw-chart { flex: 1 1 0; min-height: 0; background: var(--card2); border: 1px solid var(--line); border-radius: 20px;
-  padding: 10px 10px 8px; display: flex; flex-direction: column; gap: 8px; }
+  padding: 10px 10px 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .tw-ch-head { background: #0b1322; border: 1px solid var(--line); border-radius: 14px; padding: 7px 12px; flex: none; }
 .tw-chr { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .tw-ch-ico { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; }
@@ -90,7 +92,7 @@
 .tw-power.off { background: #182238; box-shadow: none; color: var(--mut); }
 .tw-power.busy { animation: tw-p 1s infinite; }
 
-.tw-fader { position: relative; height: 96px; touch-action: none; cursor: pointer; user-select: none; margin: 0 22px; }
+.tw-fader { position: relative; height: 102px; touch-action: none; cursor: pointer; user-select: none; margin: 0 22px; }
 .tw-fader.dis { cursor: not-allowed; opacity: .5; }
 .tw-fader canvas { position: absolute; left: -22px; top: 0; width: calc(100% + 44px); height: 100%; pointer-events: none; }
 .tw-ticks { position: absolute; left: 0; right: 0; top: 4px; height: 24px; }
@@ -110,7 +112,7 @@
 .tw-knob.pending { animation: tw-p 1s infinite; }
 @keyframes tw-spin { to { transform: rotate(360deg); } }
 .tw-fader.drag .tw-knob { transform: translateX(-50%) scale(1.08); opacity: 1; }
-.tw-zinfo { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--mut2); font-weight: 600; white-space: nowrap; }
+.tw-zinfo { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; text-shadow: 0 0 3px #0c1425, 0 0 6px #0c1425; display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--mut2); font-weight: 600; white-space: nowrap; }
 .tw-zinfo .flow { font-weight: 800; }
 
 @media (prefers-reduced-motion: reduce) {

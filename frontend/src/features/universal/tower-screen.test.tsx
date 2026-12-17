@@ -39,7 +39,7 @@ describe('экран TOWER', () => {
     assert.match(css, /\.tw-ctl \{ flex: none;/)
   })
 
-  it('описание на карточке — справа, 11.5 px', () => {
-    assert.match(css, /\.tw-m \.d \{[^}]*font-size: 11\.5px;[^}]*text-align: right;/)
+  it('описание на карточке — справа, 11 px', () => {
+    assert.match(css, /\.tw-m \.d \{[^}]*font-size: 11px;[^}]*text-align: right;/)
   })
 })

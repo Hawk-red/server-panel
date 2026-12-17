@@ -174,16 +174,18 @@ function Cards({ data, sparks, cur, colors, onPick }: { data?: TowerStatus; spar
         const v = valueOf(data, m)
         return (
           <button type='button' key={m} className={`tw-m${m === cur ? ' sel' : ''}`} aria-pressed={m === cur} aria-label={`${METRIC_META[m].label}: ${formatWithUnit(m, v)}`} onClick={() => onPick(m)}>
+            <div className='h'>
+              <div className='dot' style={{ background: TONE_COLOR[metricTone(m, v)] }} />
+              <div className='lbl'>{METRIC_META[m].label}</div>
+            </div>
             <div className='top'>
               <div className='left'>
-                <div className='h'>
-                  <div className='dot' style={{ background: TONE_COLOR[metricTone(m, v)] }} />
-                  <div className='lbl'>{METRIC_META[m].label}</div>
-                </div>
                 <span className='v'>{formatValue(m, v)}</span>
                 <span className='u'>{METRIC_META[m].unit}</span>
               </div>
-              <div className='d'>{metricDescription(m, v)}</div>
+              <div className='d' lang='ru'>
+                {metricDescription(m, v)}
+              </div>
             </div>
             <Spark values={sparks?.[m]} color={chartColor(m, colors)} />
           </button>

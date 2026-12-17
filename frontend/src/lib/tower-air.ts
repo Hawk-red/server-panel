@@ -71,15 +71,19 @@ export function metricTone(m: TowerAirMetric, v: number | null): Tone {
   }
 }
 
+// Диапазон нормы не переносится посередине (word joiner после тире, неразрывный пробел перед °C): на телефоне
+// 390 px описанию в карточке остаётся ~45–60 px, поэтому слова короткие (проверено Playwright 17.12.2026)
+const HUM_NORM = 'норма 40–\u206060%'
+const TEMP_NORM = 'норма 18–\u206025°'
 export function metricDescription(m: TowerAirMetric, v: number | null): string {
   const s = METRIC_META[m].static
   if (s) return s
   if (m === 'humidity') {
-    if (v == null) return 'норма 40–60%'
-    return v < 40 ? 'суховато, норма 40–60%' : v > 60 ? 'влажновато, норма 40–60%' : 'в норме, 40–60%'
+    if (v == null) return HUM_NORM
+    return `${v < 40 ? 'суховато' : v > 60 ? 'влажно' : 'в норме'}, ${HUM_NORM}`
   }
-  if (v == null) return 'норма 18–25 °C'
-  return v < 18 ? 'прохладно, норма 18–25 °C' : v > 25 ? 'жарко, норма 18–25 °C' : 'в комнате, комфортно'
+  if (v == null) return TEMP_NORM
+  return `${v < 18 ? 'холодно' : v > 25 ? 'жарко' : 'уютно'}, ${TEMP_NORM}`
 }
 
 export const formatValue = (m: TowerAirMetric, v: number | null) => (v == null || !Number.isFinite(v) ? '—' : m === 'temperature' ? v.toFixed(1) : String(Math.round(v)))

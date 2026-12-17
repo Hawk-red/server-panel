@@ -52,9 +52,12 @@ describe('точки на карточках и описания', () => {
 
   it('описания: у PM/TVOC постоянные, у влажности и температуры — по значению', () => {
     assert.equal(metricDescription('pm10', 3), '≤10 мкм: пыль, пыльца')
-    assert.equal(metricDescription('humidity', 39), 'суховато, норма 40–60%')
-    assert.equal(metricDescription('humidity', 65), 'влажновато, норма 40–60%')
-    assert.equal(metricDescription('temperature', 20), 'в комнате, комфортно')
+    const plain = (t: string) => t.replace(/[\u2060]/g, '').replace(/\u00a0/g, ' ')
+    assert.equal(plain(metricDescription('humidity', 39)), 'суховато, норма 40–60%')
+    assert.equal(plain(metricDescription('humidity', 65)), 'влажно, норма 40–60%')
+    assert.equal(plain(metricDescription('temperature', 20)), 'уютно, норма 18–25°')
+    assert.equal(plain(metricDescription('temperature', 16)), 'холодно, норма 18–25°')
+    assert.match(metricDescription('temperature', 20), /–\u206025°$/, 'диапазон не рвётся')
     assert.equal(formatValue('temperature', 20.44), '20.4')
     assert.equal(formatValue('pm25', 4.6), '5')
     assert.equal(formatValue('pm25', null), '—')
