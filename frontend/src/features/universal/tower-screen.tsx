@@ -42,6 +42,7 @@ import {
   type TowerAirMetric,
   type TowerRange,
 } from '@/lib/tower-air'
+import { useAutoCollapseSidebar } from '@/lib/use-auto-collapse-sidebar'
 import { useFitHeight } from '@/lib/use-fit-height'
 import { useSidebar } from '@/components/ui/sidebar'
 import './tower-screen.css'
@@ -788,6 +789,8 @@ export function TowerScreen() {
   const [colors, setColors] = useState(() => loadChartColors())
   const ref = useRef<HTMLDivElement>(null)
   const height = useFitHeight(ref)
+  // iPad с раскрытым меню: экран TOWER рассчитан на свою полную ширину (520 px, .tw-app max-width)
+  useAutoCollapseSidebar(ref, 520)
 
   // плавающая кнопка меню панели на этом экране не нужна (своя в шапке) — см. tower-screen.css
   useLayoutEffect(() => {

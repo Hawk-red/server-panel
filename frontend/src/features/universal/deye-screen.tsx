@@ -13,7 +13,6 @@ import {
   barLabel,
   batteryState,
   C,
-  clippedPeaks,
   DAY_RANGES,
   dayColor,
   dayLabel,
@@ -31,6 +30,7 @@ import {
   loadRange,
   loadTop,
   num1,
+  peakMarkers,
   RANGE_LABEL,
   saveGridColor,
   saveHidden,
@@ -52,6 +52,7 @@ import {
   type StatPoint,
   type StatRange,
 } from '@/lib/deye-screen'
+import { useAutoCollapseSidebar } from '@/lib/use-auto-collapse-sidebar'
 import { useFitHeight } from '@/lib/use-fit-height'
 import { useSidebar } from '@/components/ui/sidebar'
 import './deye-screen.css'
@@ -406,10 +407,12 @@ function Chart({
       const xb = i < n - 1 ? (X(i) + X(i + 1)) / 2 : X(n - 1)
       return { x: xa, w: Math.max(0.5, xb - xa + 0.5), off: p[2] > 0.5 }
     })
-    const peaks = clippedPeaks(raw, top, vis).map(([i, val]) => ({ x: X(i), val }))
+    // пик внутри точки (поминутный максимум); у старого ответа без пика — среднее точки
+    const pk = series.map((p, i) => p[4] ?? raw[i])
+    const peaks = peakMarkers(pk, top, vis).map(([i, val]) => ({ x: X(i), val }))
     const nx = wide ? 7 : 4
     const xt = Array.from({ length: nx }, (_, k) => Math.round(((k + 0.5) * (n - 1)) / nx))
-    return { n, wide, raw, l, src, vis, showSoc, top, Lp, Rp, T, h, w, X, Y, YS, paths, socPath, strip, peaks, xt }
+    return { n, wide, raw, pk, l, src, vis, showSoc, top, Lp, Rp, T, h, w, X, Y, YS, paths, socPath, strip, peaks, xt }
   }, [series, W, H, hidden, range, step])
 
   const pick = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -591,7 +594,7 @@ function ChartTip({
   gridC,
   W,
 }: {
-  g: { X: (i: number) => number; raw: number[]; vis: (i: number) => boolean; src: (i: number) => 'grid' | 'bat'; showSoc: boolean }
+  g: { X: (i: number) => number; raw: number[]; pk: number[]; vis: (i: number) => boolean; src: (i: number) => 'grid' | 'bat'; showSoc: boolean }
   i: number
   series: StatPoint[]
   range: StatRange
@@ -610,7 +613,7 @@ function ChartTip({
       {g.vis(i) && (
         <span>
           <i style={{ background: bat ? BAT_COLOR : gridC }} />
-          квартира <b>{fW(g.raw[i])}</b> · {bat ? <b style={{ color: BAT_COLOR }}>от батареи</b> : 'от сети'}
+          средн. <b>{fW(g.raw[i])}</b> · пик <b>{fW(g.pk[i])}</b> · {bat ? <b style={{ color: BAT_COLOR }}>от батареи</b> : 'от сети'}
         </span>
       )}
       {g.showSoc && p[3] != null && (
@@ -797,6 +800,7 @@ function DayTip({ d, x, W }: { d: DeyeDay; x: number; W: number }) {
 }
 
 // ---------- экран ----------
+const IPAD_MIN_WIDTH = 840
 export function DeyeScreen() {
   const [range, setRangeState] = useState<StatRange>(() => loadRange())
   const [dayRange, setDayRange] = useState<DayRange>(7)
@@ -805,6 +809,8 @@ export function DeyeScreen() {
   const d = useDeyeData(range, dayRange)
   const ref = useRef<HTMLDivElement>(null)
   const height = useFitHeight(ref)
+  // iPad с раскрытым меню: раскладке «4 в ряд» нужно 820 px контента (+ 2×10 px отступов экрана)
+  useAutoCollapseSidebar(ref, IPAD_MIN_WIDTH)
 
   // плавающая кнопка меню панели на этом экране не нужна (своя — в шапке графика), см. deye-screen.css
   useLayoutEffect(() => {

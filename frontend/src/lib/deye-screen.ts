@@ -9,8 +9,9 @@ export const DAY_RANGES = [7, 30] as const
 export type DayRange = (typeof DAY_RANGES)[number]
 
 export type OutageSummary = { count: number; avg_min: number | null; longest_min: number | null; ongoing: boolean }
-/** [t, нагрузка Вт, доля «нет сети» 0..1, средний SOC %] */
-export type StatPoint = [number, number | null, number, number | null]
+/** [t, средняя нагрузка Вт, доля «нет сети» 0..1, средний SOC %, пик нагрузки внутри точки Вт] — пик по тем же
+ *  поминутным значениям, что stats.load_max: самый высокий пик графика = «макс.» в шапке. Старый ответ без пика — null */
+export type StatPoint = [number, number | null, number, number | null, (number | null)?]
 export type DeyeStats = {
   available: boolean
   range?: StatRange
@@ -245,6 +246,18 @@ export function clippedPeaks(raw: number[], top: number, visible: (i: number) =>
     out.push([i, v])
   }
   return out.sort((a, b) => b[1] - a[1]).slice(0, limit)
+}
+/** Маркеры «▲ N» по пикам точек: срезанные пики выше шкалы; самый высокий видимый пик (= «макс.» в шапке)
+ *  помечается всегда, даже если он ниже верха шкалы */
+export function peakMarkers(peaks: number[], top: number, visible: (i: number) => boolean, limit = 4): [number, number][] {
+  const out = clippedPeaks(peaks, top, visible, limit)
+  let best = -1
+  for (let i = 0; i < peaks.length; i++) if (visible(i) && (best < 0 || peaks[i] > peaks[best])) best = i
+  if (best >= 0 && peaks[best] > 0 && !out.some(([i]) => i === best)) {
+    if (out.length >= limit) out.pop()
+    out.unshift([best, peaks[best]])
+  }
+  return out.sort((a, b) => b[1] - a[1])
 }
 /** Источник точки: больше половины интервала без сети — «от батареи» */
 export const sourceOf = (offShare: number): 'grid' | 'bat' => (offShare > 0.5 ? 'bat' : 'grid')

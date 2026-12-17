@@ -33,6 +33,13 @@ describe('экран Deye (макет владельца, 2026-12-17)', () => {
   })
   it('пики выше шкалы помечаются «▲», подсказка — с несглаженным значением', () => {
     assert.match(src, /▲\{fW\(p\.val\)\}/)
-    assert.match(src, /квартира <b>\{fW\(g\.raw\[i\]\)\}<\/b>/)
+    assert.match(src, /средн\. <b>\{fW\(g\.raw\[i\]\)\}<\/b> · пик <b>\{fW\(g\.pk\[i\]\)\}<\/b>/)
+    assert.match(src, /peakMarkers\(pk, top, vis\)/)
+  })
+  it('iPad: меню сворачивается само, если не хватает ширины (Deye — 840, TOWER — 520)', () => {
+    assert.match(src, /useAutoCollapseSidebar\(ref, IPAD_MIN_WIDTH\)/)
+    assert.match(src, /const IPAD_MIN_WIDTH = 840/)
+    const tower = readFileSync(new URL('./tower-screen.tsx', import.meta.url), 'utf8')
+    assert.match(tower, /useAutoCollapseSidebar\(ref, 520\)/)
   })
 })

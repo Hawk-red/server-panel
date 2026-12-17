@@ -16,6 +16,7 @@ import {
   loadTop,
   niceTop,
   pctile,
+  peakMarkers,
   smooth3,
   sourceOf,
   toggleHidden,
@@ -79,6 +80,14 @@ describe('экран Deye: шкала графика', () => {
       [1200, 900, 800, 700],
     )
     assert.deepEqual(clippedPeaks(raw, 500, (i) => i !== 3).map((p) => p[1]), [900, 800, 700, 600])
+  })
+  it('маркеры по пикам точек: самый высокий (= «макс.» в шапке) — всегда, даже ниже шкалы', () => {
+    const pk = [100, 300, 200, 3314, 150, 900, 120]
+    const all = () => true
+    assert.deepEqual(peakMarkers(pk, 500, all), [[3, 3314], [5, 900]])
+    assert.deepEqual(peakMarkers([100, 300, 200], 500, all), [[1, 300]])
+    assert.deepEqual(peakMarkers(pk, 500, (i) => i !== 3), [[5, 900]])
+    assert.equal(peakMarkers([], 500, all).length, 0)
   })
   it('сглаживание, источник точки, разрыв', () => {
     assert.deepEqual(smooth3([0, 4, 0]), [1, 2, 1])
