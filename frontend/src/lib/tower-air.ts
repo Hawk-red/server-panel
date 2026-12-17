@@ -20,12 +20,12 @@ export const RED = '#ff5a5a'
 export const MUTED = '#6a7894'
 
 export const METRIC_META: Record<TowerAirMetric, { label: string; unit: string; color: string; static?: string }> = {
-  pm1: { label: 'PM1', unit: 'µg/m³', color: '#36d986', static: '≤1 мкм: дым, сажа' },
-  pm25: { label: 'PM2.5', unit: 'µg/m³', color: '#36d986', static: '≤2.5 мкм: смог, выхлоп' },
-  pm10: { label: 'PM10', unit: 'µg/m³', color: '#4a9bff', static: '≤10 мкм: пыль, пыльца' },
+  pm1: { label: 'PM1', unit: 'µg/m³', color: '#36d986', static: 'дым, сажа' },
+  pm25: { label: 'PM2.5', unit: 'µg/m³', color: '#36d986', static: 'смог, выхлоп' },
+  pm10: { label: 'PM10', unit: 'µg/m³', color: '#4a9bff', static: 'пыль, пыльца' },
   humidity: { label: 'Влажность', unit: '%', color: '#ffb23e' },
   temperature: { label: 'Темп.', unit: '°C', color: '#a78bfa' },
-  tvoc: { label: 'TVOC', unit: 'ppb', color: '#ffb23e', static: 'летучая химия: краски, лаки' },
+  tvoc: { label: 'TVOC', unit: 'ppb', color: '#ffb23e', static: 'краски, лаки' },
 }
 
 // ---------- чистота воздуха ----------
@@ -71,19 +71,19 @@ export function metricTone(m: TowerAirMetric, v: number | null): Tone {
   }
 }
 
-// Диапазон нормы не переносится посередине (word joiner после тире, неразрывный пробел перед °C): на телефоне
-// 390 px описанию в карточке остаётся ~45–60 px, поэтому слова короткие (проверено Playwright 17.12.2026)
-const HUM_NORM = 'норма 40–\u206060%'
-const TEMP_NORM = 'норма 18–\u206025°'
+// Короткие описания для квадратных карточек (≤ 2 строк): число с «%»/«°» и диапазон не переносятся посередине
+// (word joiner после тире), «сухо ·» не отрывается от слова (неразрывный пробел)
+const HUM_RANGE = '40–\u206060%'
+const TEMP_RANGE = '18–\u206025°'
 export function metricDescription(m: TowerAirMetric, v: number | null): string {
   const s = METRIC_META[m].static
   if (s) return s
   if (m === 'humidity') {
-    if (v == null) return HUM_NORM
-    return `${v < 40 ? 'суховато' : v > 60 ? 'влажно' : 'в норме'}, ${HUM_NORM}`
+    if (v == null) return `норма ${HUM_RANGE}`
+    return v < 40 ? `сухо\u00a0· ${HUM_RANGE}` : v > 60 ? 'влажно' : 'норма'
   }
-  if (v == null) return TEMP_NORM
-  return `${v < 18 ? 'холодно' : v > 25 ? 'жарко' : 'уютно'}, ${TEMP_NORM}`
+  if (v == null) return `норма ${TEMP_RANGE}`
+  return v < 18 ? `прохладно\u00a0· ${TEMP_RANGE}` : v > 25 ? 'жарко' : 'уютно'
 }
 
 export const formatValue = (m: TowerAirMetric, v: number | null) => (v == null || !Number.isFinite(v) ? '—' : m === 'temperature' ? v.toFixed(1) : String(Math.round(v)))
@@ -98,6 +98,8 @@ export const clampLevel = (n: number) => Math.max(1, Math.min(FAN_STEPS, Math.ro
 export const levelColor = (n: number) => LEVEL_COLOR[clampLevel(n) - 1]
 export const levelLight = (n: number) => LEVEL_LIGHT[clampLevel(n) - 1]
 export const zoneName = (n: number) => (n <= 4 ? 'Тихий режим' : n <= 7 ? 'Активная очистка' : 'Максимум мощности')
+/** Строка над бегунком: «ступень N/9» */
+export const stageLabel = (n: number) => `ступень ${clampLevel(n)}/${FAN_STEPS}`
 
 // Поток воздуха, м³/ч по ступеням — ОЦЕНКА: Electrolux публикует только максимум. Прибор его не отдаёт.
 // В реестре устройств HA модель записана как «A9» / «PUREA9» без суффикса, поэтому взята таблица PA91-40x
@@ -153,6 +155,36 @@ export function niceCeil(v: number): number {
 }
 /** Нижняя граница: для PM/TVOC — 0, для влажности/температуры — чуть ниже минимума */
 export const axisBottom = (m: TowerAirMetric, min: number) => (m === 'temperature' || m === 'humidity' ? Math.floor(min - 1) : 0)
+
+/** Перцентиль (0..1) по выборке, линейная интерполяция */
+export function percentile(values: number[], q: number): number {
+  if (values.length === 0) return 0
+  const a = [...values].sort((x, y) => x - y)
+  const pos = (a.length - 1) * Math.min(1, Math.max(0, q))
+  const lo = Math.floor(pos)
+  return a[lo] + (a[Math.min(a.length - 1, lo + 1)] - a[lo]) * (pos - lo)
+}
+
+/** Округление вверх до «половины порядка»: 23 → 25, 57.5 → 60, 9.2 → 9.5, 580 → 600 */
+export function roundUpHalfStep(v: number): number {
+  if (!(v > 0)) return 1
+  const half = 10 ** Math.floor(Math.log10(v)) / 2
+  return Math.ceil(v / half - 1e-9) * half
+}
+
+export type YScale = { bot: number; top: number; peak: { index: number; value: number } | null }
+/** Шкала Y по данным периода. PM/TVOC: от 0 до 95-го перцентиля +15%, редкие пики выше обрезаются по верху и
+ *  помечаются маркером «▲ N» (peak — самая высокая точка). Влажность/температура: от минимума до максимума с
+ *  запасом в 1 единицу, без обрезки. */
+export function yScale(m: TowerAirMetric, values: number[]): YScale {
+  if (values.length === 0) return { bot: 0, top: 1, peak: null }
+  const mn = Math.min(...values)
+  const mx = Math.max(...values)
+  if (m === 'temperature' || m === 'humidity') return { bot: Math.floor(mn - 1), top: Math.ceil(mx + 1), peak: null }
+  const top = roundUpHalfStep(Math.max(percentile(values, 0.95) * 1.15, mx > 0 ? Math.min(mx, 1) : 1))
+  if (mx <= top) return { bot: 0, top, peak: null }
+  return { bot: 0, top, peak: { index: values.indexOf(mx), value: mx } }
+}
 
 const p2 = (n: number) => String(n).padStart(2, '0')
 const DAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']

@@ -13,7 +13,6 @@ import type { TowerCommand, TowerHistory, TowerSparklines, TowerStatus } from '@
 import {
   agoText,
   airLevel,
-  axisBottom,
   axisLabel,
   CHART_PALETTE,
   CHART_PILLS,
@@ -30,14 +29,15 @@ import {
   METRIC_META,
   metricDescription,
   metricTone,
-  niceCeil,
   purity,
   saveChartColors,
   spinSeconds,
+  stageLabel,
   tipTime,
   TONE_COLOR,
   TOWER_METRIC_KEYS,
   TOWER_RANGES,
+  yScale,
   zoneName,
   type TowerAirMetric,
   type TowerRange,
@@ -178,15 +178,11 @@ function Cards({ data, sparks, cur, colors, onPick }: { data?: TowerStatus; spar
               <div className='dot' style={{ background: TONE_COLOR[metricTone(m, v)] }} />
               <div className='lbl'>{METRIC_META[m].label}</div>
             </div>
-            <div className='top'>
-              <div className='left'>
-                <span className='v'>{formatValue(m, v)}</span>
-                <span className='u'>{METRIC_META[m].unit}</span>
-              </div>
-              <div className='d' lang='ru'>
-                {metricDescription(m, v)}
-              </div>
+            <div className='vu'>
+              <span className='v'>{formatValue(m, v)}</span>
+              <span className='u'>{METRIC_META[m].unit}</span>
             </div>
+            <div className='d'>{metricDescription(m, v)}</div>
             <Spark values={sparks?.[m]} color={chartColor(m, colors)} />
           </button>
         )
@@ -227,20 +223,18 @@ function Plot({ metric, range, hist, color }: { metric: TowerAirMetric; range: T
   const g = useMemo(() => {
     if (!W || !H || d.length < 2) return null
     const ys = d.map((p) => p[1])
-    const mx = Math.max(...ys)
-    const mn = Math.min(...ys)
-    const bot = axisBottom(metric, mn)
-    const top = Math.max(niceCeil(mx * 1.1), bot + 1)
+    // шкала по данным: верх — 95-й перцентиль +15%, пик выше обрезается по верху и помечается «▲ N»
+    const { bot, top, peak } = yScale(metric, ys)
     const L = 34
     const R = 6
-    const T = 6
-    const B = 20
+    const T = peak ? 16 : 6
+    const B = 24
     const w = W - L - R
     const h = H - T - B
     const t0 = d[0][0]
     const t1 = d[d.length - 1][0]
     const X = (t: number) => L + ((t - t0) / Math.max(1, t1 - t0)) * w
-    const Y = (y: number) => T + h - ((y - bot) / (top - bot)) * h
+    const Y = (y: number) => T + h - ((Math.min(top, Math.max(bot, y)) - bot) / (top - bot)) * h
     // разрыв линии, если между точками больше трёх шагов (прибор был офлайн / панель не опрашивала)
     const gap = (hist?.step ?? 300_000) * 3
     let path = ''
@@ -261,7 +255,8 @@ function Plot({ metric, range, hist, color }: { metric: TowerAirMetric; range: T
     const yTicks = [0, 1, 2].map((k) => bot + ((top - bot) * k) / 2)
     const nx = range === '30d' ? 5 : 6
     const xTicks = Array.from({ length: nx }, (_, k) => d[Math.round(((k + 0.5) * (d.length - 1)) / nx)][0])
-    return { X, Y, L, T, w, h, path, area, yTicks, xTicks }
+    const peakAt = peak ? { x: X(d[peak.index][0]), value: peak.value } : null
+    return { X, Y, L, T, w, h, path, area, yTicks, xTicks, peakAt }
   }, [W, H, d, metric, range, hist?.step])
 
   const pick = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -310,13 +305,26 @@ function Plot({ metric, range, hist, color }: { metric: TowerAirMetric; range: T
           {g.xTicks.map((t) => (
             <g key={`x${t}`}>
               <line x1={g.X(t)} x2={g.X(t)} y1={g.T} y2={g.T + g.h} stroke='#141e34' />
-              <text x={g.X(t)} y={H - 5} fill='#6f7d99' fontSize='10' textAnchor='middle'>
+              <text x={g.X(t)} y={H - 7} fill='#6f7d99' fontSize='10' textAnchor='middle'>
                 {axisLabel(t, range)}
               </text>
             </g>
           ))}
           <path d={g.area} fill={`url(#${gid})`} />
           <path d={g.path} fill='none' stroke={color} strokeWidth='2' strokeLinejoin='round' />
+          {g.peakAt && (
+            <text
+              x={Math.max(g.L + 18, Math.min(W - 24, g.peakAt.x))}
+              y={g.T - 4}
+              fill={color}
+              fontSize='10'
+              fontWeight='700'
+              textAnchor='middle'
+              className='tw-peak'
+            >
+              ▲ {formatValue(metric, g.peakAt.value)}
+            </text>
+          )}
           {hp && (
             <>
               <line x1={hp.x} x2={hp.x} y1={g.T} y2={g.T + g.h} stroke='#cfd8ea' opacity='.8' />
@@ -601,6 +609,8 @@ function PurifierCanvas({ state, on }: { state: React.RefObject<{ lvl: number; o
 }
 
 // ---------- управление ----------
+/** центр ручки по вертикали внутри бегунка, px (см. .tw-knob в tower-screen.css: top 2 + 23) */
+const KNOB_CY = 25
 function Controls({ data, busy, send }: { data?: TowerStatus; busy: ReadonlySet<string>; send: (c: TowerCommand, label: string) => Promise<boolean> }) {
   const available = data?.available ?? false
   const on = data?.on ?? false
@@ -621,9 +631,9 @@ function Controls({ data, busy, send }: { data?: TowerStatus; busy: ReadonlySet<
   }, [])
   const pct = (lvl - 1) / (FAN_STEPS - 1)
   // центр вентилятора и ступень для canvas: цикл анимации читает их из ref, не перезапускаясь на каждый шаг
-  const anim = useRef({ lvl, on, cx: 0, cy: 56 })
+  const anim = useRef({ lvl, on, cx: 0, cy: KNOB_CY })
   useLayoutEffect(() => {
-    anim.current = { lvl, on: on && available, cx: 22 + pct * faderW, cy: 56 }
+    anim.current = { lvl, on: on && available, cx: 22 + pct * faderW, cy: KNOB_CY }
   }, [lvl, on, available, pct, faderW])
 
   const pickMode = async (m: 'manual' | 'auto') => {
@@ -712,6 +722,15 @@ function Controls({ data, busy, send }: { data?: TowerStatus; busy: ReadonlySet<
           <div className='ms'>{mode === 'manual' ? 'ВКЛ' : 'ВЫКЛ'}</div>
         </button>
       </div>
+      <div className='tw-stage' aria-hidden>
+        <span style={{ color: c }}>
+          {stageLabel(lvl)}
+          {waiting ? ' · ожидание…' : mode === 'auto' && drag == null ? ' · Smart' : ''}
+        </span>
+        <span className='flow' style={{ color: c }}>
+          {flowLabel(lvl)}
+        </span>
+      </div>
       <div
         ref={faderRef}
         className={`tw-fader${drag != null ? ' drag' : ''}${disabled && !waiting ? ' dis' : ''}`}
@@ -734,13 +753,6 @@ function Controls({ data, busy, send }: { data?: TowerStatus; busy: ReadonlySet<
         onPointerCancel={() => setDrag(null)}
       >
         <PurifierCanvas state={anim} on={on && available} />
-        <div className='tw-ticks'>
-          {Array.from({ length: FAN_STEPS }, (_, i) => i + 1).map((n) => (
-            <div key={n} className={`tw-tk${n === lvl ? ' on' : ''}`} style={{ left: `${((n - 1) / (FAN_STEPS - 1)) * 100}%`, color: n === lvl ? c : '#3d4b69', textShadow: n === lvl ? `0 0 10px ${c},0 0 22px ${c}88` : 'none' }}>
-              {n}
-            </div>
-          ))}
-        </div>
         <div className='tw-zbar'>
           <div className='tw-grad tw-under' />
           <div className='tw-fill' style={{ width: `calc(${pct * 100}% + 4px)` }}>
@@ -762,15 +774,6 @@ function Controls({ data, busy, send }: { data?: TowerStatus; busy: ReadonlySet<
             </g>
             <circle cx='24' cy='24' r='4.2' fill='#0b1322' stroke={c2} strokeWidth='1.6' />
           </svg>
-        </div>
-        <div className='tw-zinfo'>
-          <span style={{ color: c }}>{waiting ? 'ожидание…' : mode === 'auto' && drag == null ? `Smart · ${zoneName(lvl)}` : zoneName(lvl)}</span>
-          <span>
-            поток{' '}
-            <span className='flow' style={{ color: c }}>
-              {flowLabel(lvl)}
-            </span>
-          </span>
         </div>
       </div>
     </div>

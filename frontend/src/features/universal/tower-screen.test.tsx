@@ -39,7 +39,19 @@ describe('экран TOWER', () => {
     assert.match(css, /\.tw-ctl \{ flex: none;/)
   })
 
-  it('описание на карточке — справа, 11 px', () => {
-    assert.match(css, /\.tw-m \.d \{[^}]*font-size: 11px;[^}]*text-align: right;/)
+  it('карточки квадратные, описание ≤ 2 строк без дефисов', () => {
+    assert.match(css, /\.tw-m \{ aspect-ratio: 1;/)
+    assert.match(css, /\.tw-m \.d \{[^}]*hyphens: none;[^}]*-webkit-line-clamp: 2;/)
+  })
+
+  it('бегунок без цифр и подписи зоны; над ним строка «ступень N/9 · поток»', () => {
+    assert.ok(!/tw-tk|tw-zinfo/.test(src))
+    assert.match(src, /className='tw-stage'/)
+    assert.match(src, /stageLabel\(lvl\)/)
+  })
+
+  it('ось Y по данным с маркером пика', () => {
+    assert.match(src, /yScale\(metric, ys\)/)
+    assert.match(src, /▲ \{formatValue\(metric, g\.peakAt\.value\)\}/)
   })
 })

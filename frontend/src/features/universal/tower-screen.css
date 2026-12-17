@@ -1,110 +1,116 @@
-/* Экран «TOWER» — перенос стилей макета владельца tower-mockup.html (17.12.2026). Тёмная тема своя, от темы
-   панели не зависит. Всё под .tw-app, чтобы не задевать остальную панель. */
+/* Экран «TOWER» — по макету владельца tower-mockup.html (17.12.2026), ужат по замечаниям с телефона Samsung M32:
+   график главный (≥ 40% высоты экрана), шапка и управление компактные, карточки квадратные 3×2.
+   Тёмная тема своя, от темы панели не зависит. Всё под .tw-app, чтобы не задевать остальную панель. */
 .tw-app {
   --bg: #060a14; --card: #111a2e; --card2: #0d1526; --line: #1d2942; --txt: #eaf0fb; --mut: #8a98b5; --mut2: #6a7894;
   --green: #36d986; --blue: #4a9bff; --amber: #ffb23e;
-  width: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 9px;
-  padding: 12px 13px calc(12px + env(safe-area-inset-bottom));
+  width: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px;
+  padding: 7px 10px calc(7px + env(safe-area-inset-bottom));
   background: radial-gradient(130% 80% at 50% 0%, #0b1426 0%, var(--bg) 60%); color: var(--txt); border-radius: 22px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; overflow: hidden;
   -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+  /* Android/Chrome не «раздувает» шрифты автоматически — размеры заданы в px под один экран */
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
 .tw-app * { box-sizing: border-box; }
 .tw-app button { font: inherit; color: inherit; }
 
-/* hero */
-.tw-hero { flex: none; background: linear-gradient(135deg, #13213c, #0d1627); border: 1px solid var(--line); border-radius: 20px;
-  padding: 10px 14px; display: flex; align-items: center; gap: 12px; }
+/* шапка */
+.tw-hero { flex: none; background: linear-gradient(135deg, #13213c, #0d1627); border: 1px solid var(--line); border-radius: 18px;
+  padding: 5px 12px; display: flex; align-items: center; gap: 10px; }
 .tw-hl { flex: 1; min-width: 0; }
-.tw-htop { display: flex; align-items: center; gap: 10px; }
-.tw-menu { width: 32px; height: 32px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid var(--line);
-  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3.5px; flex: none; cursor: pointer; padding: 0; }
-.tw-menu span { width: 14px; height: 2px; border-radius: 2px; background: var(--mut); }
-.tw-brand { font-size: 12px; letter-spacing: 3px; color: var(--mut); font-weight: 600; white-space: nowrap; }
+.tw-htop { display: flex; align-items: center; gap: 9px; }
+.tw-menu { width: 24px; height: 24px; border-radius: 9px; background: rgba(255,255,255,.04); border: 1px solid var(--line);
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; flex: none; cursor: pointer; padding: 0; }
+.tw-menu span { width: 13px; height: 2px; border-radius: 2px; background: var(--mut); }
+.tw-brand { font-size: 11px; line-height: 1; letter-spacing: 3px; color: var(--mut); font-weight: 600; white-space: nowrap; }
 .tw-brand b { color: var(--blue); }
-.tw-q { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
-.tw-q .t1 { font-size: 12px; color: var(--mut); white-space: nowrap; }
-.tw-q .t2 { font-size: 24px; font-weight: 800; line-height: 1; white-space: nowrap; }
-.tw-live { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--mut2); margin-top: 4px; white-space: nowrap; }
-.tw-live i { width: 7px; height: 7px; border-radius: 50%; flex: none; animation: tw-p 2s infinite; }
+.tw-q { display: flex; align-items: baseline; gap: 7px; margin-top: 2px; line-height: 1; }
+.tw-q .t1 { font-size: 11.5px; line-height: 1; color: var(--mut); white-space: nowrap; }
+.tw-q .t2 { font-size: 20px; font-weight: 800; line-height: 1; white-space: nowrap; }
+.tw-live { display: flex; align-items: center; gap: 6px; font-size: 10.5px; line-height: 1.2; color: var(--mut2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw-live i { width: 6px; height: 6px; border-radius: 50%; flex: none; animation: tw-p 2s infinite; }
 @keyframes tw-p { 50% { opacity: .35; } }
-.tw-ring { width: 68px; height: 68px; flex: none; border-radius: 50%; display: grid; place-items: center; position: relative; }
-.tw-ring::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: #0c1424; }
+.tw-ring { width: 54px; height: 54px; flex: none; border-radius: 50%; display: grid; place-items: center; position: relative; }
+.tw-ring::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: #0c1424; }
 .tw-ring .rv { position: relative; z-index: 1; text-align: center; line-height: 1; }
-.tw-ring b { font-size: 18px; font-weight: 800; color: var(--txt); }
-.tw-ring small { display: block; font-size: 8.5px; color: var(--mut); letter-spacing: .5px; margin-top: 3px; }
+.tw-ring b { font-size: 15px; font-weight: 800; color: var(--txt); }
+.tw-ring small { display: block; font-size: 7.5px; color: var(--mut); letter-spacing: .4px; margin-top: 2px; }
 
-/* карточки */
-.tw-grid { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.tw-m { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 9px 6px; display: flex; flex-direction: column;
-  cursor: pointer; text-align: left; min-width: 0; }
+/* карточки: квадратные, 3×2, одинаковые */
+.tw-grid { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tw-m { aspect-ratio: 1; min-width: 0; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 8px 9px 7px; display: flex; flex-direction: column; cursor: pointer; text-align: left; }
 .tw-m.sel { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
-/* название — отдельной строкой на всю ширину; ниже: значение слева, описание справа (на узком телефоне
-   в одной строке с названием описанию не хватает места — рвалось по буквам) */
-.tw-m .top { display: flex; align-items: flex-start; gap: 5px; flex: 1; margin-top: 3px; }
-.tw-m .left { flex: none; }
-.tw-m .h { display: flex; align-items: center; gap: 6px; }
+.tw-m .h { display: flex; align-items: center; gap: 6px; flex: none; }
 .tw-m .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-.tw-m .lbl { font-size: 10.5px; color: var(--mut); font-weight: 700; white-space: nowrap; }
-.tw-m .v { font-size: 22px; font-weight: 800; line-height: 1; display: block; font-variant-numeric: tabular-nums; }
-.tw-m .u { font-size: 9px; color: var(--mut2); font-weight: 600; display: block; margin-top: 1px; white-space: nowrap; }
-.tw-m .d { flex: 1; min-width: 0; font-size: 11px; line-height: 1.2; color: #a3b0c8; font-weight: 500; text-align: right; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }
-.tw-m svg { width: 100%; height: 14px; display: block; margin-top: 4px; flex: none; }
+.tw-m .lbl { font-size: 10.5px; color: var(--mut); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw-m .vu { display: flex; align-items: baseline; gap: 4px; margin-top: 4px; flex: none; white-space: nowrap; min-width: 0; }
+.tw-m .v { font-size: 21px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.tw-m .u { font-size: 9.5px; color: var(--mut2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+/* описание: максимум 2 строки, без переносов с дефисами */
+.tw-m .d { margin-top: 4px; font-size: 11px; line-height: 1.25; color: #a3b0c8; font-weight: 500; flex: none;
+  hyphens: none; -webkit-hyphens: none; overflow-wrap: normal; word-break: normal;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.tw-m svg { width: 100%; height: 14px; display: block; margin-top: auto; flex: none; }
 
-/* график */
-.tw-chart { flex: 1 1 0; min-height: 0; background: var(--card2); border: 1px solid var(--line); border-radius: 20px;
-  padding: 10px 10px 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
-.tw-ch-head { background: #0b1322; border: 1px solid var(--line); border-radius: 14px; padding: 7px 12px; flex: none; }
-.tw-chr { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.tw-ch-ico { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; }
-.tw-ch-name { font-size: 13px; color: var(--mut); font-weight: 600; white-space: nowrap; }
-.tw-ch-val { font-size: 21px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tw-ch-mm { margin-left: auto; text-align: right; font-size: 11px; color: var(--mut); line-height: 1.35; white-space: nowrap; }
-.tw-colors { display: flex; gap: 9px; align-items: center; margin-top: 7px; padding-top: 7px; border-top: 1px solid #172138; }
-.tw-colors span { font-size: 10.5px; color: var(--mut2); margin-right: 2px; white-space: nowrap; }
-.tw-cdot { width: 17px; height: 17px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform .15s; padding: 0; flex: none; }
+/* график — забирает всё свободное место */
+.tw-chart { flex: 1 1 0; min-height: 0; background: var(--card2); border: 1px solid var(--line); border-radius: 18px;
+  padding: 7px 8px 4px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.tw-ch-head { background: #0b1322; border: 1px solid var(--line); border-radius: 12px; padding: 5px 10px; flex: none; }
+.tw-chr { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tw-ch-ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.tw-ch-name { font-size: 12px; color: var(--mut); font-weight: 600; white-space: nowrap; }
+.tw-ch-val { font-size: 18px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tw-ch-mm { margin-left: auto; text-align: right; font-size: 10.5px; color: var(--mut); line-height: 1.3; white-space: nowrap; }
+.tw-colors { display: flex; gap: 8px; align-items: center; margin-top: 4px; padding-top: 4px; border-top: 1px solid #172138; }
+.tw-colors span { font-size: 10px; color: var(--mut2); margin-right: 2px; white-space: nowrap; }
+.tw-cdot { width: 15px; height: 15px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform .15s; padding: 0; flex: none; }
 .tw-cdot.on { border-color: #fff; transform: scale(1.15); }
-.tw-ch-ctl { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.tw-ch-ctl { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; flex: none; }
 .tw-ch-ctl::-webkit-scrollbar { display: none; }
-.tw-pill { font-size: 11px; color: var(--mut); background: #0c1627; border: 1px solid var(--line); padding: 5px 10px; border-radius: 9px;
+.tw-pill { font-size: 11px; color: var(--mut); background: #0c1627; border: 1px solid var(--line); padding: 4px 9px; border-radius: 8px;
   font-weight: 600; white-space: nowrap; cursor: pointer; }
 .tw-pill.on { color: #07101f; background: var(--blue); border-color: var(--blue); }
 .tw-sep { width: 1px; background: var(--line); margin: 0 2px; flex: none; }
-.tw-plot { flex: 1; position: relative; min-height: 60px; touch-action: none; }
+.tw-plot { flex: 1; position: relative; min-height: 80px; touch-action: none; }
 .tw-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .tw-plot .empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--mut2); text-align: center; padding: 0 12px; }
 .tw-tip { position: absolute; pointer-events: none; background: #0b1322; border: 1px solid #2a3858; border-radius: 10px; padding: 6px 10px;
   font-size: 12px; white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,.4); z-index: 3; }
 .tw-tip b { display: block; }
 
-/* управление */
-.tw-ctl { flex: none; background: linear-gradient(180deg, #0f1930, #0c1425); border: 1px solid var(--line); border-radius: 20px;
-  padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 4px; }
-.tw-modes { display: flex; align-items: center; gap: 12px; }
-.tw-mode { flex: 1; background: #0c1627; border: 1px solid var(--line); border-radius: 14px; padding: 9px 8px; text-align: center; cursor: pointer; }
+/* управление: Smart / питание / Manual, строка «ступень / поток», бегунок (только ручка и дорожка) */
+.tw-ctl { flex: none; background: linear-gradient(180deg, #0f1930, #0c1425); border: 1px solid var(--line); border-radius: 18px;
+  padding: 7px 12px 5px; display: flex; flex-direction: column; gap: 4px; }
+.tw-modes { display: flex; align-items: center; gap: 10px; }
+.tw-mode { flex: 1; background: #0c1627; border: 1px solid var(--line); border-radius: 13px; padding: 5px 8px; text-align: center; cursor: pointer; }
 .tw-mode .mt { font-size: 13px; font-weight: 700; }
-.tw-mode .ms { font-size: 10px; color: var(--mut2); font-weight: 700; letter-spacing: 1px; margin-top: 2px; }
+.tw-mode .ms { font-size: 9.5px; color: var(--mut2); font-weight: 700; letter-spacing: 1px; margin-top: 1px; }
 .tw-mode.on { background: rgba(74,155,255,.14); border-color: var(--blue); }
 .tw-mode.on .ms { color: var(--blue); }
 .tw-mode:disabled, .tw-power:disabled { opacity: .5; cursor: not-allowed; }
-.tw-power { width: 56px; height: 56px; border-radius: 50%; flex: none; border: none; color: #fff; display: grid; place-items: center;
-  background: radial-gradient(circle at 50% 35%, #ff7a7a, #e23b3b); box-shadow: 0 6px 20px rgba(226,59,59,.45); cursor: pointer; }
+.tw-power { width: 48px; height: 48px; border-radius: 50%; flex: none; border: none; color: #fff; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 35%, #ff7a7a, #e23b3b); box-shadow: 0 5px 16px rgba(226,59,59,.45); cursor: pointer; }
+.tw-power svg { width: 22px; height: 22px; }
 .tw-power.off { background: #182238; box-shadow: none; color: var(--mut); }
 .tw-power.busy { animation: tw-p 1s infinite; }
 
-.tw-fader { position: relative; height: 102px; touch-action: none; cursor: pointer; user-select: none; margin: 0 22px; }
+.tw-stage { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; white-space: nowrap;
+  margin: 2px 4px 0; position: relative; z-index: 2; }
+.tw-stage .flow { font-weight: 800; }
+
+.tw-fader { position: relative; height: 50px; touch-action: none; cursor: pointer; user-select: none; margin: 0 22px; }
 .tw-fader.dis { cursor: not-allowed; opacity: .5; }
-.tw-fader canvas { position: absolute; left: -22px; top: 0; width: calc(100% + 44px); height: 100%; pointer-events: none; }
-.tw-ticks { position: absolute; left: 0; right: 0; top: 4px; height: 24px; }
-.tw-tk { position: absolute; top: 0; transform: translateX(-50%); font-size: 15px; font-weight: 700; color: #3d4b69; transition: all .18s; }
-.tw-tk.on { font-size: 22px; top: -4px; }
-.tw-zbar { position: absolute; left: 0; right: 0; top: 52px; height: 8px; border-radius: 6px; background: #060b16; border: 1px solid #1b2742;
+/* анимация мусора: шире дорожки и чуть ниже неё, но не выше бегунка — строку «ступень / поток» не перекрывает */
+.tw-fader canvas { position: absolute; left: -22px; top: 0; width: calc(100% + 44px); height: calc(100% + 6px); pointer-events: none; }
+.tw-zbar { position: absolute; left: 0; right: 0; top: 21px; height: 8px; border-radius: 6px; background: #060b16; border: 1px solid #1b2742;
   box-shadow: inset 0 2px 4px rgba(0,0,0,.6); overflow: hidden; }
 .tw-grad { position: absolute; left: 0; top: 0; bottom: 0;
   background: linear-gradient(90deg, #9cf7bb 0%, #2fbf68 25%, #167a3c 43.75%, #fff2a6 43.75%, #ffd43e 62%, #ff9a2e 81.25%, #ff6464 81.25%, #d41f33 100%); }
 .tw-under { opacity: .16; width: 100%; }
 .tw-fill { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden; border-radius: 6px; }
-.tw-knob { position: absolute; top: 33px; width: 46px; height: 46px; transform: translateX(-50%); display: grid; place-items: center; transition: filter .3s, opacity .3s; }
+.tw-knob { position: absolute; top: 2px; width: 46px; height: 46px; transform: translateX(-50%); display: grid; place-items: center; transition: filter .3s, opacity .3s; }
 .tw-knob::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: radial-gradient(circle, #0e1a2e 55%, #081120 100%); }
 .tw-knob svg { position: relative; width: 42px; height: 42px; animation: tw-spin 1s linear infinite; }
 .tw-knob.stop svg { animation-play-state: paused; }
@@ -112,8 +118,6 @@
 .tw-knob.pending { animation: tw-p 1s infinite; }
 @keyframes tw-spin { to { transform: rotate(360deg); } }
 .tw-fader.drag .tw-knob { transform: translateX(-50%) scale(1.08); opacity: 1; }
-.tw-zinfo { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; text-shadow: 0 0 3px #0c1425, 0 0 6px #0c1425; display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--mut2); font-weight: 600; white-space: nowrap; }
-.tw-zinfo .flow { font-weight: 800; }
 
 @media (prefers-reduced-motion: reduce) {
   .tw-knob svg, .tw-live i, .tw-knob.pending, .tw-power.busy { animation: none; }

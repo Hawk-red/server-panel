@@ -14,10 +14,14 @@ import {
   metricDescription,
   metricTone,
   niceCeil,
+  percentile,
+  roundUpHalfStep,
+  yScale,
   purity,
   saveChartColors,
   spinSeconds,
   TOWER_FLOW_M3H,
+  stageLabel,
   zoneName,
 } from './tower-air.ts'
 
@@ -50,17 +54,40 @@ describe('точки на карточках и описания', () => {
     assert.equal(metricTone('pm1', null), 'unknown')
   })
 
-  it('описания: у PM/TVOC постоянные, у влажности и температуры — по значению', () => {
-    assert.equal(metricDescription('pm10', 3), '≤10 мкм: пыль, пыльца')
-    const plain = (t: string) => t.replace(/[\u2060]/g, '').replace(/\u00a0/g, ' ')
-    assert.equal(plain(metricDescription('humidity', 39)), 'суховато, норма 40–60%')
-    assert.equal(plain(metricDescription('humidity', 65)), 'влажно, норма 40–60%')
-    assert.equal(plain(metricDescription('temperature', 20)), 'уютно, норма 18–25°')
-    assert.equal(plain(metricDescription('temperature', 16)), 'холодно, норма 18–25°')
-    assert.match(metricDescription('temperature', 20), /–\u206025°$/, 'диапазон не рвётся')
+  it('описания короткие, без префиксов «≤N мкм:», диапазоны неразрывны', () => {
+    const plain = (t: string) => t.replace(/\u2060/g, '').replace(/\u00a0/g, ' ')
+    assert.equal(metricDescription('pm1', 3), 'дым, сажа')
+    assert.equal(metricDescription('pm25', 3), 'смог, выхлоп')
+    assert.equal(metricDescription('pm10', 3), 'пыль, пыльца')
+    assert.equal(metricDescription('tvoc', 3), 'краски, лаки')
+    assert.deepEqual([30, 50, 70].map((v) => plain(metricDescription('humidity', v))), ['сухо · 40–60%', 'норма', 'влажно'])
+    assert.deepEqual([15, 21, 27].map((v) => plain(metricDescription('temperature', v))), ['прохладно · 18–25°', 'уютно', 'жарко'])
+    assert.match(metricDescription('temperature', 15), /^прохладно\u00a0· 18–\u206025°$/)
+    assert.match(metricDescription('humidity', 30), /^сухо\u00a0· 40–\u206060%$/)
     assert.equal(formatValue('temperature', 20.44), '20.4')
     assert.equal(formatValue('pm25', 4.6), '5')
     assert.equal(formatValue('pm25', null), '—')
+  })
+})
+
+describe('шкала Y по данным', () => {
+  it('перцентиль и округление вверх', () => {
+    assert.equal(percentile([1, 2, 3, 4, 5], 0.5), 3)
+    assert.equal(percentile([], 0.95), 0)
+    assert.deepEqual([23, 57.5, 9.2, 580, 0].map(roundUpHalfStep), [25, 60, 9.5, 600, 1])
+  })
+
+  it('PM/TVOC: верх по 95-му перцентилю +15%, пик выше — обрезается и помечается', () => {
+    const vals = [...Array(100).fill(5), 503]
+    const s = yScale('pm25', vals)
+    assert.equal(s.bot, 0)
+    assert.ok(s.top >= 5 * 1.15 && s.top < 20, String(s.top))
+    assert.deepEqual(s.peak, { index: 100, value: 503 })
+    assert.equal(yScale('tvoc', [10, 20, 30]).peak, null)
+  })
+
+  it('влажность/температура: от минимума до максимума без обрезки', () => {
+    assert.deepEqual(yScale('temperature', [12, 20.4, 23]), { bot: 11, top: 24, peak: null })
   })
 })
 
@@ -70,6 +97,7 @@ describe('бегунок скорости', () => {
     assert.equal(levelColor(0), levelColor(1))
     assert.equal(levelColor(12), levelColor(9))
     assert.equal(clampLevel(4.4), 4)
+    assert.equal(stageLabel(3), 'ступень 3/9')
   })
 
   it('поток — оценка по таблице PA91-40x, с «≈»', () => {
