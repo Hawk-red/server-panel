@@ -7,6 +7,7 @@ import { authRoutes, cleanupAuth } from './auth.js'
 import { startCollector, stopCollector } from './collector/index.js'
 import { startDetectors } from './detectors.js'
 import { startDiskIoCollector, stopDiskIoCollector } from './system/disk-io.js'
+import { startTowerHistory, stopTowerHistory } from './services/towerHistory.js'
 import { config } from './config.js'
 import { db } from './db.js'
 import { hasSecret, maskSecrets } from './mask.js'
@@ -194,6 +195,7 @@ async function shutdown(signal: string) {
   stopLive()
   stopCollector()
   stopDiskIoCollector()
+  stopTowerHistory()
   await app.close()
   db.close()
   process.exit(0)
@@ -212,6 +214,7 @@ void checkBootEvent(app.log)
 // Коллектор стартует после API: его сбои не влияют на запуск сервера
 startCollector(app.log)
 startDiskIoCollector(app.log)
+startTowerHistory(app.log)
 startDetectors(app.log)
 startDeadlines()
 startUpdates()

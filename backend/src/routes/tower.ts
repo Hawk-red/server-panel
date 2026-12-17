@@ -4,7 +4,8 @@ import { requireAuth } from '../auth.js'
 import { config } from '../config.js'
 import { errText } from '../mask.js'
 import { createRateLimiter } from '../services/smarthomeControl.js'
-import { HaError, liveTowerService, readTowerHistory, readTowerStates, type TowerHistoryPoint, type TowerServiceApi } from '../services/haClient.js'
+import { HaError, liveTowerService, readTowerStates, type TowerServiceApi } from '../services/haClient.js'
+import { isTowerMetric, queryTowerHistory, queryTowerSparklines, TOWER_RANGES, type TowerRange } from '../services/towerHistory.js'
 
 // Очиститель воздуха TOWER (Electrolux Pure A9): карточка «TOWER» на вкладке «Универсальный».
 // Только эти сущности (TOWER_ENTITIES в haClient.ts), только сервисы из TOWER_SERVICES там же.
@@ -18,6 +19,9 @@ const ENTITY = {
   tvoc: 'sensor.tower_volatile_organic_compounds_parts',
   humidity: 'sensor.wellbeing_tower_humidity',
   temperature: 'sensor.wellbeing_tower_temp',
+  eco2: 'sensor.wellbeing_tower_eco2',
+  filter: 'sensor.wellbeing_tower_filterlife',
+  connection: 'binary_sensor.tower_connection_state',
 } as const
 
 // Скорость в UI — 1..9 (как в фирменном приложении Electrolux), а не «сырые» 0-100% HA — тот же приём,
@@ -27,7 +31,7 @@ const FAN_SPEED_STEPS = 9
 
 // read/sleep/history — инъекция для тестов (тот же приём, что api ниже): по умолчанию реальные readTowerStates/
 // readTowerHistory и setTimeout, тесты подменяют на мгновенные/контролируемые версии (см. tower.test.ts)
-export const towerDeps: { api?: TowerServiceApi; read?: typeof readTowerStates; history?: typeof readTowerHistory; sleep?: (ms: number) => Promise<void> } = {}
+export const towerDeps: { api?: TowerServiceApi; read?: typeof readTowerStates; sleep?: (ms: number) => Promise<void> } = {}
 const sleep = (ms: number) => (towerDeps.sleep ?? ((n: number) => new Promise<void>((resolve) => setTimeout(resolve, n))))(ms)
 // Не больше 5 команд в секунду — как у остальных HA-карточек панели
 const limiter = createRateLimiter(5, 1000)
@@ -36,6 +40,8 @@ type Field = { value: number | null; unit: string | null }
 type TowerMode = 'manual' | 'auto' | null
 type TowerStatus = {
   available: boolean
+  /** связь прибора с облаком Electrolux (binary_sensor.tower_connection_state); null — сущности нет */
+  online: boolean | null
   on: boolean
   mode: TowerMode
   speed: number | null
@@ -46,11 +52,14 @@ type TowerStatus = {
   tvoc: Field
   humidity: Field
   temperature: Field
+  eco2: Field
+  filter: Field
 }
 
 const EMPTY_FIELD: Field = { value: null, unit: null }
 const EMPTY: TowerStatus = {
   available: false,
+  online: null,
   on: false,
   mode: null,
   speed: null,
@@ -61,6 +70,8 @@ const EMPTY: TowerStatus = {
   tvoc: EMPTY_FIELD,
   humidity: EMPTY_FIELD,
   temperature: EMPTY_FIELD,
+  eco2: EMPTY_FIELD,
+  filter: EMPTY_FIELD,
 }
 
 async function loadStatus(): Promise<TowerStatus> {
@@ -81,8 +92,10 @@ async function loadStatus(): Promise<TowerStatus> {
     // percentage (0-100) -> speed (1..9): 0 трактуется как «минимальная ступень», а не «нет данных» —
     // устройство включено, просто на самой низкой скорости (fan.set_percentage(0) всё равно выключает его)
     const speed = Number.isFinite(percentage) ? Math.max(1, Math.min(FAN_SPEED_STEPS, Math.round((percentage / 100) * FAN_SPEED_STEPS))) : null
+    const conn = byId.get(ENTITY.connection)?.state
     return {
       available: true,
+      online: conn === 'on' ? true : conn === 'off' ? false : null,
       on: fan?.state === 'on',
       mode: presetMode === 'manual' || presetMode === 'auto' ? presetMode : null,
       speed,
@@ -93,37 +106,11 @@ async function loadStatus(): Promise<TowerStatus> {
       tvoc: field(ENTITY.tvoc),
       humidity: field(ENTITY.humidity),
       temperature: field(ENTITY.temperature),
+      eco2: field(ENTITY.eco2),
+      filter: field(ENTITY.filter),
     }
   } catch {
     return EMPTY
-  }
-}
-
-// Глубина истории для мини-графика (Sparkline) в SensorCell — 12ч: достаточно, чтобы увидеть тренд за полдня,
-// не раздувая ответ (HA отдаёт минимум по экономии трафика, см. readTowerHistory, но точек всё равно может
-// набраться несколько сотен при частом обновлении сенсора). Влажность/температура — из wellbeing (см. ENTITY
-// выше), PM/TVOC в историю графика пока не выведены — только в текущих значениях (SensorCell показывает для
-// них описание вместо графика, см. tower-card.tsx), т.к. задача просила график именно для температуры (и,
-// если легко, влажности) — не для всех шести сенсоров.
-const HISTORY_HOURS = 12
-type TowerHistoryResponse = { temperature: TowerHistoryPoint[]; humidity: TowerHistoryPoint[] }
-const EMPTY_HISTORY: TowerHistoryResponse = { temperature: [], humidity: [] }
-
-async function loadHistory(): Promise<TowerHistoryResponse> {
-  if (!config.ha.token) return EMPTY_HISTORY
-  try {
-    const series = await (towerDeps.history ?? readTowerHistory)({
-      url: config.ha.url,
-      token: config.ha.token,
-      entityIds: [ENTITY.temperature, ENTITY.humidity],
-      hours: HISTORY_HOURS,
-    })
-    const byId = new Map(series.map((s) => [s.entityId, s.points]))
-    return { temperature: byId.get(ENTITY.temperature) ?? [], humidity: byId.get(ENTITY.humidity) ?? [] }
-  } catch {
-    // HA недоступен/история пуста — карточка просто не рисует Sparkline (та сама не рисует линию короче 2
-    // точек, см. tower-card.tsx), текущие значения (loadStatus выше) от этого не страдают — разные запросы
-    return EMPTY_HISTORY
   }
 }
 
@@ -175,10 +162,17 @@ export async function towerRoutes(app: FastifyInstance) {
     return loadStatus()
   })
 
-  app.get('/api/tower/history', async (req) => {
-    audit({ ip: req.clientIp, user: 'admin', action: 'tower.history', result: 'ok' })
-    return loadHistory()
+  // История одного показателя из своей базы (services/towerHistory.ts): ≤ 288 точек + мин/макс за период
+  app.get<{ Querystring: { metric?: string; range?: string } }>('/api/tower/history', async (req, reply) => {
+    const { metric, range = '24h' } = req.query
+    if (!isTowerMetric(metric) || !(TOWER_RANGES as readonly string[]).includes(range)) {
+      return reply.code(400).send({ message: 'Нужны metric (pm1, pm25, pm10, tvoc, humidity, temperature, eco2, filter, speed, power) и range (24h, 7d, 30d)' })
+    }
+    return queryTowerHistory(metric, range as TowerRange)
   })
+
+  // Мини-графики шести карточек за 24 ч — одним запросом
+  app.get('/api/tower/sparklines', async () => queryTowerSparklines())
 
   app.post<{ Body: { action?: unknown; value?: unknown } }>(
     '/api/tower/command',

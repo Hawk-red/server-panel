@@ -28,6 +28,8 @@ export const MANIFEST_DEFAULT: ManifestBase = {
     { src: '/images/icon-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
     { src: '/images/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ],
+  // Ярлык по долгому нажатию на иконку (Android/Chrome): сразу экран очистителя TOWER
+  shortcuts: [{ name: 'TOWER — воздух', short_name: 'TOWER', url: '/media-control?tab=tower', icons: [{ src: '/images/icon-192.png', sizes: '192x192', type: 'image/png' }] }],
 }
 
 // Адрес, который попадёт в start_url: только внутренний путь панели — та же проверка, что у safeRedirect

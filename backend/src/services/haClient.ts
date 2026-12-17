@@ -586,6 +586,10 @@ export const TOWER_ENTITIES = [
   'sensor.tower_volatile_organic_compounds_parts',
   'sensor.wellbeing_tower_humidity',
   'sensor.wellbeing_tower_temp',
+  // только для истории и статуса вкладки «TOWER» (services/towerHistory.ts): eCO2, ресурс фильтра, связь с облаком
+  'sensor.wellbeing_tower_eco2',
+  'sensor.wellbeing_tower_filterlife',
+  'binary_sensor.tower_connection_state',
 ] as const
 export const TOWER_SERVICES: Record<string, readonly string[]> = {
   fan: ['turn_on', 'turn_off', 'set_percentage', 'set_preset_mode'],

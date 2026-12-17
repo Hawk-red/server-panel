@@ -4,6 +4,7 @@ import Database from 'better-sqlite3'
 import { config } from './config.js'
 import { ALERT_EVENTS_DDL } from './services/alertSchema.js'
 import { SMART_DEVICES_DDL, SMART_DEVICES_HA_DDL, SMART_SCENES_DDL } from './services/smarthomeSchema.js'
+import { TOWER_HISTORY_DDL } from './services/towerSchema.js'
 
 mkdirSync(config.dataDir, { recursive: true })
 
@@ -144,6 +145,7 @@ const migrations: string[] = [
   SMART_DEVICES_DDL,
   SMART_DEVICES_HA_DDL,
   SMART_SCENES_DDL,
+  TOWER_HISTORY_DDL,
 ]
 
 const current = db.pragma('user_version', { simple: true }) as number

@@ -17,6 +17,7 @@ const { default: Fastify } = await import('fastify')
 const { default: cookie } = await import('@fastify/cookie')
 const { db } = await import('../db.js')
 const { towerRoutes, towerDeps } = await import('./tower.js')
+const { writeTowerSample } = await import('../services/towerHistory.js')
 const { SESSION_COOKIE } = await import('../auth.js')
 const { config } = await import('../config.js')
 
@@ -75,6 +76,9 @@ describe('GET /api/tower/status — читает состояние вентил
           { entity_id: 'sensor.tower_volatile_organic_compounds_parts', state: '120', attributes: { unit_of_measurement: 'ppb' } },
           { entity_id: 'sensor.wellbeing_tower_humidity', state: '52', attributes: { unit_of_measurement: '%' } },
           { entity_id: 'sensor.wellbeing_tower_temp', state: '20', attributes: { unit_of_measurement: '°C' } },
+          { entity_id: 'sensor.wellbeing_tower_eco2', state: '480', attributes: { unit_of_measurement: 'ppm' } },
+          { entity_id: 'sensor.wellbeing_tower_filterlife', state: '85', attributes: { unit_of_measurement: '%' } },
+          { entity_id: 'binary_sensor.tower_connection_state', state: 'on', attributes: {} },
         ]),
       )
     })
@@ -104,57 +108,43 @@ describe('GET /api/tower/status — читает состояние вентил
     assert.deepEqual(body.tvoc, { value: 120, unit: 'ppb' })
     assert.deepEqual(body.humidity, { value: 52, unit: '%' })
     assert.deepEqual(body.temperature, { value: 20, unit: '°C' })
+    assert.deepEqual(body.eco2, { value: 480, unit: 'ppm' })
+    assert.deepEqual(body.filter, { value: 85, unit: '%' })
+    assert.equal(body.online, true)
   })
 })
 
-describe('GET /api/tower/history', () => {
+describe('GET /api/tower/history и /api/tower/sparklines', () => {
   it('без входа — 401', async () => {
-    const r = await app.inject({ method: 'GET', url: '/api/tower/history' })
+    const r = await app.inject({ method: 'GET', url: '/api/tower/history?metric=pm25&range=24h' })
     assert.equal(r.statusCode, 401)
+    const s = await app.inject({ method: 'GET', url: '/api/tower/sparklines' })
+    assert.equal(s.statusCode, 401)
   })
 
-  it('нет токена HA — пустая история для обоих полей', async () => {
-    const prev = config.ha.token
-    config.ha.token = ''
-    const r = await app.inject({ method: 'GET', url: '/api/tower/history', cookies: { [SESSION_COOKIE]: SID } })
-    config.ha.token = prev
-    assert.equal(r.statusCode, 200)
-    assert.deepEqual(JSON.parse(r.body), { temperature: [], humidity: [] })
-  })
-
-  it('распределяет точки по entityId из readTowerHistory (towerDeps.history), независимо от порядка рядов', async () => {
-    const prevToken = config.ha.token
-    config.ha.token = 'test-token'
-    towerDeps.history = async (opts) => {
-      assert.deepEqual([...opts.entityIds], ['sensor.wellbeing_tower_temp', 'sensor.wellbeing_tower_humidity'])
-      assert.equal(opts.hours, 12)
-      // нарочно в обратном порядке — loadHistory должен сопоставлять по entityId, а не по индексу
-      return [
-        { entityId: 'sensor.wellbeing_tower_humidity', points: [{ ts: 1000, value: 52 }] },
-        { entityId: 'sensor.wellbeing_tower_temp', points: [{ ts: 1000, value: 20 }, { ts: 2000, value: 21 }] },
-      ]
+  it('неизвестная метрика или период — 400', async () => {
+    for (const q of ['metric=xx&range=24h', 'metric=pm25&range=1y', 'range=24h']) {
+      const r = await app.inject({ method: 'GET', url: `/api/tower/history?${q}`, cookies: { [SESSION_COOKIE]: SID } })
+      assert.equal(r.statusCode, 400, q)
     }
-    const r = await app.inject({ method: 'GET', url: '/api/tower/history', cookies: { [SESSION_COOKIE]: SID } })
-    config.ha.token = prevToken
-    towerDeps.history = undefined
-    assert.equal(r.statusCode, 200)
-    assert.deepEqual(JSON.parse(r.body), {
-      temperature: [{ ts: 1000, value: 20 }, { ts: 2000, value: 21 }],
-      humidity: [{ ts: 1000, value: 52 }],
-    })
   })
 
-  it('readTowerHistory падает (HA недоступен) — пустая история, не 500', async () => {
-    const prevToken = config.ha.token
-    config.ha.token = 'test-token'
-    towerDeps.history = async () => {
-      throw new Error('HA недоступен')
-    }
-    const r = await app.inject({ method: 'GET', url: '/api/tower/history', cookies: { [SESSION_COOKIE]: SID } })
-    config.ha.token = prevToken
-    towerDeps.history = undefined
+  it('отдаёт точки из tower_5m и мин/макс за период', async () => {
+    const t = Math.floor(Date.now() / 300_000) * 300_000
+    writeTowerSample(t - 600_000, { pm25: 4 })
+    writeTowerSample(t - 540_000, { pm25: 8 })
+    writeTowerSample(t, { pm25: 6 })
+    const r = await app.inject({ method: 'GET', url: '/api/tower/history?metric=pm25&range=24h', cookies: { [SESSION_COOKIE]: SID } })
     assert.equal(r.statusCode, 200)
-    assert.deepEqual(JSON.parse(r.body), { temperature: [], humidity: [] })
+    const body = JSON.parse(r.body)
+    assert.equal(body.metric, 'pm25')
+    assert.equal(body.range, '24h')
+    assert.deepEqual(body.points, [[t - 600_000, 6], [t, 6]])
+    assert.equal(body.min, 4)
+    assert.equal(body.max, 8)
+    const s = await app.inject({ method: 'GET', url: '/api/tower/sparklines', cookies: { [SESSION_COOKIE]: SID } })
+    assert.equal(s.statusCode, 200)
+    assert.ok(Array.isArray(JSON.parse(s.body).pm25))
   })
 })
 
