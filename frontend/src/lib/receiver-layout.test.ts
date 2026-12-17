@@ -34,7 +34,7 @@ describe('вкладка «Marantz»: блоки', () => {
     assert.deepEqual(Object.keys(RECEIVER_GRID_SIZES).sort(), RECEIVER_GRID_BLOCKS.map((b) => b.id).sort())
     assert.ok(!src.includes("id: 'volume'"))
     const hub = readFileSync(here('../features/media-hub/index.tsx'), 'utf8')
-    assert.match(hub, /universal: 'media-hub', marantz: RECEIVER_LAYOUT_PAGE/)
+    assert.match(hub, /universal: UNIVERSAL_SCREEN_PAGE, marantz: RECEIVER_LAYOUT_PAGE/)
   })
 })
 

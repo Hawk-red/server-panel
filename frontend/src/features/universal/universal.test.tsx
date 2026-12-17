@@ -175,11 +175,10 @@ describe('универсальный пульт: переключение вык
     )
     assert.equal(cache.devices[0].ha?.controls?.[0].state, 'on') // как было
   })
-  it('вкладка переключает на противоположное и ходит только в общий маршрут «Умного дома»', () => {
-    const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')
-    assert.match(src, /'\/smarthome\/ha\/toggle'/)
-    assert.match(src, /performToggle\(/)
-    assert.match(src, /controlStateOf\(qc\.getQueryData<SmartHomeData>\(key\), entityId\) !== 'on'/)
+  it('экран переключает на противоположное, ждёт подтверждения и ходит только в общий маршрут «Умного дома»', () => {
+    const src = readFileSync(new URL('./universal-screen.tsx', import.meta.url), 'utf8')
+    assert.match(src, /'\/smarthome\/ha\/toggle', \{ entity_id: id, action: target \}/)
+    assert.match(src, /pend\.shown\(id, live\(id\)\) === 'on' \? 'off' : 'on'/)
     assert.match(src, /refetchInterval: 3000/)
     assert.ok(!/ConfirmDialog|вы уверены/i.test(src)) // подтверждений нет
     assert.equal(withControlState(data('off'), entity, 'on').devices[0].ha?.controls?.[0].state, 'on')
@@ -224,23 +223,19 @@ describe('универсальный пульт: правка состава', (
     assert.equal(socket.source, 'switch')
     assert.equal(draftButton('switch', { command: 'light.lamp', title: 'Лампа' }, []).icon, 'lightbulb')
   })
-  it('столбцы правятся независимо: своё добавление (меню блока «Изменить раскладку»), сохранение и сброс по столбцу', () => {
-    const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')
-    assert.match(src, /api\.put<UniData>\(`\/universal\/remote\/\$\{v\.column\}`, \{ buttons: v\.buttons \}\)/)
-    assert.match(src, /api\.post<UniData>\(`\/universal\/remote\/\$\{column\}\/reset`\)/)
-    assert.match(src, /defaultSource=\{adding\.column === 'switches' \? 'switch' : adding\.column\}/) // диалог предлагает кнопки своего устройства
-    assert.match(src, /label: `Добавить кнопку «\$\{UNI_COLUMN_TITLE\[c\]\}»`, onSelect: \(\) => setAdding\(\{ column: c \}\)/)
-    assert.match(src, /upsertButton\(data\.columns\[editTile\.column\]\.buttons\.map\(stripView\), v\)/)
+  it('экран не меняет набор кнопок пульта (universal.remote.*): только читает его, название и цвет — отдельно (/button-looks)', () => {
+    const src = readFileSync(new URL('./universal-screen.tsx', import.meta.url), 'utf8')
+    assert.match(src, /api\.get<UniData>\('\/universal\/remote'\)/)
+    assert.ok(!/api\.(put|post)<UniData>/.test(src))
+    assert.match(src, /useButtonLooks\('universal'\)/)
   })
-  it('страница — движок раскладки (PadPage): TV, MARANTZ и Выключатели — квадратные блоки; LED и Громкость — элементы движка, не виджеты; Deye и TOWER — не здесь', () => {
+  it('вкладка — фиксированный экран по макету (2026-12-17), не движок раскладки; Deye и TOWER — не здесь; модули прежней раскладки на месте', () => {
     const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')
-    assert.match(src, /<PadPage/)
-    assert.ok(!/SortableBlocks|VolumeControl/.test(src), 'ни старого списка блоков, ни цельной капсулы-виджета')
-    assert.ok(!/DeyeCard|TowerCard|useTowerPad/.test(src), 'Deye и TOWER — свои вкладки')
+    assert.match(src, /<UniversalScreen \/>/)
+    assert.ok(!/PadPage|SortableBlocks|VolumeControl|DeyeCard|TowerCard/.test(src))
     const lay = readFileSync(new URL('./universal-layout.tsx', import.meta.url), 'utf8')
     for (const id of ['tv', 'rx', 'sw']) assert.match(lay, new RegExp(`id: '${id}'[^\n]*square: true`), id)
-    assert.ok(!VOLUME_BLOCK.widget && !LED_BLOCK.widget, 'блоки не виджеты: кнопки внутри двигаются')
-    assert.ok(LED_BLOCK.square, 'LED: автоподбор квадратов на всю ширину')
+    assert.ok(!VOLUME_BLOCK.widget && !LED_BLOCK.widget)
     assert.ok(!/id: 'deye'/.test(lay))
   })
   it('элементы LED: все кнопки отдельными элементами; фейдер — столбец во всю высоту; вид меняет состав', () => {
@@ -274,11 +269,10 @@ describe('универсальный пульт: правка состава', (
     assert.ok(!/type='color'[^>]*onChange/.test(src), 'пикер не шлёт цвет на каждое движение')
     assert.match(src, /onPointerUp=\{[^]*?c\.send\(\{ action: 'color', value: hueHex\(h\) \}/)
   })
-  it('вкладка сохраняет только модель кнопки и шлёт команды прежними маршрутами', () => {
-    const src = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')
-    assert.match(src, /buttons\.map\(stripView\)/)
-    assert.match(src, /send\(b\.resolved/)
-    assert.match(src, /tvPress\(b\.id, b\.resolved\)/)
+  it('экран шлёт команды прежними маршрутами', () => {
+    const src = readFileSync(new URL('./universal-screen.tsx', import.meta.url), 'utf8')
+    assert.match(src, /await send\(cmd\)/)
+    assert.match(src, /tvPress\(b\.id, id\)/)
     assert.match(src, /'\/smarthome\/ha\/scene'/)
     assert.ok(!/api\.post\('\/receiver/.test(src))
   })

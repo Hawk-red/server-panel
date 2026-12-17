@@ -70,13 +70,16 @@ export function useLed() {
     onSuccess: (d) => qc.setQueryData(key, d),
   })
   const [inFlight, setInFlight] = useState<ReadonlySet<string>>(new Set())
-  const send = async (cmd: LedCommand, label: string) => {
-    if (inFlight.has(cmd.action)) return
+  /** true — лента приняла команду; false — ошибка (тост уже показан) или такая же команда ещё в полёте */
+  const send = async (cmd: LedCommand, label: string): Promise<boolean> => {
+    if (inFlight.has(cmd.action)) return false
     setInFlight((s) => new Set([...s, cmd.action]))
     try {
       await mut.mutateAsync(cmd)
+      return true
     } catch (e) {
       toast.error(errText(e, `Не удалось выполнить «${label}»`))
+      return false
     } finally {
       setInFlight((s) => new Set([...s].filter((x) => x !== cmd.action)))
     }

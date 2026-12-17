@@ -8,10 +8,11 @@ import { DeyeTab } from '@/features/universal/deye-tab'
 import { TowerTab } from '@/features/universal/tower-tab'
 import { parseMediaTab, type MediaTab } from '@/lib/media-tabs'
 import { RECEIVER_LAYOUT_PAGE } from '@/lib/receiver-layout'
+import { UNIVERSAL_SCREEN_PAGE } from '@/lib/universal-screen'
 
 // Порядок блоков, который меняется кнопкой «Изменить порядок» (она в группе «Пульт» бокового меню): у UNIVERSAL — карточки
 // пультов (их список хранится под media-hub-left, см. universal/index.tsx), у MARANTZ — блоки ресивера (/layout/marantz)
-const LAYOUT_PAGE: Partial<Record<MediaTab, string>> = { universal: 'media-hub', marantz: RECEIVER_LAYOUT_PAGE, samsung: 'samsung', ugoos: 'ugoos', volume: 'volume' }
+const LAYOUT_PAGE: Partial<Record<MediaTab, string>> = { universal: UNIVERSAL_SCREEN_PAGE, marantz: RECEIVER_LAYOUT_PAGE, samsung: 'samsung', ugoos: 'ugoos', volume: 'volume' }
 
 const TABS: Record<MediaTab, () => React.ReactNode> = {
   universal: () => <UniversalTab />,

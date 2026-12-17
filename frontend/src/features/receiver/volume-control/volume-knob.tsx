@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { dragSensitivity, dragSpan, dragToVolume, isFillSkin, levelOf, STEP, stepVolume, volumeUnits, volumeWhole, VOLUME_SKIN_TITLE, VOLUME_SKINS, type VolumeSkin } from '@/lib/volume-drag'
 import { buzz } from '../use-hold'
 import { CapsuleSkin, DjSkin, KnobSkin, LadderSkin, MixerSkin, volumeLevelColor } from './skins'
+import { useDuck } from './use-duck'
 
 export type VolumeKnobProps = {
   value: number | null // текущая громкость по данным сервера (null — неизвестна)
@@ -75,22 +76,7 @@ export function MuteButton({ mute, disabled, onMute, className }: { mute: boolea
  *  leave) — возврат к этому же сохранённому значению, а не к текущему (оно могло измениться за это время,
  *  например протяжкой — но тут протяжки уже нет, так что это скорее задел на будущее, чем реальный кейс) */
 export function DuckButton({ value, disabled, onSend, className }: { value: number | null; disabled: boolean; onSend: (v: number, final: boolean) => void; className?: string }) {
-  const duck = useRef<{ base: number; pid: number } | null>(null)
-  const duckDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (disabled || value === null) return
-    e.preventDefault()
-    e.currentTarget.setPointerCapture?.(e.pointerId)
-    const base = value
-    duck.current = { base, pid: e.pointerId }
-    buzz()
-    onSend(Math.max(0, base - 12), true)
-  }
-  const duckUp = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const st = duck.current
-    if (!st || st.pid !== e.pointerId) return
-    duck.current = null
-    onSend(st.base, true)
-  }
+  const { onPointerDown: duckDown, onPointerUp: duckUp } = useDuck(value, disabled, onSend)
   return (
     <button
       type='button'

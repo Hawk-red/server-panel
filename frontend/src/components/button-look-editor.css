@@ -1,0 +1,23 @@
+/* Редактор кнопки пульта — нижняя шторка в тёмной теме экранов «Пульта» (макет universal-mockup.html, .ed) */
+.ble-back { position: fixed; inset: 0; z-index: 60; background: rgba(2, 5, 12, .6); display: flex; align-items: flex-end; justify-content: center;
+  animation: ble-in .18s ease-out; -webkit-tap-highlight-color: transparent; }
+.ble-box { width: 100%; max-width: 420px; background: #0f182b; border: 1px solid #26365a; border-radius: 20px 20px 0 0; color: #eaf0fb;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  animation: ble-up .22s ease-out; }
+.ble-box h3 { font-size: 14px; font-weight: 800; margin: 0 0 10px; }
+.ble-box input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 10px 12px; border-radius: 11px; border: 1px solid #2a3a60; color: #eaf0fb;
+  margin-bottom: 12px; outline: none; }
+.ble-box input:focus { border-color: #4a9bff; }
+.ble-box input[aria-invalid='true'] { border-color: #ff5a5a; }
+.ble-pal { display: flex; gap: 9px; flex-wrap: wrap; margin-bottom: 14px; }
+.ble-pal button { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; padding: 0; }
+.ble-pal button.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25); }
+.ble-bt { display: flex; gap: 8px; }
+.ble-bt button { flex: 1; padding: 11px; border-radius: 12px; border: none; font-weight: 800; font-size: 14px; cursor: pointer; }
+.ble-bt .ble-reset { flex: none; background: transparent; color: #8a98b5; padding: 11px 6px; }
+.ble-bt .ble-cancel { background: #1b2742; color: #cfd8ea; }
+.ble-bt .ble-save { background: #4a9bff; color: #05101f; }
+.ble-bt .ble-save:disabled { opacity: .45; cursor: default; }
+@keyframes ble-in { from { opacity: 0; } }
+@keyframes ble-up { from { transform: translateY(30px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ble-back, .ble-box { animation: none; } }
