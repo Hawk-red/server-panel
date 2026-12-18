@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import type { PadSaved } from '@/lib/pad'
 import type { ReceiverFullState } from '@/lib/receiver-remote'
 import type { UniButtonView, UniData } from '@/lib/universal-pad'
-import { groupOrder, moveGroup, padWithHidden, rxActive, rxExpect, rxLive, soundBoard, uniTiles, uniTileSet, volumeAt, wideRows } from './universal-screen'
+import { groupOrder, moveGroup, padWithHidden, padWithShift, rxActive, rxExpect, rxLive, soundBoard, uniPlace, uniTiles, uniTileSet, volumeAt, wideRows } from './universal-screen'
 import { BUTTON_LOOK_PALETTE, editorPatch, labelOk, resolveLook, sceneHex } from './button-looks'
 import { settlePending, withoutKeys } from './confirm-pending'
 
@@ -39,7 +39,7 @@ describe('UNIVERSAL: кнопки TV / Marantz из прежней раскла�
   const pad: PadSaved = {
     v: 1,
     blocks: [
-      { id: 'tv', title: 'TV', items: ['tv.uni-7', 'tv.uni-6', 'tv.uni-10'], cols: 4, cell: 96 },
+      { id: 'tv', title: 'TV', items: ['tv.uni-7', 'tv.uni-6'], cols: 4, cell: 96 },
       { id: 'rx', title: 'M', items: ['rx.av-sm-pure', 'rx.x-auto', 'rx.av-power'], cols: 4, cell: 96 },
     ],
     hidden: ['tv.uni-10'],
@@ -54,20 +54,31 @@ describe('UNIVERSAL: кнопки TV / Marantz из прежней раскла�
     assert.equal(rx[0].def.color, sceneHex('violet'))
     assert.equal(rx[1].command, 'MSAUTO')
   })
-  it('«скрыть» / «вернуть»: только список «Скрытых», порядок и цвета владельца не трогаются; скрытые видны в правке', () => {
+  it('«скрыть» / «вернуть» / место — правилами движка: кнопка либо в блоке, либо в «Скрытых» (иначе сервер отклонит); подписи владельца не трогаются', () => {
+    const uniq = (p: PadSaved) => {
+      const all = [...(p.blocks ?? []).flatMap((x) => x.items), ...(p.hidden ?? [])]
+      return new Set(all).size === all.length
+    }
     assert.deepEqual(uniTileSet(DATA, pad, 'tv').hidden.map((t) => t.id), ['tv.uni-10'])
     const hid = padWithHidden(DATA, pad, 'tv.uni-7', true)
+    assert.ok(uniq(hid))
     assert.deepEqual(hid.hidden, ['tv.uni-10', 'tv.uni-7'])
-    assert.deepEqual(hid.blocks, pad.blocks)
     assert.deepEqual(hid.look, pad.look)
     assert.deepEqual(uniTiles(DATA, hid, 'tv').map((t) => t.id), ['tv.uni-6'])
+    assert.deepEqual(uniTiles(DATA, hid, 'rx').map((t) => t.id), uniTiles(DATA, pad, 'rx').map((t) => t.id)) // другой блок — как был
     const back = padWithHidden(DATA, hid, 'tv.uni-10', false)
+    assert.ok(uniq(back))
     assert.deepEqual(back.hidden, ['tv.uni-7'])
     assert.deepEqual(uniTiles(DATA, back, 'tv').map((t) => t.id), ['tv.uni-6', 'tv.uni-10'])
-    // раскладки ещё не было — «Скрытые» по умолчанию сохраняются вместе с новой
+    // раскладки ещё не было — сохраняется целиком, со «Скрытыми» по умолчанию
     const fresh = padWithHidden(DATA, null, 'tv.uni-7', true)
-    assert.equal(fresh.v, 1)
-    assert.ok(fresh.hidden?.includes('tv.uni-7'))
+    assert.ok(uniq(fresh) && fresh.hidden?.includes('tv.uni-7'))
+    // место: ◀ ▶ редактора
+    assert.deepEqual(uniPlace(DATA, pad, 'tv.uni-6'), { index: 1, total: 2 })
+    const moved = padWithShift(DATA, pad, 'tv.uni-6', -1)
+    assert.ok(uniq(moved))
+    assert.deepEqual(uniTiles(DATA, moved, 'tv').map((t) => t.id), ['tv.uni-6', 'tv.uni-7'])
+    assert.deepEqual(padWithShift(DATA, moved, 'tv.uni-6', -1).blocks, moved.blocks) // на краю — без изменений
   })
   it('без сохранённой раскладки — порядок по умолчанию; без данных — пусто', () => {
     assert.ok(uniTiles(DATA, null, 'tv').length >= 2)

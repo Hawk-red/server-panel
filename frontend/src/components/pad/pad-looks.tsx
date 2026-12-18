@@ -1,5 +1,6 @@
 // Долгое нажатие на кнопку пультов на движке раскладки «Пульта» (MARANTZ, TV, UGOOS, VOLUME) — тот же редактор названия
-// и цвета, что на UNIVERSAL (components/button-look-editor.tsx, /api/button-looks/<страница>): «зажал → поменял» везде одинаково.
+// цвета, значка и места, что на UNIVERSAL и SAMSUNG (components/button-look-editor.tsx, /api/button-looks/<страница>; место —
+// порядок в блоке раскладки pad.<страница>): «зажал → поменял» везде одинаково.
 // Срабатывает на элементе с одной кнопкой без автоповтора при удержании (громкость, стрелки, «Заглушить» — data-hold):
 // у них удержание уже занято. Своя подпись — поверх подписи из правки раскладки, свой цвет — заливкой кнопки (pad-looks.css).
 import { useEffect, useRef } from 'react'
@@ -8,7 +9,8 @@ import { lookButton, usePadLooks } from './pad-looks-context'
 
 const shownLabel = (b: HTMLElement) => (b.innerText || '').trim().replace(/\s+/g, ' ') || b.getAttribute('aria-label') || ''
 
-export function LookPress({ id, fallbackLabel, children, ...rest }: { id: string; fallbackLabel: string | null; children: React.ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
+/** defLabel — исходная подпись кнопки (из правки раскладки или название элемента) — для «Как было» */
+export function LookPress({ id, defLabel, children, ...rest }: { id: string; defLabel: string; children: React.ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   const ctx = usePadLooks()
   const ref = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -39,7 +41,7 @@ export function LookPress({ id, fallbackLabel, children, ...rest }: { id: string
           navigator.vibrate?.(15)
           const saved = ctx.looks?.[id]
           const label = shownLabel(btn)
-          ctx.open({ id, def: { label: saved?.label ? fallbackLabel : label }, current: { label, color: saved?.color }, saved: Boolean(saved) })
+          ctx.open({ id, def: { label: defLabel }, current: { label, color: saved?.color, icon: saved?.icon }, saved: Boolean(saved), place: ctx.place(id) })
         }, LONG_PRESS_MS)
       }}
       onPointerMoveCapture={(e) => {

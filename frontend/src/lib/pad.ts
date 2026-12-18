@@ -306,6 +306,20 @@ export function moveTo(r: ResolvedPad, id: string, to: string, index = Infinity)
   return out
 }
 
+/** Место элемента в его блоке: номер (с 0) и сколько всего — для «◀ N из M ▶» редактора кнопки */
+export function placeOf(r: ResolvedPad, id: string): { block: string; index: number; total: number } | null {
+  const b = r.blocks.find((x) => x.items.includes(id))
+  return b ? { block: b.id, index: b.items.indexOf(id), total: b.items.length } : null
+}
+/** Сдвинуть элемент внутри его блока на dx (−1 — левее, +1 — правее); на краю — без изменений */
+export function shiftItem(r: ResolvedPad, id: string, dx: number): ResolvedPad {
+  const p = placeOf(r, id)
+  if (!p) return r
+  const to = p.index + dx
+  if (to < 0 || to >= p.total) return r
+  return moveTo(r, id, p.block, to)
+}
+
 /** Спрятать в лоток «Скрытые» (виджеты не прячутся) */
 export function hide(r: ResolvedPad, id: string): ResolvedPad {
   if (r.blocks.some((b) => b.widget && b.items.includes(id))) return r

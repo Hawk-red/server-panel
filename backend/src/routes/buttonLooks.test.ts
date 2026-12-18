@@ -66,6 +66,17 @@ describe('название и цвет кнопок (buttons.look)', () => {
     setSetting('buttons.look.universal', [1, 2])
     assert.deepEqual(JSON.parse((await get()).body).looks, {})
   })
+  it('значок (с 2026-12-18): имя из списка, null — вернуть исходный; чужое имя — 400; испорченное в базе отбрасывается', async () => {
+    assert.equal((await put('tv.power', { icon: 'power', color: '#ef4444' }, 'samsung')).statusCode, 200)
+    const g = JSON.parse((await get('samsung')).body)
+    assert.deepEqual(g.looks['tv.power'], { color: '#ef4444', icon: 'power' })
+    assert.ok(g.icons.includes('pad') && g.icons.length === new Set(g.icons).size)
+    for (const p of [{ icon: 'Power' }, { icon: 'skull' }, { icon: 3 }, { icon: '' }]) assert.equal((await put('tv.power', p, 'samsung')).statusCode, 400, JSON.stringify(p))
+    assert.equal((await put('tv.power', { icon: null }, 'samsung')).statusCode, 200)
+    assert.deepEqual(JSON.parse((await get('samsung')).body).looks['tv.power'], { color: '#ef4444' })
+    setSetting('buttons.look.samsung', { 'tv.a': { icon: 'evil' }, 'tv.b': { icon: 'tv' } })
+    assert.deepEqual(JSON.parse((await get('samsung')).body).looks, { 'tv.b': { icon: 'tv' } })
+  })
   it('cleanLabel: эмодзи считаются символами, а не байтами', () => {
     assert.equal(cleanLabel('🍏'.repeat(24)), '🍏'.repeat(24))
     assert.equal(cleanLabel('🍏'.repeat(25)), null)

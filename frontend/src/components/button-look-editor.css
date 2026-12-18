@@ -1,17 +1,36 @@
-/* Редактор кнопки пульта — нижняя шторка в тёмной теме экранов «Пульта» (макет universal-mockup.html, .ed) */
+/* Редактор кнопки пульта — нижняя шторка в тёмной теме экранов «Пульта» (макет SAMSUNG 18.12.2026, .ed): превью, название,
+   цвет, значок, место. Высота шторки ограничена экраном: на низком телефоне листается сама шторка. */
 .ble-back { position: fixed; inset: 0; z-index: 60; background: rgba(2, 5, 12, .6); display: flex; align-items: flex-end; justify-content: center;
   animation: ble-in .18s ease-out; -webkit-tap-highlight-color: transparent; }
-.ble-box { width: 100%; max-width: 420px; background: #0f182b; border: 1px solid #26365a; border-radius: 20px 20px 0 0; color: #eaf0fb;
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  animation: ble-up .22s ease-out; }
-.ble-box h3 { font-size: 14px; font-weight: 800; margin: 0 0 10px; }
+.ble-box { width: 100%; max-width: 440px; max-height: 100svh; overflow-y: auto; background: #0f182b; border: 1px solid #26365a; border-radius: 20px 20px 0 0;
+  color: #eaf0fb; box-sizing: border-box; padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; animation: ble-up .22s ease-out; user-select: none; -webkit-user-select: none; }
+.ble-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.ble-prev { width: 62px; height: 62px; flex: none; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  color: #fff; font-size: 10px; font-weight: 800; text-align: center; line-height: 1.1; padding: 3px; box-sizing: border-box; overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 4px 10px rgba(0,0,0,.25); }
+.ble-prev svg { width: 19px; height: 19px; flex: none; }
+.ble-prev b { font-size: 18px; font-weight: 900; line-height: 1; }
+.ble-prev span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ble-name { flex: 1; min-width: 0; }
+.ble-box h3 { font-size: 14px; font-weight: 800; margin: 0 0 6px; }
 .ble-box input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 10px 12px; border-radius: 11px; border: 1px solid #2a3a60; color: #eaf0fb;
-  margin-bottom: 12px; outline: none; }
+  outline: none; user-select: text; -webkit-user-select: text; }
 .ble-box input:focus { border-color: #4a9bff; }
 .ble-box input[aria-invalid='true'] { border-color: #ff5a5a; }
-.ble-pal { display: flex; gap: 9px; flex-wrap: wrap; margin-bottom: 14px; }
-.ble-pal button { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; padding: 0; }
+.ble-lbl { font-size: 11px; color: #8a98b5; font-weight: 700; margin: 4px 0 7px; }
+.ble-pal { display: flex; gap: 7px; flex-wrap: nowrap; justify-content: space-between; margin-bottom: 10px; }
+.ble-pal button { width: 29px; height: 29px; flex: none; border-radius: 50%; cursor: pointer; border: 2px solid transparent; padding: 0; }
 .ble-pal button.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25); }
+.ble-icons { display: grid; grid-template-columns: repeat(8, 1fr); max-height: 170px; overflow-y: auto; gap: 6px; margin-bottom: 10px; }
+.ble-icons button { aspect-ratio: 1; border-radius: 10px; background: #16203a; border: 1.5px solid transparent; display: grid; place-items: center; cursor: pointer;
+  color: #cfd8ea; padding: 0; }
+.ble-icons button svg { width: 18px; height: 18px; }
+.ble-icons button.on { border-color: #4a9bff; background: rgba(74, 155, 255, .2); color: #fff; }
+.ble-pos { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.ble-pos button { width: 44px; height: 38px; border-radius: 11px; background: #16203a; border: none; color: #eaf0fb; font-weight: 900; font-size: 16px; cursor: pointer; }
+.ble-pos button:disabled { opacity: .35; cursor: default; }
+.ble-pos em { flex: 1; text-align: center; font-style: normal; font-size: 12px; color: #8a98b5; }
 .ble-bt { display: flex; gap: 8px; }
 .ble-bt button { flex: 1; padding: 11px; border-radius: 12px; border: none; font-weight: 800; font-size: 14px; cursor: pointer; }
 .ble-bt .ble-reset { flex: none; background: transparent; color: #8a98b5; padding: 11px 6px; }

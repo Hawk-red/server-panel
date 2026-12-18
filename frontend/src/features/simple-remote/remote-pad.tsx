@@ -67,7 +67,7 @@ export function RemotePad({ spec, devices, status }: { spec: RemotePadSpec; devi
     if (!k) return null
     const text = !k.icon && (k.text ?? k.label).length > 3
     return (
-      <Key k={k} ctx={ctx} className={cn('size-full min-h-11 rounded-2xl', text ? 'text-sm' : 'text-lg')}>
+      <Key k={c.icon ? { ...k, icon: c.icon } : k} ctx={ctx} className={cn('size-full min-h-11 rounded-2xl', text ? 'text-sm' : 'text-lg')}>
         {c.label ? <span className='px-1 text-center text-sm leading-tight font-semibold'>{c.label}</span> : undefined}
       </Key>
     )

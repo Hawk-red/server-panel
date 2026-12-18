@@ -6,13 +6,13 @@
 // После команды — «ожидание…» до подтверждения прибором (lib/confirm-pending.ts). Долгое нажатие на кнопку TV/Marantz —
 // название и цвет (общий механизм, components/button-look-editor.tsx, хранение на сервере).
 // Логика без React — lib/universal-screen.ts.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AxiosError } from 'axios'
-import { ArrowDown, ArrowUp, EyeOff, Lightbulb, Menu, Moon, Pipette, Plus, RotateCcw, Volume1, VolumeX } from 'lucide-react'
+import { ArrowDown, ArrowUp, Lightbulb, Moon, Pipette } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { resolveLook, tileBackground, type ButtonLookDefault } from '@/lib/button-looks'
+import { buttonIcon } from '@/lib/button-icons'
+import { resolveLook, type ButtonLooks } from '@/lib/button-looks'
 import { useConfirmPending } from '@/lib/confirm-pending'
 import type { LedCommand } from '@/lib/led'
 import type { PadSaved } from '@/lib/pad'
@@ -24,40 +24,38 @@ import {
   groupOrder,
   moveGroup,
   padWithHidden,
+  padWithShift,
   rxActive,
   rxExpect,
   rxLive,
-  soundBoard,
   UNI_GROUP_TITLE,
+  uniPlace,
   uniTileSet,
   UNIVERSAL_SCREEN_PAGE,
-  volumeAt,
   wideRows,
   type UniGroup,
   type UniTileDef,
 } from '@/lib/universal-screen'
 import { useAutoCollapseSidebar } from '@/lib/use-auto-collapse-sidebar'
 import { useFitHeight } from '@/lib/use-fit-height'
-import { useLongPress } from '@/lib/use-long-press'
-import { knobDisabled, volumeWhole } from '@/lib/volume-drag'
 import { useButtonLooks } from '@/lib/use-button-looks'
 import { ButtonLookEditor, type LookTarget } from '@/components/button-look-editor'
 import { useLayoutEdit } from '@/components/layout/layout-edit'
+import { DuckBtn, MenuTile, MuteBtn, RcTiles, SoundLcd, VolRow, type RcTileDef, type RcTilesEdit } from '@/components/remote-screen/kit'
+import { cls, errText, volFrac } from '@/components/remote-screen/kit-lib'
+import { volumeWhole } from '@/lib/volume-drag'
+import { useHidden, useScreenFlag, useVolume, type Vol } from '@/components/remote-screen/use-remote-screen'
 import { useSidebar } from '@/components/ui/sidebar'
 import { SCENE_ICON } from '@/features/smarthome/scene-style'
 import { useReceiver } from '@/features/receiver/use-receiver'
-import { useVolumeSend } from '@/features/receiver/volume-control/use-volume'
-import { useDuck } from '@/features/receiver/volume-control/use-duck'
 import { useTvPress, useTvStatus } from '@/features/tv-remote/use-tv'
 import { AddDialog, TileDialog } from './dialogs'
 import { LED_COLOR_PRESETS, useLed, useLedColorOrder } from './led-card'
 import './universal-screen.css'
 
-const errText = (e: unknown, fallback: string) => (e instanceof AxiosError ? (e.response?.data as { message?: string } | undefined)?.message : null) ?? fallback
 /** Ширина .uni-app, при которой кнопки iPad-раскладки не мельче ~80 px (подписи в две строки помещаются): уже — меню
  *  панели сворачивается само (как на TOWER и Deye; ручное открытие ≡ уважается, lib/use-auto-collapse-sidebar.ts) */
 const WIDE_MIN = 1000
-const cls = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
 
 // ---------- данные ----------
 const useUniData = () => useQuery({ queryKey: ['universal-remote'], queryFn: async () => (await api.get<UniData>('/universal/remote')).data, staleTime: 60_000 }).data
@@ -105,92 +103,12 @@ function useGroupOrder() {
   return { order: groupOrder(q.data?.order), saved: (q.data?.order.length ?? 0) > 0, save: save.mutate }
 }
 
-/** Вкладка браузера скрыта — анимации на паузе */
-function useHidden() {
-  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.visibilityState === 'hidden')
-  useEffect(() => {
-    const f = () => setHidden(document.visibilityState === 'hidden')
-    document.addEventListener('visibilitychange', f)
-    return () => document.removeEventListener('visibilitychange', f)
-  }, [])
-  return hidden
-}
-
-// ---------- плитка TV / Marantz ----------
-function Tile({ t, look, active, waiting, onPress, onLong }: { t: UniTileDef; look: ButtonLookDefault; active?: boolean; waiting?: boolean; onPress: () => void; onLong: () => void }) {
-  const lp = useLongPress(onPress, onLong)
-  const Icon = SCENE_ICON[t.b?.icon ?? 'sparkles'] ?? SCENE_ICON.sparkles
-  const disabled = !t.command
-  return (
-    <button
-      type='button'
-      className={cls('u-tile', lp.pressed && 'pr', active && 'act', waiting && 'wait', disabled && 'dis')}
-      data-tile={t.id}
-      aria-label={look.label}
-      aria-pressed={active || undefined}
-      aria-busy={waiting || undefined}
-      title={`${look.label}${t.b ? ` — ${t.b.title}` : ''} · долгое нажатие — название и цвет`}
-      style={{ background: tileBackground(look.color) }}
-      {...lp.handlers}
-    >
-      <Icon aria-hidden />
-      <span>{look.label}</span>
-    </button>
-  )
-}
-
-type TileEdit = { hidden: UniTileDef[]; onHide: (t: UniTileDef) => void; onShow: (t: UniTileDef) => void; onAdd: () => void }
-function Tiles({ tiles, looks, isActive, isWaiting, onPress, onEdit, menu, edit }: {
-  tiles: UniTileDef[]
-  looks: ReturnType<typeof useButtonLooks>['looks']
-  isActive?: (t: UniTileDef) => boolean
-  isWaiting: (t: UniTileDef) => boolean
-  onPress: (t: UniTileDef, label: string) => void
-  onEdit: (target: LookTarget) => void
-  menu?: React.ReactNode
-  /** режим «Изменить раскладку»: «скрыть» на кнопке, скрытые — полупрозрачные с «вернуть», «+» — добавить из набора пульта */
-  edit?: TileEdit
-}) {
-  if (edit) {
-    const one = (t: UniTileDef, hidden: boolean) => {
-      const look = resolveLook(looks, t.id, t.def)
-      const Icon = SCENE_ICON[t.b?.icon ?? 'sparkles'] ?? SCENE_ICON.sparkles
-      return (
-        <div key={t.id} className={cls('u-tile edit', hidden && 'hid')} data-tile={t.id} style={{ background: tileBackground(look.color) }}>
-          <Icon aria-hidden />
-          <span>{look.label}</span>
-          <button
-            type='button'
-            className='u-tbadge'
-            aria-label={hidden ? `Вернуть «${look.label}»` : `Скрыть «${look.label}»`}
-            title={hidden ? 'Вернуть на экран' : 'Скрыть (останется в наборе пульта)'}
-            onClick={() => (hidden ? edit.onShow(t) : edit.onHide(t))}
-          >
-            {hidden ? <RotateCcw aria-hidden /> : <EyeOff aria-hidden />}
-          </button>
-        </div>
-      )
-    }
-    return (
-      <div className='u-tiles'>
-        {tiles.map((t) => one(t, false))}
-        {edit.hidden.map((t) => one(t, true))}
-        <button type='button' className='u-tile add' onClick={edit.onAdd} aria-label='Добавить кнопку из набора пульта' title='Добавить кнопку из набора пульта'>
-          <Plus aria-hidden />
-          <span>Добавить</span>
-        </button>
-      </div>
-    )
-  }
-  return (
-    <div className='u-tiles'>
-      {tiles.map((t) => {
-        const look = resolveLook(looks, t.id, t.def)
-        return <Tile key={t.id} t={t} look={look} active={isActive?.(t)} waiting={isWaiting(t)} onPress={() => onPress(t, look.label)} onLong={() => onEdit({ id: t.id, def: t.def, current: look, saved: Boolean(looks?.[t.id]) })} />
-      })}
-      {menu}
-    </div>
-  )
+// ---------- плитки TV / Marantz (общая сетка components/remote-screen) ----------
+/** Плитка UNIVERSAL: название, цвет и значок — своё владельца (/button-looks) поверх исходного; значок по умолчанию — из набора */
+function rcTile(t: UniTileDef, looks: ButtonLooks | undefined): RcTileDef {
+  const look = resolveLook(looks, t.id, t.def)
+  const Icon = buttonIcon(look.icon) ?? SCENE_ICON[t.b?.icon ?? 'sparkles'] ?? SCENE_ICON.sparkles
+  return { id: t.id, label: look.label, color: look.color, Icon, disabled: !t.command, title: `${look.label}${t.b ? ` — ${t.b.title}` : ''} · долгое нажатие — изменить кнопку` }
 }
 
 // ---------- выключатели ----------
@@ -248,153 +166,7 @@ function Switches({ buttons }: { buttons: UniButtonView[] }) {
   )
 }
 
-// ---------- табло ----------
-/** Текст режима меняется плавно: новый проявляется (ключ = текст, анимация u-fade в CSS) */
-function FadeText({ text, className }: { text: string; className: string }) {
-  return (
-    <span key={text} className={`${className} fade`} data-sound-mode>
-      {text}
-    </span>
-  )
-}
-
-function SoundLcd({ rx, error, level }: { rx: ReceiverFullState | undefined; error: boolean; level: string | null }) {
-  const s = soundBoard(rx, error)
-  const lv = level ?? s.level
-  return (
-    <div className='u-lcd' aria-label='Табло Marantz' role='status'>
-      <div className='l1'>
-        {s.src && <span className='src'>{s.src}</span>}
-        <FadeText text={s.mode} className='mode' />
-        <span className={cls('eq', !s.playing && 'stop')} aria-hidden data-eq={s.playing ? 'on' : 'off'}>
-          <i />
-          <i />
-          <i />
-          <i />
-          <i />
-        </span>
-      </div>
-      {lv && (
-        <div className='l2'>
-          <span>{lv}</span>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ---------- громкость ----------
-type Vol = ReturnType<typeof useVolume>
-function useVolume() {
-  const { q, send, patch } = useReceiver()
-  const st = q.data
-  const push = useVolumeSend()
-  const [drag, setDrag] = useState<number | null>(null)
-  const pidRef = useRef(-1)
-  const disabled = knobDisabled(st) || q.isError
-  const max = st?.maxVolume ?? 98
-  const value = drag ?? st?.volume ?? null
-  const mute = st?.mute === true
-  const toggleMute = () => {
-    if (!st || st.power !== 'ON') return
-    patch((s) => ({ ...s, mute: !mute }))
-    void send(mute ? 'MUOFF' : 'MUON')
-  }
-  const duck = useDuck(st?.volume ?? null, disabled, push)
-  /** протяжка: dir — 'x' (полоса телефона) или 'y' (колонна iPad) */
-  const dragHandlers = (dir: 'x' | 'y') => {
-    const at = (e: React.PointerEvent<HTMLElement>) => {
-      const r = e.currentTarget.getBoundingClientRect()
-      return volumeAt(dir === 'x' ? (e.clientX - r.left) / r.width : (r.bottom - e.clientY) / r.height, max)
-    }
-    return {
-      onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-        if (disabled) return
-        e.preventDefault()
-        e.currentTarget.setPointerCapture?.(e.pointerId)
-        pidRef.current = e.pointerId
-        const v = at(e)
-        setDrag(v)
-        push(v, false)
-      },
-      onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
-        if (pidRef.current !== e.pointerId) return
-        const v = at(e)
-        setDrag(v)
-        push(v, false)
-      },
-      onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
-        if (pidRef.current !== e.pointerId) return
-        pidRef.current = -1
-        const v = at(e)
-        push(v, true)
-        setDrag(null)
-        patch((s) => ({ ...s, volume: v, volumeDb: v - 80 }))
-      },
-      onPointerCancel: () => {
-        pidRef.current = -1
-        setDrag(null)
-      },
-      onKeyDown: (e: React.KeyboardEvent) => {
-        const by: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
-        if (disabled || st?.volume == null || !(e.key in by)) return
-        e.preventDefault()
-        const v = Math.min(max, Math.max(0, st.volume + by[e.key]))
-        push(v, true)
-        patch((s) => ({ ...s, volume: v, volumeDb: v - 80 }))
-      },
-    }
-  }
-  return { st, isError: q.isError, send, disabled, max, value, mute, toggleMute, duck, dragging: drag !== null, dragHandlers }
-}
-
-const volFrac = (v: Vol) => (v.value === null ? 0 : clamp01(v.value / v.max))
-const volText = (v: Vol) => (v.disabled ? '—' : v.mute ? 'без звука' : volumeWhole(v.value))
-
-function DuckBtn({ v, className }: { v: Vol; className?: string }) {
-  return (
-    <button type='button' className={cls('u-rb', className)} aria-label='Приглушить (пока нажато, −12)' title='Приглушить: пока нажато, −12' disabled={v.disabled} {...v.duck}>
-      <Volume1 aria-hidden />
-    </button>
-  )
-}
-function MuteBtn({ v, className }: { v: Vol; className?: string }) {
-  return (
-    <button type='button' className={cls('u-rb mute', v.mute && 'act', className)} aria-label='Без звука' aria-pressed={v.mute} disabled={v.disabled} onClick={v.toggleMute}>
-      <VolumeX aria-hidden />
-    </button>
-  )
-}
-
-/** Телефон: строка громкости в блоке Marantz — приглушить · полоса с числом · без звука */
-function VolRow({ v }: { v: Vol }) {
-  return (
-    <div className='u-vrow'>
-      <DuckBtn v={v} />
-      <div
-        className={cls('u-hvol', v.dragging && 'drag', v.disabled && 'dis')}
-        role='slider'
-        tabIndex={v.disabled ? -1 : 0}
-        aria-label='Громкость Marantz'
-        aria-valuemin={0}
-        aria-valuemax={v.max}
-        aria-valuenow={v.value ?? 0}
-        aria-disabled={v.disabled}
-        data-vol='row'
-        {...v.dragHandlers('x')}
-      >
-        <div className='fill' style={{ width: `${volFrac(v) * 100}%` }} />
-        <div className='lab'>
-          <span>Marantz</span>
-          <b data-vol-number>{volText(v)}</b>
-          <span>громк.</span>
-        </div>
-      </div>
-      <MuteBtn v={v} />
-    </div>
-  )
-}
-
+// ---------- громкость: колонна iPad (строка, табло — общие, components/remote-screen) ----------
 /** iPad: правая колонна — «Marantz», число по центру, STANDBY справа; полоса от верха до низа, приглушить/без звука в углах */
 function VolColumn({ v, power, onPower, waiting }: { v: Vol; power: string | null; onPower: () => void; waiting: boolean }) {
   const f = volFrac(v)
@@ -691,26 +463,28 @@ export function UniversalScreen() {
   const rxSet = useMemo(() => uniTileSet(data, pad, 'rx'), [data, pad])
   const tvTiles = tvSet.shown
   const rxTiles = rxSet.shown
-  const tileEdit = (set: { hidden: UniTileDef[] }, column: 'tv' | 'receiver'): TileEdit | undefined =>
-    editing
+  const byId = useMemo(() => new Map([...tvSet.shown, ...tvSet.hidden, ...rxSet.shown, ...rxSet.hidden].map((t) => [t.id, t])), [tvSet, rxSet])
+  const tiles = (list: UniTileDef[]) => list.map((t) => rcTile(t, looks))
+  const tileEdit = (set: { hidden: UniTileDef[] }, column: 'tv' | 'receiver'): RcTilesEdit | undefined =>
+    editing && data
       ? {
-          hidden: set.hidden,
+          hidden: tiles(set.hidden),
           onHide: (t) => savePad(padWithHidden(data, pad, t.id, true)),
           onShow: (t) => savePad(padWithHidden(data, pad, t.id, false)),
           onAdd: () => setAdding(column),
         }
       : undefined
+  /** долгое нажатие: редактор кнопки — название, цвет, значок, место в группе */
+  const openEditor = (rt: RcTileDef) => {
+    const t = byId.get(rt.id)
+    if (!t) return
+    const cur = resolveLook(looks, t.id, t.def)
+    setTarget({ id: t.id, def: t.def, current: cur, saved: Boolean(looks?.[t.id]), place: uniPlace(data, pad, t.id), Icon: SCENE_ICON[t.b?.icon ?? 'sparkles'] ?? SCENE_ICON.sparkles })
+  }
   const switches = useMemo(() => (data?.columns.switches.buttons ?? []).filter((b) => b.source === 'switch'), [data])
 
-  // плавающая кнопка меню панели не нужна: на телефоне — «Меню» в группе TV (см. universal-screen.css)
-  useLayoutEffect(() => {
-    document.documentElement.dataset.uniScreen = ''
-    window.dispatchEvent(new Event('resize'))
-    return () => {
-      delete document.documentElement.dataset.uniScreen
-      window.dispatchEvent(new Event('resize'))
-    }
-  }, [])
+  // плавающая кнопка меню панели не нужна: на телефоне — «Меню» в группе TV
+  useScreenFlag()
 
   // ожидание подтверждения ресивером (вход, режим, питание)
   const rxPend = useConfirmPending<string>((k) => rxLive(rx, k), { timeoutMs: 12_000, onExpired: () => toast.error('Marantz не подтвердил команду') })
@@ -774,20 +548,24 @@ export function UniversalScreen() {
     void send(next === 'ON' ? 'PWON' : 'PWSTANDBY').then((r) => (!r || !r.accepted) && rxPend.cancel('power'))
   }
 
-  const menuTile = isMobile ? (
-    <button type='button' className='u-tile menu' onClick={toggleSidebar} aria-label='Открыть меню панели'>
-      <Menu aria-hidden />
-      <span>Меню</span>
-    </button>
-  ) : null
+  const menuTile = isMobile ? <MenuTile onClick={toggleSidebar} /> : null
+  const tileOf = (rt: RcTileDef) => byId.get(rt.id)!
 
   const group = (g: UniGroup, i: number) => {
     let node: React.ReactNode
-    if (g === 'tv') node = <Tiles tiles={tvTiles} looks={looks} isWaiting={(t) => flying.has(t.id)} onPress={pressTv} onEdit={setTarget} menu={editing ? null : menuTile} edit={tileEdit(tvSet, 'tv')} />
+    if (g === 'tv')
+      node = <RcTiles tiles={tiles(tvTiles)} isWaiting={(t) => flying.has(t.id)} onPress={(t) => pressTv(tileOf(t), t.label)} onLong={openEditor} tail={menuTile} edit={tileEdit(tvSet, 'tv')} />
     else if (g === 'mz')
       node = (
         <>
-          <Tiles tiles={rxTiles} looks={looks} isActive={(t) => rxActive(t, rxShown)} isWaiting={rxWaiting} onPress={pressRx} onEdit={setTarget} edit={tileEdit(rxSet, 'receiver')} />
+          <RcTiles
+            tiles={tiles(rxTiles)}
+            isActive={(t) => rxActive(tileOf(t), rxShown)}
+            isWaiting={(t) => rxWaiting(tileOf(t))}
+            onPress={(t) => pressRx(tileOf(t))}
+            onLong={openEditor}
+            edit={tileEdit(rxSet, 'receiver')}
+          />
           {!editing && <VolRow v={v} />}
         </>
       )
@@ -817,7 +595,7 @@ export function UniversalScreen() {
 
   const rows = wideRows(order)
   return (
-    <div ref={ref} className={cls('uni-app', hidden && 'paused', extraOpen && 'xo', editing && 'editing')} style={{ height: height ?? '100svh' }}>
+    <div ref={ref} className={cls('rc-app uni-app', hidden && 'paused', extraOpen && 'xo', editing && 'editing')} style={{ height: height ?? '100svh' }}>
       <div className='u-main'>
         <div className='u-lay'>
           {rows.map((row, ri) => (
@@ -842,7 +620,7 @@ export function UniversalScreen() {
           </button>
         </div>
       )}
-      <ButtonLookEditor target={target} onClose={() => setTarget(null)} onSave={(id, patch) => saveLook({ id, ...patch })} />
+      <ButtonLookEditor target={target} onClose={() => setTarget(null)} onSave={(id, patch) => saveLook({ id, ...patch })} onMove={(id, dx) => data && savePad(padWithShift(data, pad, id, dx))} />
       {adding && data && (
         <AddDialog
           catalog={data.catalog}

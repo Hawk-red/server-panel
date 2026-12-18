@@ -371,7 +371,7 @@ export function MarantzPad() {
         <PadTile
           dataId={id}
           label={ctx.label ?? i.name}
-          icon={SCENE_ICON[look.icon]}
+          icon={ctx.icon ?? SCENE_ICON[look.icon]}
           color={ctx.color ?? look.color}
           span={ctx.span}
           cell={ctx.cell}
@@ -390,6 +390,7 @@ export function MarantzPad() {
         <PadTile
           dataId={id}
           label={ctx.label ?? m.label}
+          icon={ctx.icon}
           color={ctx.color ?? m.color}
           span={ctx.span}
           cell={ctx.cell}
@@ -418,7 +419,7 @@ export function MarantzPad() {
     }
     if (navBtn[id]) {
       const b = navBtn[id]
-      return <NavSquare dataId={id} label={b.label} icon={b.icon} disabled={disabled} onPress={b.run} big={id === 'nav.info'} />
+      return <NavSquare dataId={id} label={b.label} icon={ctx.icon ?? b.icon} disabled={disabled} onPress={b.run} big={id === 'nav.info'} />
     }
     if (id.startsWith('q.')) {
       const n = Number(id.slice(2))
@@ -441,7 +442,7 @@ export function MarantzPad() {
         <PadTile
           dataId={id}
           label={ctx.label ?? 'Dynamic EQ'}
-          icon={AudioLines}
+          icon={ctx.icon ?? AudioLines}
           color={ctx.color ?? 'cyan'}
           span={ctx.span}
           on={v == null ? undefined : v === 'ON'}
@@ -458,7 +459,7 @@ export function MarantzPad() {
         <PadTile
           dataId={id}
           label={ctx.label ?? 'Тембр'}
-          icon={Waves}
+          icon={ctx.icon ?? Waves}
           color={ctx.color ?? 'orange'}
           span={ctx.span}
           on={v == null ? undefined : v === 'ON'}
@@ -470,7 +471,7 @@ export function MarantzPad() {
         />
       )
     }
-    if (id === 'snd.adv') return <PadTile dataId={id} label={ctx.label ?? 'Дополнительно'} icon={SlidersHorizontal} color={ctx.color ?? 'slate'} span={ctx.span} outline onPress={() => setAdv(true)} />
+    if (id === 'snd.adv') return <PadTile dataId={id} label={ctx.label ?? 'Дополнительно'} icon={ctx.icon ?? SlidersHorizontal} color={ctx.color ?? 'slate'} span={ctx.span} outline onPress={() => setAdv(true)} />
     if ((id === 'ft.dialog' || id === 'ft.sub' || id === 'ft.delay') && fine.skin !== '1') {
       const key = id === 'ft.dialog' ? 'dialog' : id === 'ft.sub' ? 'sub' : 'delay'
       const lvl: FineLevelProps =

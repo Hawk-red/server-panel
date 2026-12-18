@@ -85,7 +85,15 @@ export function TileDialog({ b, title, pending, onSave, onClose, hideIcon }: { b
 }
 
 /** Выбор источника и кнопки (или сцены) с поиском — первый шаг добавления плитки; источник по умолчанию задаёт столбец */
-export function AddDialog({ catalog, taken, defaultSource = 'receiver', onPick, onClose }: { catalog: UniCatalog; taken: { id: string }[]; defaultSource?: UniSource; onPick: (b: UniButton) => void; onClose: () => void }) {
+/** sources — какие источники предлагать (SAMSUNG: только кнопки своего пульта — вкладок нет) */
+export function AddDialog({ catalog, taken, defaultSource = 'receiver', sources = ['receiver', 'tv', 'scene', 'switch'], onPick, onClose }: {
+  catalog: UniCatalog
+  taken: { id: string }[]
+  defaultSource?: UniSource
+  sources?: readonly UniSource[]
+  onPick: (b: UniButton) => void
+  onClose: () => void
+}) {
   // столбец предлагает кнопки своего устройства, но можно выбрать и другое устройство или сцену
   const [source, setSource] = useState<UniSource>(defaultSource)
   const [q, setQ] = useState('')
@@ -98,15 +106,17 @@ export function AddDialog({ catalog, taken, defaultSource = 'receiver', onPick, 
         <DialogHeader>
           <DialogTitle>Добавить кнопку</DialogTitle>
         </DialogHeader>
-        <Tabs value={source} onValueChange={(v) => (setSource(v as UniSource), setQ(''))}>
-          <TabsList className='w-full'>
-            {(['receiver', 'tv', 'scene', 'switch'] as const).map((s) => (
-              <TabsTrigger key={s} value={s} className='flex-1 px-1.5 text-xs sm:text-sm'>
-                {SOURCE_LABEL[s]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        {sources.length > 1 && (
+          <Tabs value={source} onValueChange={(v) => (setSource(v as UniSource), setQ(''))}>
+            <TabsList className='w-full'>
+              {sources.map((s) => (
+                <TabsTrigger key={s} value={s} className='flex-1 px-1.5 text-xs sm:text-sm'>
+                  {SOURCE_LABEL[s]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
         <div className='relative'>
           <Search className='pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' aria-hidden />
           <Input

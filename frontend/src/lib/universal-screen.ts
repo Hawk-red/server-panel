@@ -2,7 +2,7 @@
 // Группы без заголовков: TV, Выключатели, Marantz, табло Sound mode, LED; порядок групп меняется в «Изменить раскладку»
 // (layout.universal-screen). Состав и порядок кнопок TV/Marantz — из набора пульта (universal.remote.*) и прежней
 // раскладки владельца (pad.universal: порядок в блоке, «Скрытые», цвета) — ничего из настроенного не теряется.
-import type { PadSaved } from '@/lib/pad'
+import { hide, placeOf, resolvePad, shiftItem, toSaved, unhide, type PadSaved } from '@/lib/pad'
 import { formatDb, type ReceiverFullState } from '@/lib/receiver-remote'
 import { sceneHex, type ButtonLookDefault } from '@/lib/button-looks'
 import type { UniButtonView, UniData } from '@/lib/universal-pad'
@@ -57,13 +57,24 @@ const SLATE = '#475569'
 /** Кнопки блока (tv | rx) по прежней раскладке владельца: её порядок, без «Скрытых»; новые кнопки набора — в конце */
 export const uniTiles = (data: UniData | undefined, pad: PadSaved | null | undefined, block: 'tv' | 'rx'): UniTileDef[] => uniTileSet(data, pad, block).shown
 
-/** Список «Скрытых» прежней раскладки (pad.universal): сохранённый или по умолчанию (MUTE, M.C. STEREO…) */
-export const uniHidden = (data: UniData | undefined, pad: PadSaved | null | undefined): string[] => pad?.hidden ?? (data ? (universalDef(data).hidden ?? []) : [])
+/** Раскладка pad.universal как её видит прежний движок (порядок, «Скрытые», подписи из прежней правки) */
+export const uniResolved = (data: UniData, pad: PadSaved | null | undefined) => resolvePad(universalDef(data), pad)
 
-/** Раскладка pad.universal после «скрыть» / «вернуть» кнопку: остальное владельца — как было */
-export function padWithHidden(data: UniData | undefined, pad: PadSaved | null | undefined, id: string, hide: boolean): PadSaved {
-  const cur = uniHidden(data, pad).filter((x) => x !== id)
-  return { ...(pad ?? { v: 1 }), v: 1, hidden: hide ? [...cur, id] : cur }
+/** Список «Скрытых» прежней раскладки (pad.universal): сохранённый или по умолчанию (MUTE, M.C. STEREO…) */
+export const uniHidden = (data: UniData | undefined, pad: PadSaved | null | undefined): string[] => (data ? uniResolved(data, pad).hidden : [])
+
+/** Раскладка pad.universal после «скрыть» / «вернуть» кнопку — общими правилами движка (lib/pad.ts: кнопка либо в блоке,
+ *  либо в «Скрытых», иначе сервер отклонит раскладку); остальное владельца — как было */
+export function padWithHidden(data: UniData, pad: PadSaved | null | undefined, id: string, hideIt: boolean): PadSaved {
+  const r = uniResolved(data, pad)
+  return toSaved(hideIt ? hide(r, id) : unhide(r, universalDef(data), id))
+}
+/** Кнопка сдвинута в своей группе (◀ ▶ редактора) */
+export const padWithShift = (data: UniData, pad: PadSaved | null | undefined, id: string, dx: number): PadSaved => toSaved(shiftItem(uniResolved(data, pad), id, dx))
+/** Место кнопки в её группе — для «N из M» редактора */
+export const uniPlace = (data: UniData | undefined, pad: PadSaved | null | undefined, id: string) => {
+  const p = data ? placeOf(uniResolved(data, pad), id) : null
+  return p ? { index: p.index, total: p.total } : undefined
 }
 
 /** Видимые и скрытые кнопки блока (скрытые — для режима «Изменить раскладку»: вернуть) */
@@ -71,28 +82,16 @@ export function uniTileSet(data: UniData | undefined, pad: PadSaved | null | und
   if (!data) return { shown: [], hidden: [] }
   const column = block === 'tv' ? 'tv' : 'receiver'
   const prefix = `${block}.`
-  const def = universalDef(data)
-  const hidden = new Set(uniHidden(data, pad))
-  const defaultIds = def.items.filter((i) => i.home === block).map((i) => i.id)
-  const saved = pad?.blocks?.find((b) => b.id === block)?.items.filter((id) => id.startsWith(prefix))
-  const savedElsewhere = new Set((pad?.blocks ?? []).filter((b) => b.id !== block).flatMap((b) => b.items))
-  const ids = saved ? [...saved, ...defaultIds.filter((id) => !saved.includes(id) && !savedElsewhere.has(id))] : defaultIds
-  const look = pad?.look ?? {}
-  const shown: UniTileDef[] = []
-  const hid: UniTileDef[] = []
-  for (const id of ids) {
-    if (shown.some((t) => t.id === id) || hid.some((t) => t.id === id)) continue
-    const out = hidden.has(id) ? hid : shown
+  const r = uniResolved(data, pad)
+  const look = r.look
+  const tile = (id: string): UniTileDef | null => {
     const extra = UNI_EXTRA.find((x) => x.id === id)
-    if (extra) {
-      out.push({ id, b: null, command: extra.command, def: { label: look[id]?.label ?? extra.title, color: sceneHex(look[id]?.color) ?? '#3b5bfd' } })
-      continue
-    }
+    if (extra) return { id, b: null, command: extra.command, def: { label: look[id]?.label ?? extra.title, color: sceneHex(look[id]?.color) ?? '#3b5bfd' } }
     const b = data.columns[column]?.buttons.find((x) => uniItemId(column, x.id) === id)
-    if (!b) continue
-    out.push({ id, b, command: b.resolved, def: { label: look[id]?.label ?? b.label, color: sceneHex(look[id]?.color) ?? sceneHex(b.color) ?? SLATE } })
+    return b ? { id, b, command: b.resolved, def: { label: look[id]?.label ?? b.label, color: sceneHex(look[id]?.color) ?? sceneHex(b.color) ?? SLATE } } : null
   }
-  return { shown, hidden: hid }
+  const of = (ids: string[]) => ids.filter((id) => id.startsWith(prefix)).map(tile).filter((t): t is UniTileDef => t !== null)
+  return { shown: of(r.blocks.find((b) => b.id === block)?.items ?? []), hidden: of(r.hidden) }
 }
 
 /** Кнопка Marantz «горит»: выбранный вход или звуковой режим (как на прежней вкладке) */

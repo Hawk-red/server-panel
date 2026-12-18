@@ -1,0 +1,79 @@
+/* Экран «SAMSUNG» — по макету владельца «Пульт TV (Samsung) — макет.html» (18.12.2026). Общее с UNIVERSAL (плитки, табло,
+   строка громкости, крестовина, правка) — components/remote-screen/remote-screen.css (.rc-app); здесь — раскладка под .tvs-app.
+   Телефон (< 560): табло, громкость, сетка 5 в ряд, ниже крестовина с плеером слева и A B C D справа (столбиками);
+   560–999 (iPad вертикально): то же, сетка 6 в ряд; ≥ 1000 (iPad горизонтально): табло и громкость сверху, сетка 6 в ряд
+   слева, справа крестовина, под ней плеер и A B C D рядами по 4. Всё в один экран: крестовина занимает остаток высоты. */
+.tvs-app { container-name: tvs; --tcap: 100%; }
+.tvs-lay { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.tvs-app.editing .tvs-lay { height: auto; min-height: 100%; }
+
+/* табло: две строки (вход · режим · полоски / ТВ · дБ) */
+.tvs-app .tvs-snd { flex: none; height: 78px; display: flex; }
+.tvs-app .u-lcd .l2 { justify-content: space-between; }
+.u-lcd .tvst { display: inline-flex; align-items: center; gap: 5px; }
+.u-lcd .tvst i { width: 7px; height: 7px; border-radius: 50%; background: #ffb547; box-shadow: 0 0 6px #ffb547; }
+.u-lcd .tvst.off i { background: transparent; border: 1px solid #ffb547; box-shadow: none; }
+
+/* строка громкости Marantz */
+.tvs-app .tvs-vol { flex: none; display: flex; align-items: center; }
+.tvs-app .tvs-vol .u-vrow { margin: 0; flex: 1; min-width: 0; }
+
+/* сетка кнопок */
+.tvs-app .u-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.tvs-app .u-tile { width: 100%; border-radius: 14px; font-size: 10px; gap: 4px; padding: 3px; }
+.tvs-app .u-tile svg { width: 19px; height: 19px; }
+.tvs-app .u-tile span { overflow-wrap: normal; word-break: keep-all; }
+.tvs-app .u-tile.wait span { letter-spacing: 1px; }
+.tvs-keys { flex: none; }
+
+/* крестовина + плеер (слева) и A B C D (справа) */
+.tvs-nav { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'l d r'; gap: 8px; align-items: center; }
+.tvs-play { grid-area: l; height: 100%; min-height: 0; display: flex; align-items: center; }
+.tvs-abcd { grid-area: r; height: 100%; min-height: 0; display: flex; align-items: center; }
+.tvs-dwrap { grid-area: d; height: 100%; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
+.tvs-app .u-tiles.mcol { grid-template-columns: 1fr; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 6px; width: 50px; height: min(100%, 236px); }
+.tvs-app .mcol .u-tile { aspect-ratio: auto; height: 100%; min-height: 0; border-radius: 12px; gap: 0; }
+.tvs-app .mcol .u-tile span { display: none; }
+.tvs-app .mcol .u-tile b { font-size: 16px; }
+.tvs-app.editing .tvs-nav { flex: none; height: 300px; }
+
+.tvs-hint { flex: none; }
+
+/* ---------- средняя ширина (iPad вертикально): 6 в ряд ---------- */
+@container tvs (min-width: 560px) {
+  .tvs-app .tvs-snd { height: 100px; }
+  .tvs-app .u-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
+  .tvs-app .u-tile { font-size: 12px; gap: 6px; border-radius: 16px; }
+  .tvs-app .u-tile svg { width: 22px; height: 22px; }
+  .tvs-app .u-tiles.mcol { width: 84px; height: min(100%, 372px); }
+  .tvs-app .mcol .u-tile svg { width: 24px; height: 24px; }
+  .tvs-app .mcol .u-tile b { font-size: 22px; }
+  .tvs-app .u-lcd { padding: 12px 18px; gap: 8px; }
+  .tvs-app .u-lcd .mode { font-size: 26px; letter-spacing: 2px; }
+  .tvs-app .u-lcd .src { font-size: 12px; }
+  .tvs-app .u-lcd .l2 { font-size: 13px; }
+}
+
+/* ---------- iPad горизонтально ---------- */
+@container tvs (min-width: 1000px) {
+  .tvs-lay { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(320px, 370px); grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'snd vol' 'keys nav' 'hint hint'; }
+  .tvs-app .tvs-snd { grid-area: snd; height: 96px; }
+  .tvs-app .tvs-vol { grid-area: vol; }
+  .tvs-keys { grid-area: keys; align-self: start; }
+  .tvs-hint { grid-area: hint; }
+  .u-grp { padding: 9px; }
+  .tvs-nav { grid-area: nav; height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: 'd' 'l' 'r'; }
+  .tvs-play, .tvs-abcd { height: auto; display: block; }
+  .tvs-app .u-tiles.mcol { width: auto; height: auto; grid-template-rows: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .tvs-app .mcol .u-tile { aspect-ratio: 1; height: auto; border-radius: 15px; }
+  .tvs-app .u-rb { width: 48px; height: 48px; }
+  .tvs-app .u-hvol { height: 48px; }
+  .tvs-app .u-tile { font-size: clamp(11px, 1.15cqw, 13px); }
+  .tvs-app.editing .tvs-nav { height: auto; }
+  .tvs-app.editing .tvs-dwrap { height: 300px; }
+}
+
+/* «Команды кнопок»: кнопки и крестовина — с пунктиром, нажатие открывает выбор команды */
+.tvs-app.configure .u-tile, .tvs-app.configure .rc-dpad button { outline: 2px dashed rgba(56,189,248,.8); outline-offset: 2px; }
+.tvs-app .u-editbar button.on { background: #38bdf8 !important; color: #04121a !important; }

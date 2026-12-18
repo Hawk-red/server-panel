@@ -1,8 +1,8 @@
-// Контекст долгого нажатия на кнопки пультов (pad-looks.tsx): сохранённые название/цвет и открытие редактора
+// Контекст долгого нажатия на кнопки пультов (pad-looks.tsx): сохранённые название/цвет/значок, место кнопки в блоке и открытие редактора
 import { createContext, useContext } from 'react'
 import type { ButtonLooks, LookTarget } from '@/lib/button-looks'
 
-export type PadLooks = { looks: ButtonLooks | undefined; open: (t: LookTarget) => void }
+export type PadLooks = { looks: ButtonLooks | undefined; open: (t: LookTarget) => void; place: (id: string) => { index: number; total: number } | undefined }
 export const PadLooksContext = createContext<PadLooks | null>(null)
 export const usePadLooks = () => useContext(PadLooksContext)
 

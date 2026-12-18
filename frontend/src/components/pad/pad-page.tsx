@@ -5,16 +5,17 @@
 // Хранение — pad.<страница> (GET/PUT /api/pad/:page), сохранение по отпусканию, оптимистично.
 import { createContext, lazy, Suspense, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
+import { Loader2, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { bestSquare, fitCell, fullHeightCols, SQUARE_STRETCH, syncedSide, fitRow, ITEM_GAP, itemSpan, packRows, PAD_COLS, PAD_GAP, PAD_ROW, type PadBp, padBpForWidth, type PadDef, type PadItemDef, type PadSaved, type PadSize, resolvePad, type ResolvedBlock, type ResolvedPad, toSaved } from '@/lib/pad'
+import { bestSquare, fitCell, fullHeightCols, SQUARE_STRETCH, syncedSide, fitRow, ITEM_GAP, itemSpan, packRows, PAD_COLS, PAD_GAP, PAD_ROW, type PadBp, padBpForWidth, type PadDef, type PadItemDef, type PadSaved, type PadSize, resolvePad, type ResolvedBlock, type ResolvedPad, toSaved, placeOf, shiftItem } from '@/lib/pad'
 import type { SceneColor } from '@/lib/smarthome'
 import { cn } from '@/lib/utils'
 import { useLayoutEdit } from '@/components/layout/layout-edit'
 import { useFitHeight } from '@/lib/use-fit-height'
 import { useButtonLooks } from '@/lib/use-button-looks'
 import type { LookTarget } from '@/lib/button-looks'
+import { buttonIcon } from '@/lib/button-icons'
 import { ButtonLookEditor } from '@/components/button-look-editor'
 import { LookPress } from './pad-looks'
 import { PadLooksContext, usePadLooks } from './pad-looks-context'
@@ -30,6 +31,8 @@ export type PadItemCtx = {
   narrow: boolean
   /** сторона ячейки блока в px (для квадратных плиток — их размер) */
   cell?: number
+  /** свой значок владельца (долгое нажатие, /api/button-looks) — вместо значка кнопки */
+  icon?: LucideIcon
 }
 export type PadRender = (item: PadItemDef, ctx: PadItemCtx) => React.ReactNode
 /** Доп. действия блока в режиме правки (например «Добавить кнопку» у блоков универсального пульта) */
@@ -190,14 +193,14 @@ export function BlockItems({ block, pad, items, render, editing, narrow, wrap, f
           const span = sp.h === 0 ? { w: sp.w, h: col ? Math.max(1, rows) : 1 } : sp
           // своё название с долгого нажатия (/api/button-looks) — поверх подписи из правки раскладки
           const own = !editing && btnLooks && !(it.canLabel === false && it.canColor === false) ? btnLooks.looks?.[id] : undefined
-          const node = render(it, { span, label: own?.label ?? look?.label, color: look?.color, editing, narrow, cell })
+          const node = render(it, { span, label: own?.label ?? look?.label, color: look?.color, editing, narrow, cell, icon: buttonIcon(own?.icon) ?? undefined })
           const style = col ? { gridColumn: `${col} / span ${span.w}`, gridRow: `1 / span ${span.h}` } : { gridColumn: `span ${span.w}`, gridRow: `span ${span.h}` }
           return wrap ? (
             <div key={id} style={style} className='min-w-0' data-pad-item={id}>
               {wrap(id, node, span, i)}
             </div>
           ) : btnLooks && !editing && !(it.canLabel === false && it.canColor === false) ? (
-            <LookPress key={id} id={id} fallbackLabel={look?.label ?? null} style={style} className='min-w-0' data-pad-item={id}>
+            <LookPress key={id} id={id} defLabel={look?.label ?? it.title} style={style} className='min-w-0' data-pad-item={id}>
               {node}
             </LookPress>
           ) : (
@@ -269,10 +272,20 @@ export function PadPage({ def, render, renderTitle, renderTools, blockActions, b
   const edit = useLayoutEdit()
   const editing = Boolean(edit?.editing)
   const { saved, save, saving } = usePad(def.page)
+  const pad = useMemo(() => resolvePad(def, saved), [def, saved])
   const btn = useButtonLooks(def.page)
   const [lookTarget, setLookTarget] = useState<LookTarget | null>(null)
-  const padLooks = useMemo(() => ({ looks: btn.looks, open: setLookTarget }), [btn.looks])
-  const pad = useMemo(() => resolvePad(def, saved), [def, saved])
+  const padLooks = useMemo(
+    () => ({
+      looks: btn.looks,
+      open: setLookTarget,
+      place: (id: string) => {
+        const p = placeOf(pad, id)
+        return p ? { index: p.index, total: p.total } : undefined
+      },
+    }),
+    [btn.looks, pad],
+  )
   const items = useMemo(() => new Map(def.items.map((i) => [i.id, i])), [def])
   const { ref, bp, width } = useBp()
   const narrow = bp === 'narrow'
@@ -336,7 +349,7 @@ export function PadPage({ def, render, renderTitle, renderTools, blockActions, b
       <PadLooksContext.Provider value={padLooks}>
         <SquareSyncProvider key={`${bp}:${editing}`}>{body}</SquareSyncProvider>
       </PadLooksContext.Provider>
-      <ButtonLookEditor target={lookTarget} onClose={() => setLookTarget(null)} onSave={(id, patch) => btn.save({ id, ...patch })} />
+      <ButtonLookEditor target={lookTarget} onClose={() => setLookTarget(null)} onSave={(id, patch) => btn.save({ id, ...patch })} onMove={(id, dx) => save(toSaved(shiftItem(pad, id, dx)))} />
       {footer && (
         <div ref={footRef} className='mt-3'>
           {footer}

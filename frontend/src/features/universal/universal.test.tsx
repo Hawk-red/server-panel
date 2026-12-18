@@ -209,7 +209,7 @@ describe('универсальный пульт: правка состава', (
   })
   it('диалог «Добавить кнопку»: четвёртый источник «Выключатели» с поиском по каналу и устройству', () => {
     const src = readFileSync(new URL('./dialogs.tsx', import.meta.url), 'utf8')
-    assert.match(src, /\['receiver', 'tv', 'scene', 'switch'\] as const/)
+    assert.match(src, /sources = \['receiver', 'tv', 'scene', 'switch'\]/)
     assert.match(src, /catalog\.switches/)
     assert.equal(SOURCE_LABEL.switch, 'Выключатели')
     assert.deepEqual(filterItems(UNI_DATA.catalog.switches, 'balcon').map((x) => x.command), ['switch.sonoff_sonoff_100094626b_1'])
