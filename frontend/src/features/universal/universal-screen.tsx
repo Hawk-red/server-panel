@@ -44,7 +44,7 @@ import { useLayoutEdit } from '@/components/layout/layout-edit'
 import { DuckBtn, MenuTile, MuteBtn, RcTiles, SoundLcd, VolRow, type RcTileDef, type RcTilesEdit } from '@/components/remote-screen/kit'
 import { cls, errText, volFrac } from '@/components/remote-screen/kit-lib'
 import { volumeWhole } from '@/lib/volume-drag'
-import { useHidden, useScreenFlag, useVolume, type Vol } from '@/components/remote-screen/use-remote-screen'
+import { useHidden, useScreenFlag, useShrinkToFit, useVolume, type Vol } from '@/components/remote-screen/use-remote-screen'
 import { useSidebar } from '@/components/ui/sidebar'
 import { SCENE_ICON } from '@/features/smarthome/scene-style'
 import { useReceiver } from '@/features/receiver/use-receiver'
@@ -462,6 +462,8 @@ export function UniversalScreen() {
   const tvSet = useMemo(() => uniTileSet(data, pad, 'tv'), [data, pad])
   const rxSet = useMemo(() => uniTileSet(data, pad, 'rx'), [data, pad])
   const tvTiles = tvSet.shown
+  // много кнопок (телефон, 9+ в TV): плитки ужимаются, чтобы табло и остальное не уходили за экран
+  useShrinkToFit(ref, editing, [tvSet.shown.length, rxSet.shown.length, Boolean(data), height])
   const rxTiles = rxSet.shown
   const byId = useMemo(() => new Map([...tvSet.shown, ...tvSet.hidden, ...rxSet.shown, ...rxSet.hidden].map((t) => [t.id, t])), [tvSet, rxSet])
   const tiles = (list: UniTileDef[]) => list.map((t) => rcTile(t, looks))
@@ -604,7 +606,7 @@ export function UniversalScreen() {
             </div>
           ))}
           <div className='u-hint' style={{ order: 99 }}>
-            долгое нажатие на кнопку — изменить название и цвет
+            долгое нажатие на кнопку — название, цвет, значок и место
           </div>
         </div>
         <VolColumn v={v} power={power} onPower={togglePower} waiting={rxPend.waiting('power')} />

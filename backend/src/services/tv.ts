@@ -72,7 +72,26 @@ export const KEYS: Record<string, { title: string; verified: boolean }> = {
   KEY_APP_LIST: { title: 'Приложения', verified: false },
   KEY_REWIND_: { title: 'Предыдущий (⏮)', verified: false },
   KEY_FF_: { title: 'Следующий (⏭)', verified: false },
+  // Кнопки макета экрана SAMSUNG (18.12.2026): самые вероятные коды Tizen 2020 (UE55TU7090UXUA) по спискам samsungctl /
+  // Home Assistant; на этом ТВ ещё не нажимались — verified: false, нерабочие владелец скрывает или перевешивает
+  KEY_HDMI1: { title: 'Вход HDMI 1', verified: false },
+  KEY_HDMI2: { title: 'Вход HDMI 2', verified: false },
+  KEY_HDMI3: { title: 'Вход HDMI 3', verified: false },
+  KEY_BT_VOICE: { title: 'Голос (ТВ сообщает VoiceSupport: false — скорее всего не сработает)', verified: false },
+  KEY_MTS: { title: 'Аудиодорожка (MTS)', verified: false },
+  KEY_PMODE: { title: 'Режим картинки', verified: false },
+  KEY_SRS: { title: 'Звук ТВ (SRS / режим звука)', verified: false },
+  KEY_GAME: { title: 'Игровой режим', verified: false },
+  KEY_ESAVING: { title: 'Экономия энергии / экран выкл', verified: false },
+  KEY_SLEEP: { title: 'Таймер сна', verified: false },
+  KEY_E_MANUAL: { title: 'Справка (E-MANUAL)', verified: false },
+  KEY_FAVCH: { title: 'Избранное (каналы)', verified: false },
+  // Приложения: не ключи пульта — HA запускает их по app id (media_player.play_media, тип app). Установлены на ТВ
+  // (проверено 18.12.2026 по http://<ТВ>:8001/api/v2/applications/<id>): Netflix, YouTube, Apple TV, Spotify;
+  // Prime Video и браузера по известным id нет
+  ...Object.fromEntries(Object.entries({ APP_NETFLIX: 'Netflix', APP_YOUTUBE: 'YouTube', APP_APPLETV: 'Apple TV', APP_SPOTIFY: 'Spotify' }).map(([k, t]) => [k, { title: `Приложение ${t}`, verified: false }])),
 }
+export const TV_APPS = ha.TV_APPS
 export const isKey = (k: unknown): k is string => typeof k === 'string' && Object.hasOwn(KEYS, k)
 /** Без записи в журнал: слишком частые */
 export const QUIET_KEYS = new Set(['KEY_VOLUP', 'KEY_VOLDOWN', 'KEY_UP', 'KEY_DOWN', 'KEY_LEFT', 'KEY_RIGHT'])
@@ -366,6 +385,7 @@ async function sendViaHa(key: string): Promise<KeyResult> {
 }
 
 async function sendDirect(key: string): Promise<KeyResult> {
+  if (Object.hasOwn(TV_APPS, key)) throw new TvError('Приложения запускаются только через Home Assistant', 'bad')
   return (async () => {
     const st = await getStatus()
     if (!st.online || !st.port) throw new TvError('Телевизор не отвечает в сети', 'offline')

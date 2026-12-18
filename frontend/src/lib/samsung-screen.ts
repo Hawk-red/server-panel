@@ -1,6 +1,8 @@
 // Экран SAMSUNG по макету владельца «Пульт TV (Samsung) — макет.html» (18.12.2026): логика без React.
 // Кнопки — те же, что у прежней вкладки (раскладка SAMSUNG простого пульта, id «tv.<кнопка>», команды — привязки ТВ
-// /api/tv/remote, «Настроить пульт»): ничего не потеряно. Три группы: сетка кнопок, плеер, цветные A B C D; крестовина — отдельно.
+// /api/tv/remote, «Команды»), плюс кнопки макета (18.12.2026: HDMI, Голос, Дорожка, Картинка, Звук TV, Игра, Экран выкл, Сон,
+// Справка, Избранное; приложения Netflix и YouTube — установлены на ТВ, Prime Video и браузера нет). Ничего не потеряно:
+// прежние кнопки, которых нет в макете (Контент, Пауза, ⏮/⏭, AD), — в наборе, «+ Добавить». Три группы: сетка кнопок, плеер, цветные A B C D; крестовина — отдельно.
 // Порядок и «Скрытые» — там же, где у прежней вкладки (pad.samsung, общие правила движка lib/pad.ts), название, цвет и
 // значок — /api/button-looks/samsung. Каналов на экране нет (макет): цифры, P±, список каналов, гид, TTX, PRE-CH и
 // громкость ТВ (звук идёт через Marantz) — в наборе, их можно вернуть «+ Добавить».
@@ -25,16 +27,34 @@ export const TV_KEYS: TvKeyDef[] = [
   k('return', 'Назад', G, 'back', 'keys'),
   k('exit', 'Выход', G, 'exit', 'keys'),
   k('menu', 'Меню TV', G, 'gear', 'keys'),
+  k('netflix', 'Netflix', '#dc2626', 'film', 'keys'),
+  k('youtube', 'YouTube', '#ef4444', 'video', 'keys'),
   k('apps', 'Apps', '#9333ea', 'grid', 'keys'),
+  k('voice', 'Голос', '#9333ea', 'mic', 'keys'),
+  k('hdmi1', 'HDMI 1', '#9333ea', 'input', 'keys'),
+  k('hdmi2', 'HDMI 2', '#16a34a', 'input', 'keys'),
+  k('hdmi3', 'HDMI 3', '#f97316', 'input', 'keys'),
   k('info', 'Info', G, 'info', 'keys'),
   k('tools', 'Tools', G, 'tools', 'keys'),
   k('mute', 'Mute TV', '#c026d3', 'mute', 'keys'),
-  k('ad', 'Субтитры', G, 'cc', 'keys'),
+  k('caption', 'Субтитры', G, 'cc', 'keys'),
+  k('mts', 'Дорожка', G, 'lang', 'keys'),
+  k('pmode', 'Картинка', '#0ea5c6', 'pic', 'keys'),
+  k('tv-sound', 'Звук TV', '#0ea5c6', 'spk', 'keys'),
   k('psize', 'Формат', G, 'aspect', 'keys'),
-  k('content', 'Контент', G, 'film', 'keys'),
-  k('pause', 'Пауза', G, 'pause', 'keys'),
-  k('prev', 'Пред.', G, 'prev', 'keys'),
-  k('next', 'След.', G, 'next', 'keys'),
+  k('game', 'Игра', '#22c55e', 'pad', 'keys'),
+  k('screen-off', 'Экран выкл', G, 'moon', 'keys'),
+  k('sleep', 'Сон', G, 'clock', 'keys'),
+  k('help', 'Справка', G, 'book', 'keys'),
+  k('fav', 'Избранное', '#f97316', 'star', 'keys'),
+  // прежние кнопки вкладки, которых нет в макете: в наборе, на экран — через «+ Добавить»
+  k('content', 'Контент', G, 'film', 'keys', { off: true }),
+  k('pause', 'Пауза', G, 'pause', 'keys', { off: true }),
+  k('prev', 'Пред.', G, 'prev', 'keys', { off: true }),
+  k('next', 'След.', G, 'next', 'keys', { off: true }),
+  k('ad', 'AD / SUBT.', G, 'cc', 'keys', { off: true }),
+  k('appletv', 'Apple TV', G, 'tv', 'keys', { off: true }),
+  k('spotify', 'Spotify', '#16a34a', 'music', 'keys', { off: true }),
   k('rew', 'Назад', G, 'rew', 'play'),
   k('play', 'Пуск', '#16a34a', 'play', 'play'),
   k('ff', 'Вперёд', G, 'ff', 'play'),
@@ -100,4 +120,17 @@ export function tvPower(st: Pick<TvStatus, 'online' | 'paired' | 'driver'> | und
   if (!st || error) return null
   if (st.driver === 'ha' && !st.paired) return null
   return st.online ? 'on' : 'off'
+}
+
+/** Квадратные плитки сетки кнопок по месту: сколько колонок и какая сторона, чтобы n плиток влезли в w×h. Перебор колонок
+ *  в порядке cols (первая — основная: при равенстве берётся она), сторона не больше maxSide. null — места нет вовсе */
+export function fitSquares(w: number, h: number, n: number, gap: number, cols: number[], maxSide = Infinity): { cols: number; side: number } | null {
+  if (w <= 0 || h <= 0 || n <= 0) return null
+  let best: { cols: number; side: number } | null = null
+  for (const c of cols) {
+    const rows = Math.ceil(n / c)
+    const side = Math.floor(Math.min((w - gap * (c - 1)) / c, (h - gap * (rows - 1)) / rows, maxSide))
+    if (side > 0 && (!best || side > best.side)) best = { cols: c, side }
+  }
+  return best
 }

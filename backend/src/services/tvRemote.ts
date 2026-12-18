@@ -46,12 +46,30 @@ export const REMOTE_DEFAULTS: Record<string, string | null> = {
   apps: 'KEY_APP_LIST',
   prev: 'KEY_REWIND_',
   next: 'KEY_FF_',
+  // кнопки макета экрана SAMSUNG (18.12.2026)
+  hdmi1: 'KEY_HDMI1',
+  hdmi2: 'KEY_HDMI2',
+  hdmi3: 'KEY_HDMI3',
+  voice: 'KEY_BT_VOICE',
+  caption: 'KEY_CAPTION',
+  mts: 'KEY_MTS',
+  pmode: 'KEY_PMODE',
+  'tv-sound': 'KEY_SRS',
+  game: 'KEY_GAME',
+  'screen-off': 'KEY_ESAVING',
+  sleep: 'KEY_SLEEP',
+  help: 'KEY_E_MANUAL',
+  fav: 'KEY_FAVCH',
+  netflix: 'APP_NETFLIX',
+  youtube: 'APP_YOUTUBE',
+  appletv: 'APP_APPLETV',
+  spotify: 'APP_SPOTIFY',
 }
 export const REMOTE_BUTTONS = Object.keys(REMOTE_DEFAULTS)
 
 export type CommandInfo = { command: string; title: string; group: string; verified: boolean }
 export const commandCatalog = (): CommandInfo[] =>
-  Object.entries(KEYS).map(([command, k]) => ({ command, group: 'Ключи ТВ', title: k.verified ? k.title : `${k.title} — не проверено`, verified: k.verified }))
+  Object.entries(KEYS).map(([command, k]) => ({ command, group: command.startsWith('APP_') ? 'Приложения' : 'Ключи ТВ', title: k.verified ? k.title : `${k.title} — не проверено`, verified: k.verified }))
 
 export function getOverrides(): Record<string, string | null> {
   const raw = getSetting<Record<string, unknown>>(SETTING_KEY, {})

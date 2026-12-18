@@ -5,7 +5,10 @@ import { getSetting } from '../settings.js'
 import { liveTvService, readTvEntities, type TvEntity, type TvServiceApi } from './haClient.js'
 
 // Биты supported_features медиаплеера Home Assistant (MediaPlayerEntityFeature)
-export const FEATURE = { PAUSE: 1, VOLUME_MUTE: 8, PREVIOUS_TRACK: 16, NEXT_TRACK: 32, TURN_ON: 128, TURN_OFF: 256, VOLUME_STEP: 1024, SELECT_SOURCE: 2048, STOP: 4096, PLAY: 16_384 } as const
+/** Приложения ТВ: псевдоключ (белый список ключей в tv.ts) → app id Tizen */
+export const TV_APPS: Record<string, string> = { APP_NETFLIX: '3201907018807', APP_YOUTUBE: '111299001912', APP_APPLETV: '3201807016597', APP_SPOTIFY: '3201606009684' }
+
+export const FEATURE = { PAUSE: 1, VOLUME_MUTE: 8, PREVIOUS_TRACK: 16, NEXT_TRACK: 32, TURN_ON: 128, TURN_OFF: 256, VOLUME_STEP: 1024, SELECT_SOURCE: 2048, STOP: 4096, PLAY: 16_384, PLAY_MEDIA: 512 } as const
 const has = (e: TvEntity, bit: number) => (e.features & bit) === bit
 
 // ---------- поиск сущностей ----------
@@ -72,6 +75,12 @@ export type HaAction = { domain: 'remote' | 'media_player'; service: string; dat
  * Иначе — только то, что медиаплеер правда умеет (supported_features); остальное null: кнопка серая.
  */
 export function planKey(key: string, v: TvHaView): HaAction | null {
+  // приложение — запуск по app id медиаплеером (у remote-сущности такого сервиса нет)
+  const app = TV_APPS[key]
+  if (app !== undefined) {
+    const m = v.media
+    return m && !DEAD.has(m.state) && m.state !== 'off' && has(m, FEATURE.PLAY_MEDIA) ? { domain: 'media_player', service: 'play_media', data: { media_content_type: 'app', media_content_id: app } } : null
+  }
   if (v.remote && !DEAD.has(v.remote.state)) return { domain: 'remote', service: 'send_command', data: { command: [key] } }
   const m = v.media
   if (!m || DEAD.has(m.state)) return null

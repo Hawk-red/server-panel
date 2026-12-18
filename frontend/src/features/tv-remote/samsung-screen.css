@@ -56,11 +56,12 @@
 
 /* ---------- iPad горизонтально ---------- */
 @container tvs (min-width: 1000px) {
-  .tvs-lay { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(320px, 370px); grid-template-rows: auto minmax(0, 1fr) auto;
+  .tvs-lay { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(280px, 300px); grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: 'snd vol' 'keys nav' 'hint hint'; }
   .tvs-app .tvs-snd { grid-area: snd; height: 96px; }
   .tvs-app .tvs-vol { grid-area: vol; }
-  .tvs-keys { grid-area: keys; align-self: start; }
+  .tvs-keys { grid-area: keys; min-height: 0; }
+  .tvs-app.editing .tvs-keys { align-self: start; }
   .tvs-hint { grid-area: hint; }
   .u-grp { padding: 9px; }
   .tvs-nav { grid-area: nav; height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: 'd' 'l' 'r'; }
@@ -77,3 +78,9 @@
 /* «Команды кнопок»: кнопки и крестовина — с пунктиром, нажатие открывает выбор команды */
 .tvs-app.configure .u-tile, .tvs-app.configure .rc-dpad button { outline: 2px dashed rgba(56,189,248,.8); outline-offset: 2px; }
 .tvs-app .u-editbar button.on { background: #38bdf8 !important; color: #04121a !important; }
+
+/* сетка по месту (useTileFit): сторона плитки --ks, колонок --kc; подписи и значки — от стороны плитки */
+.tvs-keys.fit { display: flex; align-items: center; justify-content: center; }
+.tvs-app .tvs-keys.fit .u-tiles { grid-template-columns: repeat(var(--kc), var(--ks)); justify-content: center; }
+.tvs-app .tvs-keys.fit .u-tile { width: var(--ks); font-size: clamp(9px, calc(var(--ks) * .16), 14px); gap: clamp(2px, calc(var(--ks) * .06), 7px); }
+.tvs-app .tvs-keys.fit .u-tile svg { width: clamp(16px, calc(var(--ks) * .3), 30px); height: clamp(16px, calc(var(--ks) * .3), 30px); }

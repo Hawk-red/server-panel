@@ -78,6 +78,13 @@ describe('состояние телевизора', () => {
 })
 
 describe('сопоставление кнопок', () => {
+  it('приложение — запуск по app id медиаплеером (даже когда есть remote); без PLAY_MEDIA или ТВ выключен — серое', () => {
+    const v = view([ent('media_player.marantz', 'Marantz NR1604', 'off', FULL), ent(TV_MEDIA, 'Samsung 7 Series (55)', 'on', 24381), ent(TV_REMOTE, 'Samsung 7 Series (55)')])
+    assert.deepEqual(ha.planKey('APP_NETFLIX', v), { domain: 'media_player', service: 'play_media', data: { media_content_type: 'app', media_content_id: '3201907018807' } })
+    assert.deepEqual(ha.planKey('APP_YOUTUBE', v)?.data, { media_content_type: 'app', media_content_id: '111299001912' })
+    assert.equal(ha.planKey('APP_NETFLIX', view(house())), null) // FULL без PLAY_MEDIA
+    assert.equal(ha.planKey('APP_NETFLIX', view([ent(TV_MEDIA, 'ТВ', 'off', 24381), ent(TV_REMOTE, 'ТВ')])), null)
+  })
   it('есть remote-сущность: любой ключ уходит как remote.send_command', () => {
     const v = view(house())
     for (const k of ['KEY_1', 'KEY_UP', 'KEY_MENU', 'KEY_VOLUP', 'KEY_SOURCE']) {

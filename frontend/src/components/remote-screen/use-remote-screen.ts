@@ -94,3 +94,56 @@ export function useVolume() {
   }
   return { st, isError: q.isError, send, disabled, max, value, mute, toggleMute, duck, dragging: drag !== null, dragHandlers }
 }
+
+/**
+ * Всё в один экран при любом числе кнопок: если содержимое экрана выше окна, сторона плиток (--tcap) уменьшается до
+ * наибольшей, при которой всё помещается (не меньше minPx); не помещается и так — остаётся прокрутка, ничего не обрезается.
+ * В правке (off) не трогает: там прокрутка. deps — от чего зависит высота (число кнопок и т.п.)
+ */
+export function useShrinkToFit(ref: React.RefObject<HTMLElement | null>, off: boolean, deps: unknown[], minPx = 48) {
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let busy = false
+    const run = () => {
+      if (busy) return
+      busy = true
+      el.style.removeProperty('--tcap')
+      const fits = () => el.scrollHeight <= el.clientHeight + 1
+      if (!off && !fits()) {
+        const tile = el.querySelector<HTMLElement>('.u-tile')
+        let hi = tile ? tile.offsetWidth : 0
+        let lo = minPx
+        if (hi > lo) {
+          el.style.setProperty('--tcap', `${lo}px`)
+          if (fits()) {
+            // наибольшая сторона, при которой всё помещается: двоичный поиск по пикселям
+            while (hi - lo > 1) {
+              const m = Math.floor((lo + hi) / 2)
+              el.style.setProperty('--tcap', `${m}px`)
+              if (fits()) lo = m
+              else hi = m
+            }
+            el.style.setProperty('--tcap', `${lo}px`)
+          }
+        }
+      }
+      busy = false
+    }
+    run()
+    let w = el.clientWidth
+    let h = el.clientHeight
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === w && el.clientHeight === h) return
+      w = el.clientWidth
+      h = el.clientHeight
+      run()
+    })
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      el.style.removeProperty('--tcap')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ref, off, ...deps])
+}

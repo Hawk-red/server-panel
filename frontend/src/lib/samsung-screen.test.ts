@@ -7,7 +7,7 @@ import { remoteKeys, SAMSUNG_PAD } from '@/features/simple-remote/remote-pad'
 import { SAMSUNG } from '@/features/simple-remote/layouts'
 import { BUTTON_ICON, BUTTON_ICON_NAMES } from './button-icons'
 import { editorPatch, editorReset } from './button-looks'
-import { TV_DPAD, TV_KEYS, TV_OFF, tvLayout, tvPlace, tvPower, tvWithAdded, tvWithHidden, tvWithShift } from './samsung-screen'
+import { fitSquares, TV_DPAD, TV_KEYS, TV_OFF, tvLayout, tvPlace, tvPower, tvWithAdded, tvWithHidden, tvWithShift } from './samsung-screen'
 
 const uniq = (p: PadSaved) => {
   const all = [...(p.blocks ?? []).flatMap((b) => b.items), ...(p.hidden ?? [])]
@@ -20,10 +20,28 @@ describe('SAMSUNG: набор кнопок', () => {
     const { keys } = remoteKeys(SAMSUNG)
     const ours = new Set(TV_KEYS.map((x) => x.id))
     for (const id of keys.keys()) assert.ok(ours.has(id), `${id} потерялась`)
-    for (const x of TV_KEYS) assert.equal(keys.get(x.id)?.id, x.button, x.id)
+    for (const x of TV_KEYS) if (keys.has(x.id)) assert.equal(keys.get(x.id)?.id, x.button, x.id)
+    // у каждой кнопки экрана есть привязка на сервере (REMOTE_DEFAULTS) — иначе команда не назначена
+    const srv = readFileSync(new URL('../../../backend/src/services/tvRemote.ts', import.meta.url), 'utf8')
+    const block = srv.slice(srv.indexOf('REMOTE_DEFAULTS'), srv.indexOf('export const REMOTE_BUTTONS'))
+    for (const x of TV_KEYS) if (!x.button.startsWith('num-')) assert.ok(new RegExp(`(^|\\s)'?${x.button}'?:`, 'm').test(block), `${x.button}: нет в REMOTE_DEFAULTS`)
     const old = SAMSUNG_PAD.blocks.flatMap((b) => b.keys).filter((id) => id !== 'dpad')
     for (const id of old) assert.ok(ours.has(id), `${id} (прежняя вкладка) потерялась`)
     assert.deepEqual(Object.values(TV_DPAD), ['nav-up', 'nav-down', 'nav-left', 'nav-right', 'enter'])
+  })
+  it('кнопки макета: на экране по умолчанию в его порядке; Prime, браузер и Ambient не добавлены (на ТВ их нет)', () => {
+    const shown = ids(tvLayout(null).groups.keys)
+    assert.deepEqual(shown.slice(0, 13), ['tv.power', 'tv.source', 'tv.home', 'tv.return', 'tv.exit', 'tv.menu', 'tv.netflix', 'tv.youtube', 'tv.apps', 'tv.voice', 'tv.hdmi1', 'tv.hdmi2', 'tv.hdmi3'])
+    assert.equal(shown.length + 1, 27) // + «Добавить»/«Меню»: 6×5 на iPad
+    for (const id of ['tv.prime', 'tv.browser', 'tv.ambient']) assert.ok(!TV_KEYS.some((x) => x.id === id), id)
+    for (const id of ['tv.content', 'tv.pause', 'tv.prev', 'tv.next', 'tv.ad']) assert.ok(TV_OFF.has(id), `${id} — в наборе`)
+  })
+  it('сетка по месту: наибольшая квадратная плитка; основное число колонок при равенстве', () => {
+    assert.deepEqual(fitSquares(780, 660, 27, 7, [6, 5, 7, 4, 8, 3], 170), { cols: 6, side: 124 })
+    const few = fitSquares(780, 660, 12, 7, [6, 5, 7, 4, 8, 3], 170)!
+    assert.ok(few.side > 124 && few.side <= 170 && few.cols < 6, JSON.stringify(few))
+    assert.equal(fitSquares(0, 600, 5, 7, [5]), null)
+    assert.deepEqual(fitSquares(350, 300, 27, 5, [5, 6, 7]), { cols: 6, side: 54 })
   })
   it('по умолчанию: сетка как в макете (питание первым), плеер ⏪ ⏯ ⏩ ⏹, A B C D; каналов и громкости ТВ на экране нет', () => {
     const l = tvLayout(null)
