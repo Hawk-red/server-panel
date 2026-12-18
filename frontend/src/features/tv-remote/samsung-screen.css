@@ -89,3 +89,13 @@
 .tvs-app .tvs-keys.fit .u-tiles { grid-template-columns: repeat(var(--kc), var(--ks)); justify-content: center; }
 .tvs-app .tvs-keys.fit .u-tile { width: var(--ks); font-size: clamp(9px, calc(var(--ks) * .16), 14px); gap: clamp(2px, calc(var(--ks) * .06), 7px); }
 .tvs-app .tvs-keys.fit .u-tile svg { width: clamp(16px, calc(var(--ks) * .3), 30px); height: clamp(16px, calc(var(--ks) * .3), 30px); }
+
+/* UGOOS (тот же экран): приложение на экране — вторая строка табло; смена — плавно (u-fade) */
+.u-lcd .app { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: u-fade .45s ease-out; }
+/* UGOOS на телефоне: табло в две строки (режим сверху; UGOOS ВКЛ/СОН, приложение и дБ — снизу), иначе режим обрезается */
+@container tvs (max-width: 559px) {
+  .rc-app.ugs-app .tvs-snd { height: 84px; }
+  .rc-app.ugs-app .tvs-snd .u-lcd { flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; padding: 5px 12px; }
+  .rc-app.ugs-app .tvs-snd .u-lcd .l1 { flex: none; }
+  .rc-app.ugs-app .tvs-snd .u-lcd .l2 { flex: none; }
+}

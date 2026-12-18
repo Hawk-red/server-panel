@@ -17,13 +17,29 @@ export const REMOTE_DEFAULTS: Record<string, string | null> = {
   menu: 'MENU',
   'vol-up': 'VOL_UP',
   'vol-down': 'VOL_DOWN',
+  // экран по макету (18.12.2026): только то, что бокс поддерживает (keyevent или установленное приложение)
+  recents: 'APP_SWITCH',
+  youtube: 'APP_YOUTUBE',
+  browser: 'APP_CHROME',
+  files: 'APP_FILES',
+  info: 'INFO',
+  screenshot: 'SYSRQ',
+  sleep: 'SLEEP',
+  rew: 'MEDIA_REWIND',
+  playpause: 'MEDIA_PLAY_PAUSE',
+  ff: 'MEDIA_FAST_FORWARD',
+  stop: 'MEDIA_STOP',
+  prev: 'MEDIA_PREVIOUS',
+  next: 'MEDIA_NEXT',
+  subs: 'CAPTIONS',
+  audio: 'MEDIA_AUDIO_TRACK',
   // Кнопки есть на макете оригинального пульта UGOOS, но без очевидной команды: вторая (серая) кнопка питания,
-  // курсор, настройки, микрофон (голосовой ввод — ADB для этого не подходит) и две стрелки под микрофоном —
+  // курсор и две стрелки под микрофоном (настройки и микрофон с 18.12 — KEYCODE_SETTINGS и KEYCODE_SEARCH) —
   // серые «команда не назначена», донастраиваются вручную через «Изменить»
   power2: null,
   cursor: null,
-  settings: null,
-  mic: null,
+  settings: 'SETTINGS',
+  mic: 'SEARCH',
   'arrow-up2': null,
   'arrow-down2': null,
   // 6 цветных кружков (быстрый запуск приложений) — пустые слоты, привязка к source_list появится позже
@@ -37,7 +53,8 @@ export const REMOTE_DEFAULTS: Record<string, string | null> = {
 export const REMOTE_BUTTONS = Object.keys(REMOTE_DEFAULTS)
 
 export type CommandInfo = { command: string; title: string; group: string; verified: boolean }
-export const commandCatalog = (): CommandInfo[] => Object.entries(KEYS).map(([command, k]) => ({ command, group: 'Ключи UGOOS', title: k.title, verified: k.verified }))
+export const commandCatalog = (): CommandInfo[] =>
+  Object.entries(KEYS).map(([command, k]) => ({ command, group: command.startsWith('APP_') ? 'Приложения UGOOS' : 'Ключи UGOOS', title: k.title, verified: k.verified }))
 
 export function getOverrides(): Record<string, string | null> {
   const raw = getSetting<Record<string, unknown>>(SETTING_KEY, {})

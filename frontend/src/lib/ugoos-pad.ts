@@ -6,6 +6,10 @@ export type UgoosStatus = {
   online: boolean
   /** ключи, которые сейчас можно отправить: остальные кнопки серые */
   keys?: string[]
+  /** бодрствует / спит (dumpsys power); null — не знаем */
+  awake?: boolean | null
+  /** приложение на экране (dumpsys activity); null — спит или не отдал */
+  app?: { package: string; title: string } | null
 }
 
 // Повторяются при удержании: громкость и D-pad — та же логика (useHoldButton), что у остальных пультов

@@ -41,7 +41,8 @@ export function killAllChildren(signal: NodeJS.Signals = 'SIGTERM') {
 }
 process.on('exit', () => killAllChildren('SIGKILL'))
 
-type Opts = { timeoutMs?: number; maxBuffer?: number; input?: string }
+/** env — добавочные переменные окружения только для этого вызова (например, HOME для adb) */
+type Opts = { timeoutMs?: number; maxBuffer?: number; input?: string; env?: Record<string, string> }
 type Result = { code: number | string | null; stdout: string; stderr: string; timedOut: boolean; overflow: boolean }
 
 const KILL_GRACE_MS = 3000
@@ -52,7 +53,7 @@ function exec(cmd: string, args: string[], opts: Opts): Promise<Result> {
     const maxBuffer = opts.maxBuffer ?? 8 * 1024 * 1024
     let child: ChildProcess
     try {
-      child = spawn(cmd, args, { detached: true, stdio: [opts.input !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env, LC_ALL: 'C' } })
+      child = spawn(cmd, args, { detached: true, stdio: [opts.input !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env, LC_ALL: 'C', ...opts.env } })
     } catch (e) {
       return resolve({ code: (e as NodeJS.ErrnoException).code ?? null, stdout: '', stderr: (e as Error).message, timedOut: false, overflow: false })
     }

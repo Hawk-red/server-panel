@@ -38,9 +38,20 @@ beforeEach(() => {
 
 describe('белый список ключей UGOOS', () => {
   const WANT = ['POWER', 'HOME', 'BACK', 'MENU', 'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'VOL_UP', 'VOL_DOWN', 'MUTE']
-  it('ровно заданные ключи, все проверены', () => {
-    assert.deepEqual(Object.keys(ugoos.KEYS).sort(), [...WANT].sort())
-    assert.ok(Object.values(ugoos.KEYS).every((k) => k.verified))
+  // 18.12.2026 (экран по макету): стандартные keyevent и установленные приложения — пока не проверены нажатием
+  const NEW = ['SLEEP', 'WAKEUP', 'APP_SWITCH', 'SETTINGS', 'SEARCH', 'INFO', 'SYSRQ', 'MEDIA_REWIND', 'MEDIA_PLAY_PAUSE', 'MEDIA_FAST_FORWARD', 'MEDIA_STOP', 'MEDIA_PREVIOUS', 'MEDIA_NEXT', 'CAPTIONS', 'MEDIA_AUDIO_TRACK', 'APP_YOUTUBE', 'APP_CHROME', 'APP_FILES', 'APP_TOTALCMD', 'APP_VLC']
+  it('ровно заданные ключи; прежние проверены, новые — нет', () => {
+    assert.deepEqual(Object.keys(ugoos.KEYS).sort(), [...WANT, ...NEW].sort())
+    assert.ok(WANT.every((k) => ugoos.KEYS[k].verified))
+    assert.ok(NEW.every((k) => !ugoos.KEYS[k].verified))
+  })
+  it('приложение запускается через monkey по категории LAUNCHER, остальное — keyevent', async () => {
+    const calls = fake(() => 'ok')
+    const r = await ugoos.sendKey('APP_YOUTUBE')
+    assert.deepEqual(calls.at(-1)?.args, ['-s', SERIAL, 'shell', 'monkey', '-p', 'com.google.android.youtube', '-c', 'android.intent.category.LAUNCHER', '1'])
+    assert.match(r.via, /запуск com\.google\.android\.youtube/)
+    await ugoos.sendKey('SYSRQ')
+    assert.deepEqual(calls.at(-1)?.args, ['-s', SERIAL, 'shell', 'input', 'keyevent', 'KEYCODE_SYSRQ'])
   })
   it('чужие ключи отклоняются без обращения к adb', async () => {
     const calls = fake(() => 'device')
@@ -129,8 +140,8 @@ describe('статус', () => {
   })
   it('статус кэшируется, force перечитывает заново', async () => {
     let n = 0
-    ugoos.deps.run = async () => {
-      n++
+    ugoos.deps.run = async (args) => {
+      if (args[1] === SERIAL && args[2] === 'get-state') n++
       return 'device'
     }
     await ugoos.getStatus(true)
@@ -139,9 +150,31 @@ describe('статус', () => {
     await ugoos.getStatus(true)
     assert.equal(n, 2)
   })
-  it('проверка статуса не трогает adb connect (это только для отправки команд)', async () => {
+  it('статус подключается сам (не чаще раза в 30 с): после перезапуска панели табло не ждёт первого нажатия', async () => {
     const calls = fake(() => 'device')
     await ugoos.getStatus(true)
-    assert.ok(!calls.some((c) => c.args[0] === 'connect'))
+    await ugoos.getStatus(true)
+    assert.equal(calls.filter((c) => c.args[0] === 'connect').length, 1)
+  })
+  it('сон / бодрствование и приложение на экране — одним лёгким вызовом', async () => {
+    const out = '  mWakefulness=Awake\n      topResumedActivity=ActivityRecord{e4270f6 u0 com.android.launcher3/.Launcher t513}\n'
+    const calls = fake((args) => (args[2] === 'get-state' ? 'device' : args[0] === 'connect' ? 'connected' : out))
+    const s = await ugoos.getStatus(true)
+    assert.equal(s.awake, true)
+    assert.deepEqual(s.app, { package: 'com.android.launcher3', title: 'Главный экран' })
+    assert.equal(calls.filter((c) => c.args[2] === 'shell').length, 1)
+    assert.deepEqual(ugoos.parseState('mWakefulness=Asleep\n'), { awake: false, app: null })
+    assert.deepEqual(ugoos.parseState('mWakefulness=Dreaming\n topResumedActivity=ActivityRecord{1 u0 org.videolan.vlc/.Main t1}'), { awake: true, app: { package: 'org.videolan.vlc', title: 'VLC' } })
+    assert.equal(ugoos.parseState('topResumedActivity=ActivityRecord{1 u0 com.example.someapp/.M t1}').awake, null)
+    assert.equal(ugoos.appTitle('com.example.someapp'), 'Someapp')
+  })
+  it('бокс не в сети — без вызова dumpsys, сон и приложение неизвестны', async () => {
+    const calls = fake((args) => (args[2] === 'get-state' ? 'offline' : 'connected'))
+    const s = await ugoos.getStatus(true)
+    assert.deepEqual([s.online, s.awake, s.app], [false, null, null])
+    assert.ok(!calls.some((c) => c.args[2] === 'shell'))
+  })
+  it('adb — со своим HOME в каталоге данных панели', () => {
+    assert.equal(ugoos.ADB_HOME, path.join(process.env.DATA_DIR!, 'adb'))
   })
 })

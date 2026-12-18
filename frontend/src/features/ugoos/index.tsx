@@ -1,32 +1,7 @@
-import { cn } from '@/lib/utils'
-import { ugoosStatusLabel } from '@/lib/ugoos-pad'
-import { useReceiverDevice, useTvDevice, useUgoosDevice } from '@/features/simple-remote/devices'
-import { RemotePad, UGOOS_PAD } from '@/features/simple-remote/remote-pad'
-import { useTvStatus } from '@/features/tv-remote/use-tv'
-import { useUgoosStatus } from './use-ugoos'
+import { UgoosScreen } from './ugoos-screen'
 
-/** Вкладка «UGOOS»: статус бокса по ADB и пульт в стиле Apple TV блоками движка раскладки (UGOOS_PAD в remote-pad.tsx).
- *  Громкость и Mute — ресивер Marantz, «Питание телевизора» — путь питания Samsung (поэтому здесь же статус ТВ:
- *  выключенный ТВ включается сценой scene.tv_on) */
+/** Вкладка «UGOOS»: экран-пульт по макету владельца (18.12.2026) — ugoos-screen.tsx. Прежний пульт на движке раскладки
+ *  (UGOOS_PAD в simple-remote/remote-pad.tsx) остаётся в коде, но вкладкой больше не используется */
 export function UgoosTab() {
-  const q = useUgoosStatus()
-  const st = q.data
-  const tvStatus = useTvStatus()
-  const devices = { ugoos: useUgoosDevice(), tv: useTvDevice(tvStatus.data), receiver: useReceiverDevice() }
-  const conn = ugoosStatusLabel(st, q.isError)
-  const status = (
-    <div className='min-w-0 space-y-0.5'>
-      <div className='flex flex-wrap items-center gap-2 text-sm' role='status'>
-        <span>UGOOS SK1</span>
-        <span className='text-muted-foreground' aria-hidden>
-          ·
-        </span>
-        <span className='inline-flex items-center gap-1.5'>
-          <span className={cn('inline-block size-2 rounded-full', conn.cls)} aria-hidden /> {conn.label}
-        </span>
-      </div>
-      {st && !st.online && <p className='text-xs text-muted-foreground'>Бокс не отвечает по ADB: нажатия всё равно отправляются, но могут не дойти.</p>}
-    </div>
-  )
-  return <RemotePad spec={UGOOS_PAD} devices={devices} status={status} />
+  return <UgoosScreen />
 }
