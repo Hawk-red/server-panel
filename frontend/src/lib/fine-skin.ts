@@ -1,12 +1,13 @@
-// Скины блока «Тонкая настройка» MARANTZ (чистая логика без React): «1» — крутилки (как было), «2» — «Микшер»
-// (вертикальные канальные фейдеры), «3» — «Рэк / DJ» (строки с LED-шкалой и −/+). Выбор общий для устройств —
-// настройка receiver.fineSkin (GET/PUT /api/receiver/fine/skin).
+// Стили Center/Bass экрана MARANTZ (чистая логика без React), по макету владельца 18.12.2026: «1» — пилюли (как громкость
+// UNIVERSAL), «2» — DJ (фейдер с рисками, металлическая ручка, LED-шкала), «3» — ручки (аналоговая ручка, тянуть вверх/вниз).
+// До 18.12 номера значили «Крутилки / Микшер / Рэк» — сохранённый номер теперь открывает новый стиль с тем же номером.
+// Выбор общий для устройств — настройка receiver.fineSkin (GET/PUT /api/receiver/fine/skin).
 
 export const FINE_SKINS = ['1', '2', '3'] as const
 export type FineSkin = (typeof FINE_SKINS)[number]
-export const FINE_SKIN_TITLE: Record<FineSkin, string> = { '1': 'Крутилки', '2': 'Микшер', '3': 'Рэк / DJ' }
-/** По умолчанию — «Микшер»: компактнее крутилок и удобнее пальцем (ведение по всей длине фейдера) */
-export const DEFAULT_FINE_SKIN: FineSkin = '2'
+export const FINE_SKIN_TITLE: Record<FineSkin, string> = { '1': 'пилюли', '2': 'DJ', '3': 'ручки' }
+/** По умолчанию — «пилюли» (как в макете) */
+export const DEFAULT_FINE_SKIN: FineSkin = '1'
 export const parseFineSkin = (v: unknown): FineSkin => ((FINE_SKINS as readonly unknown[]).includes(v) ? (v as FineSkin) : DEFAULT_FINE_SKIN)
 
 export type FineRange = { min: number; max: number; step: number }

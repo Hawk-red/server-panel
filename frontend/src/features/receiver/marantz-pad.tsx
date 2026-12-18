@@ -88,7 +88,7 @@ export function marantzDef(inputs: { code: string; name: string }[], fine: FineS
 }
 
 /** Запись параметра звука (белый список сервера): POST /receiver/<key> */
-function useSet() {
+export function useSet() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ key, value }: { key: string; value: string }) => (await api.post<ReceiverFullState>(`/receiver/${key}`, { value })).data,
@@ -231,7 +231,7 @@ const MDAX = [
 ]
 
 /** «Дополнительно» (свёрнуто в отдельное окно): то, чем владелец не пользуется каждый день */
-function Advanced({ st, open, onOpenChange }: { st: State | undefined; open: boolean; onOpenChange: (v: boolean) => void }) {
+export function Advanced({ st, open, onOpenChange }: { st: State | undefined; open: boolean; onOpenChange: (v: boolean) => void }) {
   const set = useSet()
   const on = st?.power === 'ON'
   const direct = isDirect(st?.mode)
@@ -559,31 +559,38 @@ export function MarantzPad() {
         bareBlocks={['nav']}
       />
       <Advanced st={st} open={adv} onOpenChange={setAdv} />
-      <AlertDialog open={askTone} onOpenChange={setAskTone}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Выключить Dynamic EQ и включить тембр?</AlertDialogTitle>
-            <AlertDialogDescription>
-              По мануалу NR1604 (с. 139) при включённом Dynamic EQ регулировка тембра недоступна — ресивер не включает тембр. Dynamic EQ выключится, тембр включится; вернуть можно этими же кнопками.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Отмена</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={async () => {
-                try {
-                  await set.mutateAsync({ key: 'dynEq', value: 'OFF' })
-                  await set.mutateAsync({ key: 'tone', value: 'ON' })
-                } catch {
-                  /* ошибку показал useSet */
-                }
-              }}
-            >
-              Выключить и включить
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ToneAsk open={askTone} onOpenChange={setAskTone} set={set} />
     </div>
+  )
+}
+
+/** «Выключить Dynamic EQ и включить тембр?» — по мануалу NR1604 (с. 139) при Dynamic EQ тембр недоступен */
+export function ToneAsk({ open, onOpenChange, set }: { open: boolean; onOpenChange: (v: boolean) => void; set: ReturnType<typeof useSet> }) {
+  return (
+  <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Выключить Dynamic EQ и включить тембр?</AlertDialogTitle>
+        <AlertDialogDescription>
+          По мануалу NR1604 (с. 139) при включённом Dynamic EQ регулировка тембра недоступна — ресивер не включает тембр. Dynamic EQ выключится, тембр включится; вернуть можно этими же кнопками.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>Отмена</AlertDialogCancel>
+        <AlertDialogAction
+          onClick={async () => {
+            try {
+              await set.mutateAsync({ key: 'dynEq', value: 'OFF' })
+              await set.mutateAsync({ key: 'tone', value: 'ON' })
+            } catch {
+              /* ошибку показал useSet */
+            }
+          }}
+        >
+          Выключить и включить
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
   )
 }

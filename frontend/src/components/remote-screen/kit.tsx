@@ -7,13 +7,25 @@ import type { ReceiverFullState } from '@/lib/receiver-remote'
 import { tileBackground } from '@/lib/button-looks'
 import { useLongPress } from '@/lib/use-long-press'
 import { buzz, useHoldButton } from '@/features/receiver/use-hold'
+import { volumeWhole } from '@/lib/volume-drag'
 import { cls, volFrac, volText } from './kit-lib'
 import type { Vol } from './use-remote-screen'
 import './remote-screen.css'
 
 /** Плитка: что показать и как нажимать. Icon — значок (нет — буква text, как у A B C D); repeat — автоповтор при удержании
  *  (стрелки, громкость): у такой кнопки долгого нажатия нет */
-export type RcTileDef = { id: string; label: string; color: string; Icon: LucideIcon | null; text?: string; disabled?: boolean; repeat?: boolean; title?: string }
+export type RcTileDef = {
+  id: string
+  label: string
+  color: string
+  Icon: LucideIcon | null
+  text?: string
+  disabled?: boolean
+  repeat?: boolean
+  title?: string
+  /** цветная рамка вместо заливки (режимы звука MARANTZ): выбранная — залита цветом со свечением */
+  outline?: boolean
+}
 
 export function RcTile({ t, active, waiting, waitText, onPress, onLong, className }: {
   t: RcTileDef
@@ -31,13 +43,13 @@ export function RcTile({ t, active, waiting, waitText, onPress, onLong, classNam
   return (
     <button
       type='button'
-      className={cls('u-tile', lp.pressed && 'pr', active && 'act', waiting && 'wait', t.disabled && 'dis', !Icon && t.text && 'letter', className)}
+      className={cls('u-tile', lp.pressed && 'pr', active && 'act', waiting && 'wait', t.disabled && 'dis', !Icon && t.text && 'letter', t.outline && 'md', className)}
       data-tile={t.id}
       aria-label={t.label}
       aria-pressed={active || undefined}
       aria-busy={waiting || undefined}
       title={t.title ?? (t.repeat ? t.label : `${t.label} · долгое нажатие — изменить кнопку`)}
-      style={{ background: tileBackground(t.color) }}
+      style={t.outline ? ({ '--c': t.color } as React.CSSProperties) : { background: tileBackground(t.color) }}
       {...(t.repeat && !t.disabled ? hold : lp.handlers)}
     >
       {Icon ? <Icon aria-hidden /> : t.text ? <b aria-hidden>{t.text}</b> : null}
@@ -52,7 +64,11 @@ export type RcTilesEdit = { hidden: RcTileDef[]; onHide: (t: RcTileDef) => void;
 export function RcEditTile({ t, hidden, onToggle }: { t: RcTileDef; hidden: boolean; onToggle: () => void }) {
   const Icon = t.Icon
   return (
-    <div className={cls('u-tile edit', hidden && 'hid', !Icon && t.text && 'letter')} data-tile={t.id} style={{ background: tileBackground(t.color) }}>
+    <div
+      className={cls('u-tile edit', hidden && 'hid', !Icon && t.text && 'letter', t.outline && 'md')}
+      data-tile={t.id}
+      style={t.outline ? ({ '--c': t.color } as React.CSSProperties) : { background: tileBackground(t.color) }}
+    >
       {Icon ? <Icon aria-hidden /> : t.text ? <b aria-hidden>{t.text}</b> : null}
       <span>{t.label}</span>
       <button
@@ -241,5 +257,90 @@ export function RcDpad({ onArrow, onOk, disabled }: { onArrow: (d: DpadDir) => v
         OK
       </button>
     </div>
+  )
+}
+
+/**
+ * Громкость Marantz колонной (iPad): «Marantz», число сверху, полоса-пилюля во всю высоту, приглушить / без звука в нижних
+ * углах. onPower — кнопка STANDBY справа от числа (UNIVERSAL; на MARANTZ и SAMSUNG питание — в своих плитках)
+ */
+export function VolColumn({ v, power, onPower, waiting, className }: { v: Vol; power?: string | null; onPower?: () => void; waiting?: boolean; className?: string }) {
+  const f = volFrac(v)
+  const standby = power !== 'ON'
+  return (
+    <div className={cls('u-vol', className)} data-vol='column'>
+      <div className='vtop'>
+        <div className='t'>Marantz</div>
+        <div className='vnum'>
+          <b data-vol-number>{v.disabled ? '—' : v.mute ? 'MUTE' : volumeWhole(v.value)}</b>
+          <small>громкость</small>
+        </div>
+        {onPower ? (
+          <button
+            type='button'
+            className={cls('stby', standby && 'act', waiting && 'wait')}
+            aria-pressed={standby}
+            aria-busy={waiting || undefined}
+            disabled={v.isError || power === null}
+            title={standby ? 'Ресивер в дежурном режиме — включить' : 'Перевести ресивер в STANDBY'}
+            onClick={onPower}
+          >
+            {waiting ? 'ЖДУ…' : 'STANDBY'}
+          </button>
+        ) : (
+          <span />
+        )}
+      </div>
+      <div className='vmid'>
+        <div
+          className={cls('pill', v.dragging && 'drag', v.disabled && 'dis')}
+          role='slider'
+          tabIndex={v.disabled ? -1 : 0}
+          aria-label='Громкость Marantz'
+          aria-orientation='vertical'
+          aria-valuemin={0}
+          aria-valuemax={v.max}
+          aria-valuenow={v.value ?? 0}
+          aria-disabled={v.disabled}
+          {...v.dragHandlers('y')}
+        >
+          <div className='fill' style={{ height: `${f * 100}%` }} />
+          <div className='knob' style={{ bottom: `calc(${f * 100}% - 3px)` }} />
+        </div>
+        <DuckBtn v={v} className='vc l' />
+        <MuteBtn v={v} className='vc r' />
+      </div>
+    </div>
+  )
+}
+
+/** Выключатель (UNIVERSAL «Выключатели», питание ресивера на MARANTZ): включён — зелёный, выключен — красный, «ЖДУ…» до подтверждения */
+export function RcSwitch({ state, waiting, label, Icon, onText = 'ВКЛ', offText = 'ВЫКЛ', disabled, title, onClick, className, ...rest }: {
+  state: 'on' | 'off' | null
+  waiting: boolean
+  label: string
+  Icon: LucideIcon
+  onText?: string
+  offText?: string
+  disabled?: boolean
+  title?: string
+  onClick: () => void
+  className?: string
+} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'title' | 'disabled' | 'className'>) {
+  return (
+    <button
+      type='button'
+      className={cls('u-sw', state === 'on' ? 'on' : state === 'off' ? 'off' : 'unk', waiting && 'wait', className)}
+      aria-pressed={state === null ? undefined : state === 'on'}
+      aria-busy={waiting || undefined}
+      disabled={disabled}
+      title={title}
+      onClick={onClick}
+      {...rest}
+    >
+      <Icon aria-hidden />
+      <span className='nm'>{label}</span>
+      <span className='st'>{waiting ? 'ЖДУ…' : state === 'on' ? onText : state === 'off' ? offText : '—'}</span>
+    </button>
   )
 }

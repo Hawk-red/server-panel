@@ -7,10 +7,10 @@ const DB = { min: -12, max: 12, step: 0.5 }
 const MS = { min: 0, max: 200, step: 10 }
 
 describe('скины тонкой настройки', () => {
-  it('сохранённое: 1/2/3, остальное — по умолчанию («Микшер»)', () => {
+  it('сохранённое: 1/2/3, остальное — по умолчанию «1 · пилюли»', () => {
     assert.equal(parseFineSkin('3'), '3')
     assert.equal(parseFineSkin('4'), DEFAULT_FINE_SKIN)
-    assert.equal(parseFineSkin(null), '2')
+    assert.equal(parseFineSkin(null), '1')
   })
   it('место на шкале → значение с шагом шкалы, с обрезкой', () => {
     assert.equal(valueAtFrac(0.5, DB), 0)

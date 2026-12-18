@@ -1,0 +1,224 @@
+/* Экран «MARANTZ» — по макету владельца «Пульт MARANTZ — макет.html» (18.12.2026) с его правками. Общее (плитки, табло,
+   громкость, выключатель, правка) — components/remote-screen/remote-screen.css (.rc-app); здесь — раскладка под .mz-app.
+   Размеры по месту ставит useMzFit: телефон — --h (высота плиток), --nh (навигация, на треть ниже); iPad — --s (квадрат),
+   --n (кнопка навигации, вдвое меньше макета). Навигация, звук и задержка есть в двух местах (телефон / iPad) —
+   видно одно. */
+.mz-app { container-name: mz; --h: 46px; --nh: 31px; --s: 84px; --n: 50px; --cb-teal: #2dd4bf; }
+.mz-lay { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 7px; }
+.mz-left, .mz-mid { display: contents; }
+.mz-app .u-grp { padding: 7px; }
+.g-in { background: linear-gradient(160deg, rgba(74,155,255,.13), rgba(74,155,255,.03)); border-color: rgba(74,155,255,.22); }
+.g-cb { background: linear-gradient(160deg, rgba(45,212,191,.11), rgba(45,212,191,.02)); border-color: rgba(45,212,191,.2); }
+.g-set { background: linear-gradient(160deg, rgba(255,196,61,.10), rgba(255,196,61,.02)); border-color: rgba(255,196,61,.2); }
+.mz-mid, .mz-navw, .mz-setw, .mz-del, .mz-vol { display: none; }
+
+/* табло: вторая строка — Саб · Диалоги, задержка, дБ */
+.mz-app .mz-snd { flex: none; display: flex; height: 84px; }
+/* табло MARANTZ всегда в две строки: режим сверху, Саб · Диалоги · задержка · дБ — снизу (общее правило сжимает в одну) */
+.rc-app.mz-app .mz-snd .u-lcd { flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; padding: 5px 12px; }
+.rc-app.mz-app .mz-snd .u-lcd .l1 { flex: none; }
+.rc-app.mz-app .mz-snd .u-lcd .l2 { flex: none; font-size: 11px; }
+.mz-app .u-lcd .l2 { justify-content: space-between; gap: 8px; white-space: nowrap; }
+.mz-app .u-lcd .l2 > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* входы и режимы: 4 в ряд; телефон — высота --h, iPad — квадрат --s */
+.mz-app .mz-inp, .mz-app .mz-mod { flex: none; }
+.mz-app .mz-inp .u-tiles, .mz-app .mz-mod .u-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mz-app .mz-inp .u-tile, .mz-app .mz-mod .u-tile, .mz-app .mz-pw { width: 100%; height: var(--h); aspect-ratio: auto; border-radius: 14px; font-size: 10.5px; gap: 3px; padding: 3px; min-height: 0; }
+.mz-app .mz-inp .u-tile svg { width: 18px; height: 18px; }
+.mz-app .mz-inp .u-tile span { font-size: 10px; letter-spacing: -.2px; }
+.mz-app .mz-mod .u-tile { font-size: 11.5px; }
+.mz-app .mz-pw { padding: 3px; gap: 2px; }
+.mz-app .mz-pw svg { width: 16px; height: 16px; }
+.mz-app .mz-pw .nm { display: none; }
+.mz-app .mz-pw .st { font-size: 9.5px; padding: 1px 6px; }
+
+/* навигация 3×3 (+ на телефоне столбик Выборов справа) */
+.mz-navg { flex: none; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 6px; }
+.mz-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mz-nav .k { height: var(--nh); border-radius: 12px; background: #0d1628; border: 1.5px solid var(--line); display: grid; place-items: center; color: #9bb4ff;
+  transition: background .12s, transform .08s; touch-action: manipulation; }
+.mz-nav .k svg { width: 20px; height: 20px; }
+.mz-nav .k:active { background: rgba(74,155,255,.22); color: #fff; transform: scale(.95); }
+.mz-nav .k.ar { background: #101b33; color: #cfe0ff; }
+.mz-nav .k.cn { color: var(--mut); }
+.mz-nav .k.ok { background: linear-gradient(160deg, #3b5bfd, #2741c4); border-color: #4a6bff; color: #fff; font-weight: 900; font-size: 14px; letter-spacing: 1px; box-shadow: 0 0 14px rgba(59,91,253,.45); }
+.mz-nav .k:disabled { opacity: .45; }
+
+/* быстрые выборы */
+.mz-quick { display: grid; gap: 6px; min-width: 0; }
+.mz-quick.side { grid-template-rows: repeat(3, var(--nh)); }
+.fv { border-radius: 12px; background: #0d1628; border: 1.5px solid color-mix(in srgb, var(--c) 30%, transparent); display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 3px 6px; min-width: 0; color: var(--txt); transition: transform .08s, box-shadow .2s, border-color .2s; touch-action: manipulation; }
+.fv:active, .fv.pr { transform: scale(.96); }
+.fv:disabled { opacity: .45; }
+.fv .st { width: 22px; height: 22px; flex: none; border-radius: 50%; background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--c) 60%, #fff), var(--c)); color: #3a2500;
+  font-weight: 900; display: grid; place-items: center; font-size: 12px; box-shadow: 0 0 8px color-mix(in srgb, var(--c) 45%, transparent); }
+.fv .st svg { width: 13px; height: 13px; }
+.fv b { font-size: 10.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fv.act { border-color: var(--c); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 35%, transparent); }
+.fv.wait { animation: u-wait 1s ease-in-out infinite; }
+.mz-quick.side .fv { flex-direction: row; gap: 4px; padding: 2px 4px; }
+.mz-quick.side .fv .st { width: 18px; height: 18px; font-size: 10px; }
+.mz-quick.side .fv b { font-size: 9.5px; }
+.mz-quick .u-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* звук: Dynamic EQ · Дополнительно · Тембр (· Меню на телефоне) */
+.mz-setg { flex: none; }
+.mz-sets { display: grid; grid-template-columns: repeat(var(--sets, 3), minmax(0, 1fr)); gap: 6px; }
+.mz-sets:has(.menu) { --sets: 4; }
+.tn { height: 38px; border-radius: 12px; background: #0d1628; border: 1.5px solid var(--line); color: var(--mut); display: flex; align-items: center; justify-content: center; gap: 4px;
+  font-size: 10px; font-weight: 800; min-width: 0; padding: 0 3px; touch-action: manipulation; transition: background .2s, box-shadow .2s; }
+.tn svg { width: 13px; height: 13px; flex: none; }
+.tn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tn .full, .tn small { display: none; }
+.tn small { font-size: 10px; font-weight: 700; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tn.on { background: linear-gradient(160deg, #14b8a6, #0e7f74); border-color: #2dd4bf; color: #fff; box-shadow: 0 0 12px rgba(45,212,191,.4); }
+.tn.off2 { opacity: .45; }
+.tn:disabled { opacity: .45; }
+.tn.menu { color: #cfe0ff; }
+
+/* громкость: телефон — строка в самом низу */
+.mz-vrow { flex: none; display: flex; align-items: center; }
+.mz-vrow .u-vrow { margin: 0; flex: 1; min-width: 0; }
+
+/* ---------- Center / Bass ---------- */
+.mz-cb { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.cbh { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; gap: 6px; flex: none; }
+.cbh .t { font-size: 10px; font-weight: 800; color: #5eead4; letter-spacing: .5px; white-space: nowrap; }
+.seg { display: flex; background: #0d1628; border: 1px solid var(--line); border-radius: 10px; padding: 2px; gap: 2px; }
+.seg button { text-align: center; padding: 3px 8px; border-radius: 8px; font-size: 10.5px; font-weight: 800; color: var(--mut); white-space: nowrap; touch-action: manipulation; }
+.seg button.on { background: var(--cb-teal); color: #04121a; }
+.ctls { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mz-del-phone { display: contents; }
+
+.cb-ctl { display: flex; min-width: 0; min-height: 0; gap: 3px; }
+.cb-ctl.v { flex-direction: column; align-items: center; }
+.cb-ctl.h { flex-direction: row; align-items: center; gap: 10px; height: 100%; flex: 1; width: 100%; padding: 0 6px; }
+.cb-ctl.dis .w { opacity: .5; cursor: default; }
+.cb-ctl .nm { font-size: 10px; font-weight: 800; color: var(--mut); white-space: nowrap; display: flex; gap: 5px; align-items: baseline; flex: none; border-radius: 8px; padding: 1px 4px; }
+.cb-ctl .nm b { color: #fff; font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.cb-ctl .nm.live b { color: var(--cb-teal); }
+.cb-ctl .nm small { font-size: 9px; color: var(--mut2); }
+.cb-ctl .nm .spin { width: 10px; height: 10px; animation: spin 1s linear infinite; }
+.cb-ctl.h .nm { flex-direction: column; align-items: flex-start; gap: 0; width: 84px; }
+.cb-ctl.h .nm b { font-size: 18px; }
+.cb-ctl .w { flex: 1; min-height: 0; min-width: 0; width: 100%; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: pointer; position: relative; outline: none; }
+.cb-ctl .w:focus-visible { box-shadow: 0 0 0 2px var(--cb-teal); border-radius: 12px; }
+.cb-ctl.h .w { height: 100%; }
+
+/* стиль 1 — пилюли */
+.p1 { height: 100%; width: min(58px, 78%); border-radius: 18px; background: #0a1222; border: 1px solid #24345a; position: relative; overflow: hidden; box-shadow: inset 0 3px 10px rgba(0,0,0,.6); }
+.p1 .fill { position: absolute; left: 0; right: 0; background: linear-gradient(0deg, #0e7f74, #2dd4bf); box-shadow: 0 0 12px rgba(45,212,191,.45); }
+.p1 .zero { position: absolute; left: 8px; right: 8px; height: 2px; margin-bottom: -1px; background: rgba(255,255,255,.22); }
+.p1 .knob { position: absolute; left: 8px; right: 8px; height: 5px; border-radius: 3px; background: #fff; box-shadow: 0 0 8px #fff; }
+.p1.h { height: min(44px, 100%); width: 100%; }
+.p1.h .fill { top: 0; bottom: 0; left: 0; background: linear-gradient(90deg, #4c2fb0, #a78bfa); box-shadow: 0 0 12px rgba(167,139,250,.45); }
+.p1.h .knob { top: 8px; bottom: 8px; left: 0; right: auto; width: 5px; height: auto; }
+.p1.h .zero { top: 8px; bottom: 8px; width: 2px; height: auto; left: auto; right: auto; }
+.k-delay .p1:not(.h) .fill { background: linear-gradient(0deg, #4c2fb0, #a78bfa); box-shadow: 0 0 12px rgba(167,139,250,.45); }
+
+/* стиль 2 — DJ: прорезь с рисками, металлическая ручка, LED-шкала */
+.p2 { height: 100%; display: flex; gap: 7px; align-items: stretch; }
+.p2 .trk { width: 34px; position: relative; background: repeating-linear-gradient(0deg, transparent 0 9px, rgba(255,255,255,.12) 9px 10px); border-radius: 4px; }
+.p2 .slot { position: absolute; left: 50%; top: 2px; bottom: 2px; width: 4px; margin-left: -2px; background: #020409; border-radius: 2px; box-shadow: inset 0 0 3px #000; }
+.p2 .cap { position: absolute; left: 3px; right: 3px; height: 16px; border-radius: 3px; background: linear-gradient(180deg, #e9edf3, #9aa3b2 45%, #5b6474 55%, #c9ced8); box-shadow: 0 3px 6px rgba(0,0,0,.6); }
+.p2 .cap::after { content: ""; position: absolute; left: 4px; right: 4px; top: 7px; height: 2px; background: #ff3b6b; box-shadow: 0 0 6px #ff3b6b; }
+.p2 .led { width: 8px; display: flex; flex-direction: column-reverse; gap: 2px; }
+.p2 .led i { flex: 1; border-radius: 1.5px; background: #14202f; transition: background .1s; }
+.p2 .led i.on.low { background: #3dff8b; box-shadow: 0 0 5px #3dff8b; }
+.p2 .led i.on.mid { background: #ffd23f; box-shadow: 0 0 5px #ffd23f; }
+.p2 .led i.on.hot { background: #ff3b5c; box-shadow: 0 0 5px #ff3b5c; }
+.p2.h { height: min(48px, 100%); width: 100%; flex-direction: column; gap: 5px; }
+.p2.h .trk { width: 100%; height: 30px; flex: none; background: repeating-linear-gradient(90deg, transparent 0 9px, rgba(255,255,255,.12) 9px 10px); }
+.p2.h .slot { left: 2px; right: 2px; top: 50%; bottom: auto; width: auto; height: 4px; margin: -2px 0 0; }
+.p2.h .cap { top: 3px; bottom: 3px; left: 0; right: auto; width: 16px; height: auto; background: linear-gradient(90deg, #e9edf3, #9aa3b2 45%, #5b6474 55%, #c9ced8); }
+.p2.h .cap::after { top: 4px; bottom: 4px; left: 7px; right: auto; width: 2px; height: auto; }
+.p2.h .led { width: 100%; height: 8px; flex-direction: row; }
+
+/* стиль 3 — аналоговая ручка: тянуть вверх/вниз */
+.p3 { height: 100%; aspect-ratio: 1; max-width: 100%; position: relative; }
+.p3 svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.p3 .body { fill: url(#mz-knob); stroke: #2a2f38; stroke-width: 1; }
+.p3 .tick { stroke: #5a6170; stroke-width: 1.4; }
+.p3 .arc { fill: none; stroke: #ffb547; stroke-width: 3.5; stroke-linecap: round; filter: drop-shadow(0 0 3px rgba(255,181,71,.7)); }
+.p3 .ptr { stroke: #ffb547; stroke-width: 3; stroke-linecap: round; }
+.cb-ctl.h .p3 { height: 100%; max-height: 64px; }
+
+/* ===================== iPad вертикально (560–999): колонка слева, громкость колонной справа ===================== */
+@container mz (min-width: 560px) {
+  .mz-lay { display: grid; gap: 10px; grid-template-columns: auto minmax(0, 1fr) clamp(240px, 30cqw, 290px);
+    grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: 'snd snd vol' 'inp inp vol' 'mod mod vol' 'nav set vol' 'cb cb vol' 'del del vol'; }
+  .mz-app .u-grp { padding: 9px; }
+  .mz-snd { grid-area: snd; }
+  .mz-app .mz-vol { grid-area: vol; display: flex; flex: none; }
+  .mz-vrow, .mz-setg, .mz-quick.side, .mz-del-phone { display: none !important; }
+  .mz-left, .mz-mid { display: contents; }
+  .mz-inp { grid-area: inp; } .mz-mod { grid-area: mod; }
+  .mz-navg { display: none; }
+  .mz-app .mz-navw { display: flex; grid-area: nav; align-items: center; justify-content: center; }
+  .mz-app .mz-setw { display: flex; flex-direction: column; gap: 6px; grid-area: set; min-width: 0; }
+  .mz-cb { grid-area: cb; }
+  .mz-app .mz-del { display: flex; grid-area: del; height: 72px; }
+  .mz-app .mz-inp .u-tiles, .mz-app .mz-mod .u-tiles { grid-template-columns: repeat(4, var(--s)); justify-content: center; gap: 7px; }
+  .mz-app .mz-inp .u-tile, .mz-app .mz-mod .u-tile, .mz-app .mz-pw { width: var(--s); height: var(--s); font-size: 12px; gap: 5px; }
+  .mz-app .mz-inp .u-tile svg { width: 22px; height: 22px; }
+  .mz-app .mz-inp .u-tile span { font-size: inherit; letter-spacing: normal; }
+  .mz-app .mz-mod .u-tile { font-size: 13.5px; }
+  .mz-app .mz-pw .nm { display: block; }
+  .mz-app .mz-pw svg { width: 20px; height: 20px; }
+  .mz-app .mz-pw .st { font-size: 10.5px; padding: 2px 8px; }
+  .mz-nav { grid-template-columns: repeat(3, var(--n)); }
+  .mz-nav .k { height: var(--n); width: var(--n); }
+  .mz-nav .k svg { width: 22px; height: 22px; }
+  .mz-nav .k.ok { font-size: 15px; }
+  .mz-setw .mz-sets { flex: 1; grid-auto-rows: minmax(0, 1fr); }
+  .mz-setw .mz-quick.row { flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mz-setw .tn { height: auto; min-height: 38px; font-size: 11px; gap: 6px; }
+  .mz-setw .tn svg { width: 16px; height: 16px; }
+  .mz-setw .fv { flex-direction: column; gap: 3px; min-height: 38px; }
+  .ctls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .cbh .t { font-size: 12px; }
+  .seg button { font-size: 12px; padding: 4px 10px; }
+  .cb-ctl.v .nm { font-size: 12px; } .cb-ctl.v .nm b { font-size: 20px; } .cb-ctl.v .nm small { font-size: 10px; }
+  .cb-ctl.v .p1 { width: min(92px, 60%); border-radius: 26px; }
+  .cb-ctl.v .p1 .knob { height: 6px; left: 12px; right: 12px; }
+  .cb-ctl.v .p2 .trk { width: 48px; }
+  .cb-ctl.v .p2 .cap { height: 20px; }
+  .cb-ctl.v .p2 .led { width: 11px; }
+  .mz-app .mz-snd { height: 100px; }
+  .mz-app .u-lcd .mode { font-size: 24px; }
+  .mz-setw .tn { flex-direction: column; gap: 2px; }
+}
+
+/* ===================== iPad горизонтально (≥ 1000) ===================== */
+@container mz (min-width: 1000px) {
+  .mz-lay { grid-template-columns: calc(4 * var(--s) + 3 * 7px + 18px) minmax(300px, 1fr) clamp(250px, 24cqw, 290px); grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'snd snd vol' 'left mid vol'; }
+  .mz-left { grid-area: left; display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; }
+  .mz-mid { grid-area: mid; display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; }
+  .mz-app .mz-navw { flex: none; }
+  .mz-app .mz-snd { height: 92px; }
+  .mz-app .mz-setw { flex: 1 1 0; min-height: 0; gap: 8px; }
+  .mz-app .mz-del { flex: none; height: 112px; }
+  .mz-setw .mz-sets, .mz-setw .mz-quick.row { gap: 8px; }
+  .mz-setw .tn { gap: 6px; font-size: 14px; border-radius: 16px; }
+  .mz-setw .tn svg { width: 28px; height: 28px; }
+  .mz-setw .tn .full, .mz-setw .tn small { display: block; }
+  .mz-setw .tn .short { display: none; }
+  .mz-setw .tn small { font-size: 11px; }
+  .mz-setw .fv { gap: 8px; border-radius: 16px; }
+  .mz-setw .fv .st { width: 36px; height: 36px; font-size: 17px; }
+  .mz-setw .fv b { font-size: 13px; }
+  .cb-ctl.h .p3 { max-height: 92px; }
+  .cb-ctl.h .p2 { height: min(60px, 100%); }
+  .cb-ctl.h .p2 .trk { height: 38px; }
+  .mz-cb { flex: 1 1 0; }
+}
+
+/* правка: ничего не подгоняется, экран прокручивается */
+.mz-app.editing .mz-lay { height: auto; min-height: 100%; }
+.mz-app.editing .mz-cb { flex: none; height: 240px; }
+@container mz (min-width: 560px) { .mz-app.editing .mz-lay { grid-template-rows: none; } }
+@container mz (min-width: 1000px) { .mz-app.editing .mz-lay { grid-template-rows: auto auto; } }

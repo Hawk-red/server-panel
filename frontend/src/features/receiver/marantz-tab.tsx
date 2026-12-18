@@ -1,8 +1,7 @@
-import { MarantzPad } from './marantz-pad'
+import { MarantzScreen } from './marantz-screen'
 
-/** Вкладка «Marantz»: блоки управления ресивером на движке раскладки «Пульта» (marantz-pad.tsx) — владелец сам переставляет
- *  блоки и кнопки («Изменить раскладку» в группе «Пульт» меню). Ссылки на веб-настройки — в «Дополнительно» блока «Звук».
- *  Регулятор громкости — вкладка «Volume» */
+/** Вкладка «Marantz»: экран-пульт по макету владельца (18.12.2026) — marantz-screen.tsx. Прежний пульт на движке раскладки
+ *  (marantz-pad.tsx) остаётся источником описания раскладки (marantzDef), «Дополнительно», тембра и быстрых выборов */
 export function MarantzTab() {
-  return <MarantzPad />
+  return <MarantzScreen />
 }

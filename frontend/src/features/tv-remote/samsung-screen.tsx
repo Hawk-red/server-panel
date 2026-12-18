@@ -19,7 +19,7 @@ import { useFitHeight } from '@/lib/use-fit-height'
 import { ButtonLookEditor, type LookTarget } from '@/components/button-look-editor'
 import { useLayoutEdit } from '@/components/layout/layout-edit'
 import { usePad } from '@/components/pad/pad-page'
-import { AddTile, MenuTile, RcDpad, RcTiles, SoundLcd, VolRow, type DpadDir, type RcTileDef, type RcTilesEdit } from '@/components/remote-screen/kit'
+import { AddTile, MenuTile, RcDpad, RcTiles, SoundLcd, VolColumn, VolRow, type DpadDir, type RcTileDef, type RcTilesEdit } from '@/components/remote-screen/kit'
 import { cls } from '@/components/remote-screen/kit-lib'
 import { useHidden, useScreenFlag, useVolume } from '@/components/remote-screen/use-remote-screen'
 import { useSidebar } from '@/components/ui/sidebar'
@@ -62,8 +62,10 @@ function useTileFit(ref: React.RefObject<HTMLDivElement | null>, n: number, off:
       else {
         const lay = app.querySelector<HTMLElement>('.tvs-lay')!
         const g = parseFloat(getComputedStyle(lay).rowGap) || 8
-        const other = ['.tvs-snd', '.tvs-vol', '.tvs-hint'].reduce((sum, sel) => sum + (app.querySelector<HTMLElement>(sel)?.offsetHeight ?? 0), 0)
-        box = { w: keys.offsetWidth - padX, h: lay.clientHeight - other - g * 4 - (mid ? NAV_MIN.mid : NAV_MIN.phone) - padY }
+        // колонка экрана: табло, кнопки, крестовина, подсказка, громкость строкой (на iPad громкость — колонной справа)
+        const shown = ['.tvs-snd', '.tvs-keys', '.tvs-nav', '.tvs-hint', '.tvs-vol'].map((sel) => app.querySelector<HTMLElement>(sel)).filter((el): el is HTMLElement => !!el && el.offsetHeight > 0)
+        const other = shown.filter((el) => !el.matches('.tvs-keys, .tvs-nav')).reduce((sum, el) => sum + el.offsetHeight, 0)
+        box = { w: keys.offsetWidth - padX, h: lay.clientHeight - other - g * (shown.length - 1) - (mid ? NAV_MIN.mid : NAV_MIN.phone) - padY }
       }
       const fit = fitSquares(box.w, box.h, n, gap, wide ? [6, 5, 7, 4, 8, 3] : mid ? [6, 7, 8] : [5, 6, 7], wide ? 170 : 150)
       if (!fit) return clear()
@@ -202,9 +204,6 @@ export function SamsungScreen() {
             }
           />
         </div>
-        <div className='u-grp g-mz tvs-vol'>
-          <VolRow v={v} />
-        </div>
         <div className='u-grp g-tv tvs-keys' data-group='keys'>
           {grid('keys', editing ? undefined : tail)}
         </div>
@@ -220,6 +219,10 @@ export function SamsungScreen() {
           </div>
         </div>
         <div className='u-hint tvs-hint'>долгое нажатие на кнопку — название, цвет, значок и место</div>
+        <div className='u-grp g-mz tvs-vol'>
+          <VolRow v={v} />
+        </div>
+        <VolColumn v={v} className='tvs-volc' />
       </div>
       {editing && (
         <div className='u-editbar'>

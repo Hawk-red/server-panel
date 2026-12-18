@@ -63,10 +63,10 @@ export function FineSkinSwitch({ skin, onSkin }: { skin: FineSkin; onSkin: (s: F
 // ---------- черновик значения: жест → экран сразу, ресивер — одной командой ----------
 const HOLD_FIRST_MS = 380 // удержание −/+: первый повтор
 const HOLD_EVERY_MS = 110 // дальше — часто (диапазон дБ из 48 шагов проходится за ~5 с)
-const TAP_WAIT_MS = 280 // окно двойного тапа
+export const TAP_WAIT_MS = 280 // окно двойного тапа
 const KEEP_DRAFT_MS = 4000 // если ресивер так и не ответил тем же числом — вернуться к его значению
 
-function useDraft(value: number | null, onCommit: (v: number) => void) {
+export function useDraft(value: number | null, onCommit: (v: number) => void) {
   const [draft, setDraft] = useState<number | null>(null)
   const sent = useRef<{ v: number; at: number } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -134,11 +134,11 @@ export type FineLevelProps = {
 }
 
 /** Число без единиц для табло/крупной цифры: «+4,5», «−3», «120» */
-const bare = (v: number | null, unit: 'дБ' | 'мс') => formatLevel(v, unit).replace(` ${unit}`, '')
+export const bare = (v: number | null, unit: 'дБ' | 'мс') => formatLevel(v, unit).replace(` ${unit}`, '')
 
 // ---------- жест по шкале: абсолютный (фейдер: точка касания = значение) или относительный (LED: свайп) ----------
 type Axis = 'x' | 'y'
-function useTrackGesture(opts: {
+export function useTrackGesture(opts: {
   axis: Axis
   relative: boolean
   on: boolean
@@ -221,7 +221,7 @@ function useTrackGesture(opts: {
 }
 
 /** Клавиатура на шкале: стрелки — шаг, отправка через COMMIT_MS после последнего нажатия */
-function useKeys(on: boolean, shown: number | null, range: FineRange, commit: (v: number, delay?: number) => void) {
+export function useKeys(on: boolean, shown: number | null, range: FineRange, commit: (v: number, delay?: number) => void) {
   return (e: React.KeyboardEvent) => {
     if (!on || shown === null) return
     const dir = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -1 : 0

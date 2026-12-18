@@ -14,9 +14,10 @@
 .u-lcd .tvst i { width: 7px; height: 7px; border-radius: 50%; background: #ffb547; box-shadow: 0 0 6px #ffb547; }
 .u-lcd .tvst.off i { background: transparent; border: 1px solid #ffb547; box-shadow: none; }
 
-/* строка громкости Marantz */
+/* громкость Marantz: телефон — строкой в самом низу, iPad — колонной справа во всю высоту (VolColumn, как UNIVERSAL) */
 .tvs-app .tvs-vol { flex: none; display: flex; align-items: center; }
 .tvs-app .tvs-vol .u-vrow { margin: 0; flex: 1; min-width: 0; }
+.tvs-app .tvs-volc { display: none; }
 
 /* сетка кнопок */
 .tvs-app .u-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
@@ -41,6 +42,11 @@
 
 /* ---------- средняя ширина (iPad вертикально): 6 в ряд ---------- */
 @container tvs (min-width: 560px) {
+  .tvs-lay { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) clamp(240px, 30cqw, 290px); grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: 'snd volc' 'keys volc' 'nav volc' 'hint volc'; }
+  .tvs-app .tvs-snd { grid-area: snd; } .tvs-keys { grid-area: keys; } .tvs-nav { grid-area: nav; } .tvs-hint { grid-area: hint; }
+  .tvs-app .tvs-vol { display: none; }
+  .tvs-app .tvs-volc { display: flex; grid-area: volc; }
   .tvs-app .tvs-snd { height: 100px; }
   .tvs-app .u-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
   .tvs-app .u-tile { font-size: 12px; gap: 6px; border-radius: 16px; }
@@ -56,10 +62,9 @@
 
 /* ---------- iPad горизонтально ---------- */
 @container tvs (min-width: 1000px) {
-  .tvs-lay { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(280px, 300px); grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'snd vol' 'keys nav' 'hint hint'; }
+  .tvs-lay { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(260px, 290px) clamp(240px, 23cqw, 280px); grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'snd snd volc' 'keys nav volc' 'hint hint volc'; }
   .tvs-app .tvs-snd { grid-area: snd; height: 96px; }
-  .tvs-app .tvs-vol { grid-area: vol; }
   .tvs-keys { grid-area: keys; min-height: 0; }
   .tvs-app.editing .tvs-keys { align-self: start; }
   .tvs-hint { grid-area: hint; }

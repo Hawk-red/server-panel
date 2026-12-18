@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReceiverFullState } from '@/lib/receiver-remote'
 import { ReceiverSection } from './index'
-import { MarantzTab } from './marantz-tab'
+import { MarantzPad } from './marantz-pad'
 import { MOCK_STATE } from './remote-mock'
 
 const render = (node: React.ReactNode, st: ReceiverFullState = MOCK_STATE) => {
@@ -47,8 +47,9 @@ describe('вкладка Marantz', () => {
     assert.match(h, /role="status"[^>]*><h2[^>]*>Marantz NR1604<\/h2><p[^>]*>.*на связи · выключен/s)
     assert.ok(h.indexOf('Marantz NR1604') < h.indexOf('aria-label="Включить ресивер"'))
   })
-  it('MARANTZ на движке раскладки: блоки по умолчанию на сетке 12 колонок, без простого пульта, редактор не грузится', () => {
-    const h = render(<MarantzTab />, { ...MOCK_STATE, mode: 'DOLBY HD' })
+  // вкладка MARANTZ теперь рисует экран по макету (marantz-screen.test.ts); прежний пульт на движке раскладки остаётся в коде
+  it('MARANTZ на движке раскладки (прежний пульт): блоки по умолчанию на сетке 12 колонок, без простого пульта, редактор не грузится', () => {
+    const h = render(<MarantzPad />, { ...MOCK_STATE, mode: 'DOLBY HD' })
     assert.ok(!h.includes('data-remote'), 'пульта нет')
     assert.match(h, /data-pad-page="marantz"/)
     for (const b of ['inputs', 'modes', 'nav', 'quick', 'sound', 'fine']) assert.match(h, new RegExp(`data-pad-block="${b}"`), b)
@@ -70,10 +71,8 @@ describe('вкладка Marantz', () => {
     assert.ok(!h.includes('Все режимы ресивера') && !h.includes('Следующий режим'))
     assert.ok(!h.includes('Marantz NR1604') && !/aria-label="(Включить|Выключить) ресивер"/.test(h), 'в «Меню» нет заголовка ресивера и питания (ред. 3)')
     for (const n of [1, 2, 3]) assert.match(h, new RegExp(`data-pad-tile="q\\.${n}"`))
-    // «Тонкая настройка»: по умолчанию вид «2» — фейдеры (диалоги, сабвуфер, задержка), переключатель «1 2 3» в заголовке
-    assert.match(h, /data-fine-skin="2" aria-pressed="true"/)
-    for (const f of ['Диалоги', 'Сабвуфер', 'Задержка']) assert.match(h, new RegExp(`data-fader="${f}"`), f)
-    assert.match(h, /обычно \+4/)
+    // «Тонкая настройка»: по умолчанию теперь вид «1» (18.12.2026: 1 пилюли, 2 DJ, 3 ручки), переключатель «1 2 3» в заголовке
+    assert.match(h, /data-fine-skin="1" aria-pressed="true"/)
     assert.ok(!h.includes('react-grid-layout'), 'редактор в обычном виде не грузится')
     assert.ok(!h.includes('Быстрый переход'), 'ссылки на веб — только в «Дополнительно»')
   })

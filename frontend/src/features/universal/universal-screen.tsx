@@ -41,10 +41,9 @@ import { useFitHeight } from '@/lib/use-fit-height'
 import { useButtonLooks } from '@/lib/use-button-looks'
 import { ButtonLookEditor, type LookTarget } from '@/components/button-look-editor'
 import { useLayoutEdit } from '@/components/layout/layout-edit'
-import { DuckBtn, MenuTile, MuteBtn, RcTiles, SoundLcd, VolRow, type RcTileDef, type RcTilesEdit } from '@/components/remote-screen/kit'
-import { cls, errText, volFrac } from '@/components/remote-screen/kit-lib'
-import { volumeWhole } from '@/lib/volume-drag'
-import { useHidden, useScreenFlag, useShrinkToFit, useVolume, type Vol } from '@/components/remote-screen/use-remote-screen'
+import { MenuTile, RcSwitch, RcTiles, VolColumn, SoundLcd, VolRow, type RcTileDef, type RcTilesEdit } from '@/components/remote-screen/kit'
+import { cls, errText } from '@/components/remote-screen/kit-lib'
+import { useHidden, useScreenFlag, useShrinkToFit, useVolume } from '@/components/remote-screen/use-remote-screen'
 import { useSidebar } from '@/components/ui/sidebar'
 import { SCENE_ICON } from '@/features/smarthome/scene-style'
 import { useReceiver } from '@/features/receiver/use-receiver'
@@ -145,71 +144,19 @@ function Switches({ buttons }: { buttons: UniButtonView[] }) {
         const waiting = pend.waiting(id)
         const Icon = SCENE_ICON[b.icon] ?? Lightbulb
         return (
-          <button
+          <RcSwitch
             key={b.id}
-            type='button'
-            className={cls('u-sw', known ? (on ? 'on' : 'off') : 'unk', waiting && 'wait')}
+            state={known ? (on ? 'on' : 'off') : null}
+            waiting={waiting}
+            label={b.label}
+            Icon={Icon}
             data-switch={b.id}
-            aria-pressed={known ? on : undefined}
-            aria-busy={waiting || undefined}
             disabled={!b.resolved || !b.available}
             title={`${b.label} — ${waiting ? 'ожидание…' : on ? 'включено' : known ? 'выключено' : 'нет данных'}`}
             onClick={() => void toggle(b)}
-          >
-            <Icon aria-hidden />
-            <span className='nm'>{b.label}</span>
-            <span className='st'>{waiting ? 'ЖДУ…' : on ? 'ВКЛ' : known ? 'ВЫКЛ' : '—'}</span>
-          </button>
+          />
         )
       })}
-    </div>
-  )
-}
-
-// ---------- громкость: колонна iPad (строка, табло — общие, components/remote-screen) ----------
-/** iPad: правая колонна — «Marantz», число по центру, STANDBY справа; полоса от верха до низа, приглушить/без звука в углах */
-function VolColumn({ v, power, onPower, waiting }: { v: Vol; power: string | null; onPower: () => void; waiting: boolean }) {
-  const f = volFrac(v)
-  const standby = power !== 'ON'
-  return (
-    <div className='u-vol' data-vol='column'>
-      <div className='vtop'>
-        <div className='t'>Marantz</div>
-        <div className='vnum'>
-          <b data-vol-number>{v.disabled ? '—' : v.mute ? 'MUTE' : volumeWhole(v.value)}</b>
-          <small>громкость</small>
-        </div>
-        <button
-          type='button'
-          className={cls('stby', standby && 'act', waiting && 'wait')}
-          aria-pressed={standby}
-          aria-busy={waiting || undefined}
-          disabled={v.isError || power === null}
-          title={standby ? 'Ресивер в дежурном режиме — включить' : 'Перевести ресивер в STANDBY'}
-          onClick={onPower}
-        >
-          {waiting ? 'ЖДУ…' : 'STANDBY'}
-        </button>
-      </div>
-      <div className='vmid'>
-        <div
-          className={cls('pill', v.dragging && 'drag', v.disabled && 'dis')}
-          role='slider'
-          tabIndex={v.disabled ? -1 : 0}
-          aria-label='Громкость Marantz'
-          aria-orientation='vertical'
-          aria-valuemin={0}
-          aria-valuemax={v.max}
-          aria-valuenow={v.value ?? 0}
-          aria-disabled={v.disabled}
-          {...v.dragHandlers('y')}
-        >
-          <div className='fill' style={{ height: `${f * 100}%` }} />
-          <div className='knob' style={{ bottom: `calc(${f * 100}% - 3px)` }} />
-        </div>
-        <DuckBtn v={v} className='vc l' />
-        <MuteBtn v={v} className='vc r' />
-      </div>
     </div>
   )
 }

@@ -13,25 +13,8 @@
 @container uni (max-width: 559px) { .uni-app.xo .u-hint { display: none; } }
 
 
-/* выключатели — на всю ширину, крупные: включён — зелёный, выключен — красный */
+/* выключатели (.u-sw) — общие: components/remote-screen/remote-screen.css */
 .u-sws { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; height: 100%; }
-.u-sw { border-radius: 15px; padding: 8px 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; position: relative;
-  border: 1.5px solid !important; transition: background .25s, border-color .25s, box-shadow .25s, color .25s; min-height: 74px; min-width: 0; touch-action: manipulation; }
-.u-sw svg { width: 20px; height: 20px; }
-.u-sw .nm { font-size: clamp(9px, 2.75cqw, 11px); font-weight: 800; text-align: center; line-height: 1.15; max-width: 100%; overflow-wrap: break-word;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.u-sw .st { font-size: 10px; font-weight: 900; letter-spacing: 1px; padding: 2px 8px; border-radius: 7px; }
-.uni-app .u-sw.on { background: radial-gradient(120% 120% at 50% 0%, rgba(54,217,134,.35), rgba(54,217,134,.08)); border-color: #36d986 !important; box-shadow: 0 0 14px rgba(54,217,134,.35); color: #eafff3; }
-.u-sw.on .st { background: #36d986; color: #04210f; }
-.u-sw.on svg { color: #7dffb5; filter: drop-shadow(0 0 6px #36d986); }
-.uni-app .u-sw.off { background: radial-gradient(120% 120% at 50% 0%, rgba(255,90,90,.22), rgba(255,90,90,.05)); border-color: rgba(255,90,90,.75) !important; color: #ffd9d9; }
-.u-sw.off .st { background: #ff5a5a; color: #2a0505; }
-.u-sw.off svg { color: #ff8a8a; }
-.uni-app .u-sw.unk { background: #0d1628; border-color: var(--line) !important; color: var(--mut); }
-.u-sw.unk .st { background: #18233a; }
-.u-sw.wait { animation: u-wait 1s ease-in-out infinite; }
-.u-sw.wait .st { background: #ffd28a; color: #2a1a02; }
-.u-sw:active { transform: scale(.97); }
 
 
 /* LED — компактно */
@@ -141,27 +124,7 @@
   .bright .lab { font-size: 13px; }
   .bright .lab b { font-size: 20px; }
   .cc { width: 34px; flex-basis: 34px; }
-  .u-vol { display: flex; flex-direction: column; flex: 0 0 clamp(260px, 27cqw, 300px); border-radius: 20px; padding: 14px; border: 1px solid rgba(167,139,250,.24);
-    background: linear-gradient(180deg, rgba(167,139,250,.12), rgba(167,139,250,.02)); min-height: 0; }
-  .vtop { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; }
-  .vtop .t { font-size: 20px; font-weight: 900; color: #7aa2ff; }
-  .vnum { text-align: center; line-height: 1; }
-  .vnum b { font-size: 44px; font-weight: 900; text-shadow: 0 0 18px rgba(167,139,250,.5); font-variant-numeric: tabular-nums; }
-  .vnum small { display: block; font-size: 10px; color: var(--mut); font-weight: 700; margin-top: 2px; }
-  .stby { justify-self: end; font-size: 11px !important; font-weight: 900; letter-spacing: 1px; color: var(--mut) !important; padding: 9px 10px !important; border-radius: 14px;
-    background: #16203a !important; border: 1px solid var(--line) !important; white-space: nowrap; }
-  .uni-app .stby.act { color: #ffd28a !important; border-color: #ffd28a !important; }
-  .stby.wait { animation: u-wait 1s ease-in-out infinite; }
-  .vmid { flex: 1; position: relative; min-height: 0; margin-top: 10px; }
-  .pill { position: absolute; left: 50%; transform: translateX(-50%); top: 0; bottom: 0; width: 118px; border-radius: 59px; background: #0a1222; border: 1px solid #24345a;
-    overflow: hidden; cursor: pointer; touch-action: none; box-shadow: inset 0 4px 14px rgba(0,0,0,.6); }
-  .pill.dis { opacity: .55; cursor: default; }
-  .pill .fill { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(0deg, #4c2fb0, #a78bfa); box-shadow: 0 0 22px rgba(167,139,250,.55); transition: height .35s ease-out; }
-  .pill .knob { position: absolute; left: 14px; right: 14px; height: 6px; border-radius: 3px; background: #fff; box-shadow: 0 0 10px #fff; transition: bottom .35s ease-out; }
-  .pill.drag .fill, .pill.drag .knob { transition: none; }
-  .vc { position: absolute !important; bottom: 0; width: 54px !important; height: 54px !important; border-radius: 50% !important; }
-  .vc.l { left: 0; } .vc.r { right: 0; }
-  .vc svg { width: 22px; height: 22px; }
+  .u-vol { display: flex; } /* колонна громкости — общая: components/remote-screen/remote-screen.css */
 }
 
 
