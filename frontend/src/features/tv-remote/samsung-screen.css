@@ -62,7 +62,7 @@
 
 /* ---------- iPad горизонтально ---------- */
 @container tvs (min-width: 1000px) {
-  .tvs-lay { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(260px, 290px) clamp(240px, 23cqw, 280px); grid-template-rows: auto minmax(0, 1fr) auto;
+  .tvs-lay { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) 280px clamp(240px, 23cqw, 280px); grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: 'snd snd volc' 'keys nav volc' 'hint hint volc'; }
   .tvs-app .tvs-snd { grid-area: snd; height: 96px; }
   .tvs-keys { grid-area: keys; min-height: 0; }
@@ -86,8 +86,10 @@
 
 /* сетка по месту (useTileFit): сторона плитки --ks, колонок --kc; подписи и значки — от стороны плитки */
 .tvs-keys.fit { display: flex; align-items: center; justify-content: center; }
+/* iPad горизонтально — ряды по высоте колонки (--kh из useTileFit) */
+.tvs-app .tvs-keys.fit .u-tiles { grid-auto-rows: var(--kh, var(--ks)); }
 .tvs-app .tvs-keys.fit .u-tiles { grid-template-columns: repeat(var(--kc), var(--ks)); justify-content: center; }
-.tvs-app .tvs-keys.fit .u-tile { width: var(--ks); font-size: clamp(9px, calc(var(--ks) * .16), 14px); gap: clamp(2px, calc(var(--ks) * .06), 7px); }
+.tvs-app .tvs-keys.fit .u-tile { width: var(--ks); height: var(--kh, var(--ks)); aspect-ratio: auto; font-size: clamp(9px, calc(var(--ks) * .16), 14px); gap: clamp(2px, calc(var(--ks) * .06), 7px); }
 .tvs-app .tvs-keys.fit .u-tile svg { width: clamp(16px, calc(var(--ks) * .3), 30px); height: clamp(16px, calc(var(--ks) * .3), 30px); }
 
 /* UGOOS (тот же экран): приложение на экране — вторая строка табло; смена — плавно (u-fade) */

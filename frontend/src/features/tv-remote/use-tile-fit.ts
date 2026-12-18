@@ -13,7 +13,9 @@ const NAV_MIN = { phone: 200, mid: 300 }
  */
 /** Колонки по умолчанию (SAMSUNG); первая — основная. UGOOS: 4–7 в ряд (макет) */
 export type FitCols = { wide: number[]; mid: number[]; phone: number[] }
-const SAMSUNG_COLS: FitCols = { wide: [6, 5, 7, 4, 8, 3], mid: [6, 7, 8], phone: [5, 6, 7] }
+const SAMSUNG_COLS: FitCols = { wide: [6, 5, 7, 4], mid: [6, 7, 8], phone: [5, 6, 7] }
+/** iPad горизонтально: ряды растягиваются по высоте колонки (без пустых полос), плитка — не выше 1,45 ширины */
+const MAX_TALL = 1.45
 
 export function useTileFit(ref: React.RefObject<HTMLDivElement | null>, n: number, off: boolean, cols: FitCols = SAMSUNG_COLS) {
   useLayoutEffect(() => {
@@ -21,7 +23,7 @@ export function useTileFit(ref: React.RefObject<HTMLDivElement | null>, n: numbe
     const keys = app?.querySelector<HTMLElement>('.tvs-keys')
     if (!app || !keys) return
     const run = () => {
-      const clear = () => (keys.classList.remove('fit'), keys.style.removeProperty('--kc'), keys.style.removeProperty('--ks'))
+      const clear = () => (keys.classList.remove('fit'), ['--kc', '--ks', '--kh'].forEach((v) => keys.style.removeProperty(v)))
       if (off) return clear()
       const w = app.clientWidth
       const wide = w >= 1000
@@ -45,6 +47,9 @@ export function useTileFit(ref: React.RefObject<HTMLDivElement | null>, n: numbe
       keys.classList.add('fit')
       keys.style.setProperty('--kc', String(fit.cols))
       keys.style.setProperty('--ks', `${fit.side}px`)
+      const rows = Math.ceil(n / fit.cols)
+      const rowH = wide ? Math.min(Math.floor((box.h - gap * (rows - 1)) / rows), Math.round(fit.side * MAX_TALL)) : fit.side
+      keys.style.setProperty('--kh', `${Math.max(fit.side, rowH)}px`)
     }
     run()
     const ro = new ResizeObserver(run)
